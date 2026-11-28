@@ -489,6 +489,158 @@ void main() {
     expect(badgeBounds(), originalBadges);
   });
 
+  testWidgets('whole-card taps and directional swipes leave scrolling safe', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(320, 500);
+    addTearDown(tester.view.reset);
+    final semantics = tester.ensureSemantics();
+    final catalog = (await tester.runAsync(PrayerCatalog.load))!;
+    final now = sarajevoTime(DateTime.utc(2026, 11, 28, 5));
+    final times = catalog.izTimes(catalog.city(77), now);
+    final labels = catalog.labels(true);
+    final enabled = <String>{};
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => PrayerTimetableView(
+              times: times,
+              city: 'Sarajevo',
+              now: now,
+              interval: null,
+              countdownFallback: null,
+              labels: labels,
+              onToggleFullscreen: () {},
+              reminderSelections: enabled,
+              onToggleReminder: (kind, reminder) => setState(() {
+                final key = reminder.key(kind);
+                if (!enabled.remove(key)) enabled.add(key);
+              }),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final card = find.byType(PrayerReminderCard).first;
+    final heading = '${labels.prayer(times.first)} · Obavijesti';
+    final open = find.bySemanticsLabel(heading);
+    final back = find.text(heading);
+    final close = find.bySemanticsLabel('Zatvori obavijesti');
+    final bounds = tester.getRect(card);
+    final motion = find
+        .descendant(of: card, matching: find.byType(Transform))
+        .first;
+
+    for (final location in <Offset Function()>[
+      () => tester.getTopLeft(card) + const Offset(3, 3),
+      () => tester.getCenter(find.text(labels.prayer(times.first))),
+      () => tester.getCenter(find.text(times.first.time)),
+      () => tester.getCenter(
+        find.descendant(of: card, matching: find.byType(Image)).first,
+      ),
+      () => tester.getCenter(
+        find
+            .descendant(of: card, matching: find.byType(PrayerReminderBell))
+            .first,
+      ),
+    ]) {
+      await tester.tapAt(location());
+      await tester.pumpAndSettle();
+      expect(back, findsOneWidget);
+      expect(tester.getRect(card), bounds);
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+    }
+
+    // Opening and closing follow the swipe direction on either face.
+    for (final direction in [1.0, -1.0]) {
+      for (final showBack in [true, false]) {
+        await tester.drag(card, Offset(100 * direction, 0));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 80));
+        expect(
+          tester.widget<Transform>(motion).transform.entry(0, 2) * direction,
+          greaterThan(0),
+        );
+        expect(tester.getRect(card), bounds);
+        await tester.pumpAndSettle();
+        expect(back, showBack ? findsOneWidget : findsNothing);
+      }
+    }
+
+    await tester.drag(card, const Offset(25, 0));
+    await tester.pumpAndSettle();
+    expect(back, findsNothing);
+
+    final cancelled = await tester.startGesture(tester.getCenter(card));
+    await cancelled.moveBy(const Offset(90, 0));
+    await cancelled.cancel();
+    await tester.pumpAndSettle();
+    expect(back, findsNothing);
+
+    Future<void> holdAt(Offset location) async {
+      final touch = await tester.startGesture(location);
+      await tester.pump(const Duration(milliseconds: 650));
+      await touch.up(timeStamp: const Duration(milliseconds: 650));
+      await tester.pumpAndSettle();
+    }
+
+    await holdAt(tester.getCenter(card));
+    expect(back, findsNothing);
+    expect(open, findsOneWidget);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    final option = find.bySemanticsLabel('U vrijeme');
+    await holdAt(tester.getCenter(option));
+    expect(enabled, isEmpty);
+    await tester.tap(option);
+    await tester.pumpAndSettle();
+    expect(enabled, {'fajr.0'});
+    await tester.drag(card, const Offset(-100, 0));
+    await tester.pumpAndSettle();
+    expect(enabled, {'fajr.0'});
+    expect(back, findsNothing);
+
+    final scroll = tester
+        .state<ScrollableState>(
+          find.descendant(
+            of: find.byKey(const PageStorageKey('regular-prayer-timetable')),
+            matching: find.byType(Scrollable),
+          ),
+        )
+        .position;
+    for (final delta in [const Offset(0, -120), const Offset(24, -140)]) {
+      await tester.drag(card, delta);
+      await tester.pumpAndSettle();
+      expect(scroll.pixels, greaterThan(0));
+      expect(back, findsNothing);
+      scroll.jumpTo(0);
+      await tester.pumpAndSettle();
+    }
+
+    final heldScroll = await tester.startGesture(tester.getCenter(card));
+    await tester.pump(const Duration(milliseconds: 650));
+    await heldScroll.moveBy(
+      const Offset(0, -70),
+      timeStamp: const Duration(milliseconds: 700),
+    );
+    await heldScroll.moveBy(
+      const Offset(0, -70),
+      timeStamp: const Duration(milliseconds: 750),
+    );
+    await heldScroll.up(timeStamp: const Duration(milliseconds: 800));
+    await tester.pumpAndSettle();
+    expect(scroll.pixels, greaterThan(0));
+    expect(back, findsNothing);
+    expect(enabled, {'fajr.0'});
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
+  });
+
   testWidgets('reminder card flips in place on a narrow timetable', (
     tester,
   ) async {
@@ -558,15 +710,18 @@ void main() {
     expect(tester.getRect(card), originalBounds);
     expect(tester.getRect(clock), originalClock);
     expect(tester.getTopLeft(sunrise), sunrisePosition);
-    expect(tester.getSize(open), const Size(84, 44));
-    final frontBells = find.descendant(of: open, matching: find.byType(Image));
+    expect(tester.getRect(open), originalBounds);
+    final frontBells = find.descendant(
+      of: open,
+      matching: find.byType(PrayerReminderBell),
+    );
     expect(frontBells, findsNWidgets(3));
     for (final image in frontBells.evaluate()) {
       final bell = tester.getRect(find.byWidget(image.widget));
       expect(bell.overlaps(tester.getRect(prayerName)), isFalse);
       expect(bell.right, lessThan(tester.getTopLeft(clock).dx));
     }
-    // The padding around the artwork opens the card too.
+    // The empty corner of the front opens the card too.
     await tester.tapAt(tester.getBottomLeft(open) + const Offset(2, -2));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 150));

@@ -959,7 +959,7 @@ class _PrayerStop extends StatelessWidget {
         if (reminderSelections.contains(reminder.key(time.kind))) reminder,
     };
 
-    Widget front([Widget? bells, VoidCallback? onOpen]) {
+    Widget front([Widget? bells]) {
       final original = Padding(
         padding: EdgeInsets.symmetric(
           horizontal: horizontalPadding,
@@ -1035,49 +1035,17 @@ class _PrayerStop extends StatelessWidget {
                   final bellHeight = prayerReminderStripHeight * bellScale;
                   final bellLeft = bounds.maxWidth - clockInset - bellWidth;
                   final bellTop = top + (laneHeight - bellHeight) / 2;
-                  final tapWidth = math.min(bounds.maxWidth, 84.0);
-                  final tapHeight = math.min(bounds.maxHeight, 44.0);
-                  final tapLeft = (bellLeft - (tapWidth - bellWidth) / 2).clamp(
-                    0.0,
-                    bounds.maxWidth - tapWidth,
-                  );
-                  final tapTop = (bellTop - (tapHeight - bellHeight) / 2).clamp(
-                    0.0,
-                    bounds.maxHeight - tapHeight,
-                  );
                   return Stack(
                     children: [
                       Positioned(
-                        top: tapTop,
-                        left: tapLeft,
-                        width: tapWidth,
-                        height: tapHeight,
+                        top: bellTop,
+                        left: bellLeft,
+                        width: bellWidth,
+                        height: bellHeight,
                         child: _ReminderTransition(
                           motion: reminderMotion,
                           slide: 8,
-                          child: Semantics(
-                            button: true,
-                            label:
-                                '$name · ${labels.bosnian ? 'Obavijesti' : 'Reminders'}',
-                            value: '${selectedReminders.length}/3',
-                            child: InkResponse(
-                              onTap: onOpen,
-                              child: Stack(
-                                children: [
-                                  Positioned(
-                                    left: bellLeft - tapLeft,
-                                    top: bellTop - tapTop,
-                                    width: bellWidth,
-                                    height: bellHeight,
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      child: bells,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
+                          child: FittedBox(fit: BoxFit.scaleDown, child: bells),
                         ),
                       ),
                     ],
@@ -1107,6 +1075,7 @@ class _PrayerStop extends StatelessWidget {
               minHeight: density.height,
               enabled: selectedReminders,
               onToggle: (reminder) => toggle(time.kind, reminder),
+              interactionMotion: reminderMotion,
               front: front,
             ),
     );
