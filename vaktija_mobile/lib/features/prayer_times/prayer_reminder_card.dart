@@ -24,7 +24,7 @@ class PrayerReminderCard extends StatefulWidget {
     required this.onToggle,
   });
 
-  final Widget Function(Widget bells) front;
+  final Widget Function(Widget bells, VoidCallback onOpen) front;
   final BoxDecoration decoration;
   final double minHeight;
   final String name;
@@ -80,31 +80,22 @@ class _PrayerReminderCardState extends State<PrayerReminderCard>
 
     final front = face(
       widget.front(
-        Semantics(
-          button: true,
-          label: open,
-          value: '${widget.enabled.length}/3',
-          child: InkResponse(
-            onTap: () => _showBack(true),
-            highlightShape: BoxShape.rectangle,
-            radius: 31,
-            child: SizedBox(
-              height: prayerReminderStripHeight,
-              width: prayerReminderStripWidth,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  for (final reminder in PrayerReminder.values)
-                    _ReminderBell(
-                      reminder,
-                      enabled: widget.enabled.contains(reminder),
-                      size: 18,
-                    ),
-                ],
-              ),
-            ),
+        SizedBox(
+          height: prayerReminderStripHeight,
+          width: prayerReminderStripWidth,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (final reminder in PrayerReminder.values)
+                PrayerReminderBell(
+                  reminder,
+                  enabled: widget.enabled.contains(reminder),
+                  size: 18,
+                ),
+            ],
           ),
         ),
+        () => _showBack(true),
       ),
     );
     final back = face(
@@ -116,7 +107,7 @@ class _PrayerReminderCardState extends State<PrayerReminderCard>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
-                  padding: const EdgeInsets.only(right: 38),
+                  padding: const EdgeInsets.only(right: 44),
                   child: Text(
                     open,
                     maxLines: 1,
@@ -148,17 +139,16 @@ class _PrayerReminderCardState extends State<PrayerReminderCard>
               label: bosnian ? 'Zatvori obavijesti' : 'Close reminders',
               child: InkResponse(
                 onTap: () => _showBack(false),
-                child: SizedBox(
-                  width: 43,
-                  height: 39,
-                  child: Align(
-                    alignment: Alignment.topRight,
-                    child: ClipPath(
-                      clipper: const _FoldClipper(),
-                      child: ColoredBox(
-                        color: colors.gold,
+                child: SizedBox.square(
+                  dimension: 48,
+                  child: ClipPath(
+                    clipper: const _FoldClipper(),
+                    child: ColoredBox(
+                      color: colors.gold,
+                      child: Align(
+                        alignment: Alignment.topRight,
                         child: Padding(
-                          padding: const EdgeInsets.fromLTRB(19, 3, 3, 15),
+                          padding: const EdgeInsets.all(7),
                           child: Icon(
                             Icons.close,
                             size: 14,
@@ -244,7 +234,7 @@ class _PrayerReminderCardState extends State<PrayerReminderCard>
               spacing: 5,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                _ReminderBell(
+                PrayerReminderBell(
                   reminder,
                   enabled: enabled,
                   size: 25,
@@ -274,9 +264,10 @@ class _PrayerReminderCardState extends State<PrayerReminderCard>
   }
 }
 
-class _ReminderBell extends StatelessWidget {
-  const _ReminderBell(
+class PrayerReminderBell extends StatelessWidget {
+  const PrayerReminderBell(
     this.reminder, {
+    super.key,
     required this.enabled,
     required this.size,
     this.animate = false,

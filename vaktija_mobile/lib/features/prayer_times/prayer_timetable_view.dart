@@ -62,11 +62,15 @@ class PrayerTimetableView extends StatelessWidget {
     const regularTop = 14.0;
     const fullscreenTop = 8.0;
     final regularHeader = SliverToBoxAdapter(
-      child: _header(showCity: false, top: regularTop),
+      child: _header(showCity: false, top: regularTop, reminderMotion: motion),
     );
     final fullscreenCard = ColoredBox(
       color: VaktijaPalette.of(context).surface,
-      child: _header(showCity: true, top: fullscreenTop),
+      child: _header(
+        showCity: true,
+        top: fullscreenTop,
+        reminderMotion: motion,
+      ),
     );
     // ponytail: Allow space for a row below the card using a conservative
     // height estimate. Measure the sliver if tighter pinning is needed.
@@ -123,7 +127,11 @@ class PrayerTimetableView extends StatelessWidget {
     );
   }
 
-  Widget _header({required bool showCity, required double top}) {
+  Widget _header({
+    required bool showCity,
+    required double top,
+    required Animation<double> reminderMotion,
+  }) {
     final countdown = interval;
     final toggle = _FullscreenButton(
       fullscreen: fullscreen,
@@ -144,6 +152,10 @@ class PrayerTimetableView extends StatelessWidget {
                   interval: countdown,
                   labels: labels,
                   toggle: toggle,
+                  reminderMotion: reminderMotion,
+                  reminders: onToggleReminder != null
+                      ? _headerReminders(countdown.next)
+                      : null,
                 )
               : Column(
                   children: [
@@ -155,6 +167,40 @@ class PrayerTimetableView extends StatelessWidget {
       ),
     );
   }
+
+  Widget _headerReminders(PrayerTime time) => Column(
+    key: ValueKey(time.kind),
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      for (final reminder in PrayerReminder.values)
+        Semantics(
+          label: '${labels.prayer(time)} · ${reminder.label(labels)}',
+          toggled: reminderSelections.contains(reminder.key(time.kind)),
+          onTap: () => onToggleReminder!(time.kind, reminder),
+          child: ExcludeSemantics(
+            child: Tooltip(
+              message: reminder.label(labels),
+              child: InkResponse(
+                onTap: () => onToggleReminder!(time.kind, reminder),
+                child: SizedBox.square(
+                  dimension: 48,
+                  child: Center(
+                    child: PrayerReminderBell(
+                      reminder,
+                      enabled: reminderSelections.contains(
+                        reminder.key(time.kind),
+                      ),
+                      size: 28,
+                      animate: true,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+    ],
+  );
 
   Widget _rowSliver(
     BuildContext context,
@@ -262,6 +308,8 @@ class PrayerTimetableView extends StatelessWidget {
                 ? countdown!.progress
                 : (elapsed(time) ? 1 : 0),
             labels: labels,
+            reminderMotion:
+                headerMotion ?? AlwaysStoppedAnimation(fullscreen ? 1.0 : 0.0),
             reminderSelections: reminderSelections,
             onToggleReminder: compact ? null : onToggleReminder,
           ),
@@ -363,6 +411,8 @@ class _Countdown extends StatelessWidget {
     required this.interval,
     required this.labels,
     required this.toggle,
+    required this.reminderMotion,
+    this.reminders,
   });
 
   final String title, date;
@@ -370,6 +420,8 @@ class _Countdown extends StatelessWidget {
   final PrayerInterval interval;
   final PrayerLabels labels;
   final Widget toggle;
+  final Animation<double> reminderMotion;
+  final Widget? reminders;
 
   @override
   Widget build(BuildContext context) {
@@ -430,7 +482,7 @@ class _Countdown extends StatelessWidget {
                   ),
                 ),
               ),
-              _content(colors, titleStyle, digits, parts),
+              _content(context, colors, titleStyle, digits, parts),
               Positioned(
                 left: 15,
                 right: 15,
@@ -444,6 +496,15 @@ class _Countdown extends StatelessWidget {
                 ),
               ),
               Positioned(top: 16, right: 9, child: toggle),
+              if (reminders != null)
+                Positioned(
+                  top: 16,
+                  left: 9,
+                  child: _ReminderTransition(
+                    motion: reminderMotion,
+                    child: reminders!,
+                  ),
+                ),
             ],
           ),
         );
@@ -489,6 +550,7 @@ class _Countdown extends StatelessWidget {
   }
 
   Widget _content(
+    BuildContext context,
     VaktijaPalette colors,
     TextStyle titleStyle,
     TextStyle digits,
@@ -509,16 +571,19 @@ class _Countdown extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 31),
             child: city == null
-                ? dateLabel
+                ? _headerText(context, date, dateStyle, inset: 14)
                 : Stack(
                     alignment: Alignment.center,
                     children: [
                       // Keep the date line's height when adding the city.
                       Opacity(opacity: 0, child: dateLabel),
                       Positioned.fill(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text('$city · $date', style: dateStyle),
+                        child: _besideBells(
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text('$city · $date', style: dateStyle),
+                          ),
+                          14,
                         ),
                       ),
                     ],
@@ -536,10 +601,7 @@ class _Countdown extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(title, maxLines: 1, style: titleStyle),
-          ),
+          _headerText(context, title, titleStyle, inset: 45, fit: true),
           const SizedBox(height: 9),
           Center(
             child: FittedBox(
@@ -589,6 +651,63 @@ class _Countdown extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _headerText(
+    BuildContext context,
+    String value,
+    TextStyle style, {
+    required double inset,
+    bool fit = false,
+  }) {
+    final text = Text(
+      value,
+      maxLines: fit ? 1 : null,
+      textAlign: TextAlign.center,
+      style: style,
+    );
+    if (reminders == null) {
+      return fit ? FittedBox(fit: BoxFit.scaleDown, child: text) : text;
+    }
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final painter = TextPainter(
+          text: TextSpan(
+            text: value,
+            style: DefaultTextStyle.of(context).style.merge(style),
+          ),
+          maxLines: fit ? 1 : null,
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout(maxWidth: fit ? double.infinity : bounds.maxWidth);
+        // Keep the original line height while fitting beside the bell rail.
+        final height =
+            painter.height *
+            (fit ? math.min(1.0, bounds.maxWidth / painter.width) : 1.0);
+        painter.dispose();
+        return SizedBox(
+          height: height,
+          child: _besideBells(
+            FittedBox(fit: BoxFit.scaleDown, child: text),
+            inset,
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _besideBells(Widget child, double inset) {
+    if (reminders == null) return child;
+    return AnimatedBuilder(
+      animation: reminderMotion,
+      child: child,
+      builder: (context, child) => Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: inset * (1 - reminderMotion.value),
+        ),
+        child: child,
       ),
     );
   }
@@ -670,6 +789,47 @@ class _HorizonProgress extends StatelessWidget {
   );
 }
 
+class _ReminderTransition extends StatelessWidget {
+  const _ReminderTransition({
+    required this.motion,
+    required this.child,
+    this.slide = -8,
+  });
+
+  final Animation<double> motion;
+  final Widget child;
+  final double slide;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: motion,
+    child: child,
+    builder: (context, child) {
+      final visibility =
+          1 -
+          const Interval(
+            0,
+            .7,
+            curve: Curves.easeOutCubic,
+          ).transform(motion.value);
+      if (visibility == 0) return const SizedBox.shrink();
+      return ExcludeSemantics(
+        excluding: motion.value > 0,
+        child: IgnorePointer(
+          ignoring: motion.value > 0,
+          child: Opacity(
+            opacity: visibility,
+            child: Transform.translate(
+              offset: Offset(slide * (1 - visibility), 0),
+              child: child,
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
 class _PrayerDensity {
   const _PrayerDensity(this.height, this.gap);
 
@@ -700,6 +860,7 @@ class _PrayerStop extends StatelessWidget {
     required this.dimmed,
     required this.progress,
     required this.labels,
+    required this.reminderMotion,
     required this.reminderSelections,
     required this.onToggleReminder,
   });
@@ -712,6 +873,7 @@ class _PrayerStop extends StatelessWidget {
   final bool current, next, elapsed, dimmed;
   final double progress;
   final PrayerLabels labels;
+  final Animation<double> reminderMotion;
   final Set<String> reminderSelections;
   final void Function(PrayerKind, PrayerReminder)? onToggleReminder;
 
@@ -860,7 +1022,12 @@ class _PrayerStop extends StatelessWidget {
       return size;
     }
 
-    Widget front([Widget? bells]) {
+    final selectedReminders = {
+      for (final reminder in PrayerReminder.values)
+        if (reminderSelections.contains(reminder.key(time.kind))) reminder,
+    };
+
+    Widget front([Widget? bells, VoidCallback? onOpen]) {
       final original = Padding(
         padding: EdgeInsets.symmetric(
           horizontal: horizontalPadding,
@@ -920,21 +1087,65 @@ class _PrayerStop extends StatelessWidget {
                           _reminderStripTop,
                         )
                       : _reminderStripTop;
+                  final laneLeft = above ? titleStart : titleEnd;
+                  final laneHeight = above
+                      ? math.min(prayerReminderStripHeight, roomAbove - top)
+                      : prayerReminderStripHeight;
+                  final bellScale = math.min(
+                    1.0,
+                    math.min(
+                      math.max(0, bounds.maxWidth - laneLeft - clockInset) /
+                          prayerReminderStripWidth,
+                      laneHeight / prayerReminderStripHeight,
+                    ),
+                  );
+                  final bellWidth = prayerReminderStripWidth * bellScale;
+                  final bellHeight = prayerReminderStripHeight * bellScale;
+                  final bellLeft = bounds.maxWidth - clockInset - bellWidth;
+                  final bellTop = top + (laneHeight - bellHeight) / 2;
+                  final tapWidth = math.min(bounds.maxWidth, 84.0);
+                  final tapHeight = math.min(bounds.maxHeight, 44.0);
+                  final tapLeft = (bellLeft - (tapWidth - bellWidth) / 2).clamp(
+                    0.0,
+                    bounds.maxWidth - tapWidth,
+                  );
+                  final tapTop = (bellTop - (tapHeight - bellHeight) / 2).clamp(
+                    0.0,
+                    bounds.maxHeight - tapHeight,
+                  );
                   return Stack(
                     children: [
                       Positioned(
-                        top: top,
-                        left: above ? titleStart : titleEnd,
-                        right: clockInset,
-                        height: above
-                            ? math.min(
-                                prayerReminderStripHeight,
-                                roomAbove - top,
-                              )
-                            : prayerReminderStripHeight,
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          child: FittedBox(fit: BoxFit.scaleDown, child: bells),
+                        top: tapTop,
+                        left: tapLeft,
+                        width: tapWidth,
+                        height: tapHeight,
+                        child: _ReminderTransition(
+                          motion: reminderMotion,
+                          slide: 8,
+                          child: Semantics(
+                            button: true,
+                            label:
+                                '$name · ${labels.bosnian ? 'Obavijesti' : 'Reminders'}',
+                            value: '${selectedReminders.length}/3',
+                            child: InkResponse(
+                              onTap: onOpen,
+                              child: Stack(
+                                children: [
+                                  Positioned(
+                                    left: bellLeft - tapLeft,
+                                    top: bellTop - tapTop,
+                                    width: bellWidth,
+                                    height: bellHeight,
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: bells,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -962,11 +1173,7 @@ class _PrayerStop extends StatelessWidget {
               labels: labels,
               decoration: decoration,
               minHeight: density.height,
-              enabled: {
-                for (final reminder in PrayerReminder.values)
-                  if (reminderSelections.contains(reminder.key(time.kind)))
-                    reminder,
-              },
+              enabled: selectedReminders,
               onToggle: (reminder) => toggle(time.kind, reminder),
               front: front,
             ),

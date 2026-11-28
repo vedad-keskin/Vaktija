@@ -13,6 +13,293 @@ import 'package:vaktija/features/prayer_times/prayer_timetable_view.dart';
 import 'package:vaktija/features/prayer_times/timetable.dart';
 
 void main() {
+  testWidgets(
+    'header bells toggle directly, sync with cards and hide in fullscreen',
+    (tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(384, 1100);
+      addTearDown(tester.view.reset);
+      final semantics = tester.ensureSemantics();
+      final catalog = (await tester.runAsync(PrayerCatalog.load))!;
+      var now = sarajevoTime(DateTime.utc(2026, 11, 28, 10));
+      final times = catalog.izTimes(catalog.city(77), now);
+      final labels = catalog.labels(true);
+      final enabled = <String>{};
+      final motion = AnimationController(vsync: tester);
+      addTearDown(motion.dispose);
+      final rowMotion = AnimationController(vsync: tester);
+      addTearDown(rowMotion.dispose);
+      var fullscreen = false;
+      late StateSetter update;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) {
+                update = setState;
+                return PrayerTimetableView(
+                  times: times,
+                  city: 'Sarajevo',
+                  now: now,
+                  interval: PrayerInterval.find(
+                    now,
+                    yesterday: null,
+                    today: times,
+                    tomorrow: null,
+                  ),
+                  countdownFallback: null,
+                  labels: labels,
+                  fullscreen: fullscreen,
+                  headerMotion: motion,
+                  rowMotion: rowMotion,
+                  reminderSelections: enabled,
+                  onToggleReminder: (kind, reminder) => setState(() {
+                    final key = reminder.key(kind);
+                    if (!enabled.remove(key)) enabled.add(key);
+                  }),
+                  onToggleFullscreen: () {},
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final header = find.byKey(const ValueKey('prayer-countdown'));
+      final headerBounds = tester.getRect(header);
+      Finder bell(String name, PrayerReminder reminder) =>
+          find.bySemanticsLabel('$name · ${reminder.label(labels)}');
+      Tristate? toggled(Finder finder) => tester
+          .getSemantics(finder)
+          .getSemanticsData()
+          .flagsCollection
+          .isToggled;
+
+      final controls = [
+        for (final reminder in PrayerReminder.values) bell('Podne', reminder),
+      ];
+      for (var index = 0; index < controls.length; index++) {
+        expect(tester.getSize(controls[index]), const Size.square(48));
+        expect(toggled(controls[index]), Tristate.isFalse);
+        if (index > 0) {
+          expect(
+            tester.getTopLeft(controls[index]).dx,
+            tester.getTopLeft(controls.first).dx,
+          );
+          expect(
+            tester.getTopLeft(controls[index]).dy,
+            tester.getBottomLeft(controls[index - 1]).dy,
+          );
+        }
+      }
+      await tester.tapAt(
+        tester.getTopLeft(controls.first) + const Offset(2, 2),
+      );
+      await tester.pump();
+      expect(enabled, {'dhuhr.0'});
+      expect(toggled(controls.first), Tristate.isTrue);
+      await tester.tap(controls.last);
+      await tester.pumpAndSettle();
+      expect(enabled, {'dhuhr.0', 'dhuhr.30'});
+      expect(tester.getRect(header), headerBounds);
+
+      await tester.tap(find.bySemanticsLabel('Podne · Obavijesti'));
+      await tester.pumpAndSettle();
+      expect(toggled(find.bySemanticsLabel('U vrijeme')), Tristate.isTrue);
+      expect(toggled(find.bySemanticsLabel('30 min prije')), Tristate.isTrue);
+      await tester.tap(find.bySemanticsLabel('10 min prije'));
+      await tester.pumpAndSettle();
+      expect(toggled(controls[1]), Tristate.isTrue);
+      await tester.tap(find.bySemanticsLabel('Zatvori obavijesti'));
+      await tester.pumpAndSettle();
+
+      update(
+        () =>
+            now = times.firstWhere((time) => time.kind == PrayerKind.dhuhr).at,
+      );
+      await tester.pumpAndSettle();
+      expect(controls.first, findsNothing);
+      expect(
+        toggled(bell('Ikindija', PrayerReminder.onTime)),
+        Tristate.isFalse,
+      );
+      await tester.tap(bell('Ikindija', PrayerReminder.tenBefore));
+      await tester.pumpAndSettle();
+      expect(enabled, {'dhuhr.0', 'dhuhr.10', 'dhuhr.30', 'asr.10'});
+
+      final nextControls = [
+        for (final reminder in PrayerReminder.values)
+          bell('Ikindija', reminder),
+      ];
+      motion.value = .1;
+      await tester.pump();
+      final fading = find
+          .ancestor(
+            of: find
+                .descendant(
+                  of: header,
+                  matching: find.byType(PrayerReminderBell),
+                )
+                .first,
+            matching: find.byType(Opacity),
+          )
+          .first;
+      final outwardOpacity = tester.widget<Opacity>(fading).opacity;
+      expect(outwardOpacity, inExclusiveRange(0, 1));
+      final cardFades = find.descendant(
+        of: find.byType(PrayerReminderCard),
+        matching: find.byType(Opacity),
+      );
+      expect(cardFades, findsNWidgets(8));
+      for (final fade in tester.widgetList<Opacity>(cardFades)) {
+        expect(fade.opacity, outwardOpacity);
+      }
+      for (final control in nextControls) {
+        expect(control.hitTestable(), findsNothing);
+      }
+      update(() => fullscreen = true);
+      motion.value = 1;
+      rowMotion.value = 1;
+      await tester.pumpAndSettle();
+      for (final control in nextControls) {
+        expect(control, findsNothing);
+      }
+      update(() => fullscreen = false);
+      rowMotion.value = 0;
+      motion.value = .4;
+      await tester.pump();
+      final returningOpacity = tester.widget<Opacity>(fading).opacity;
+      expect(returningOpacity, inExclusiveRange(0, outwardOpacity));
+      expect(cardFades, findsNWidgets(8));
+      for (final fade in tester.widgetList<Opacity>(cardFades)) {
+        expect(fade.opacity, returningOpacity);
+      }
+      motion.value = .1;
+      await tester.pump();
+      expect(
+        tester.widget<Opacity>(fading).opacity,
+        greaterThan(returningOpacity),
+      );
+      for (final control in nextControls) {
+        expect(control.hitTestable(), findsNothing);
+      }
+      motion.value = 0;
+      await tester.pumpAndSettle();
+      expect(toggled(nextControls[1]), Tristate.isTrue);
+      expect(tester.takeException(), isNull);
+      semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    'header bells preserve height and clear text on smaller screens',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final catalog = (await tester.runAsync(() async {
+        await (FontLoader('Vaktija Sans')
+              ..addFont(rootBundle.load('assets/fonts/vaktija-sans-400.ttf'))
+              ..addFont(rootBundle.load('assets/fonts/vaktija-sans-600.ttf')))
+            .load();
+        await (FontLoader('Cormorant Garamond')..addFont(
+              rootBundle.load('assets/fonts/cormorant-garamond-600.ttf'),
+            ))
+            .load();
+        return PrayerCatalog.load();
+      }))!;
+      final labels = catalog.labels(true);
+      final day = sarajevoTime(DateTime.utc(2026, 11, 28));
+      final times = catalog.izTimes(catalog.city(77), day);
+      final yesterday = catalog.izTimes(catalog.city(77), sarajevoDay(day, -1));
+      final header = find.byKey(const ValueKey('prayer-countdown'));
+      for (final width in [320.0, 384.0]) {
+        tester.view.physicalSize = Size(width, 1000);
+        for (final scale in [1.0, 1.5]) {
+          for (final time in times) {
+            final now = time.at.subtract(const Duration(seconds: 1));
+            final interval = PrayerInterval.find(
+              now,
+              yesterday: yesterday,
+              today: times,
+              tomorrow: null,
+            )!;
+            Future<void> show({required bool reminders}) async {
+              await tester.pumpWidget(
+                MaterialApp(
+                  theme: ThemeData(fontFamily: 'Vaktija Sans'),
+                  home: Scaffold(
+                    body: MediaQuery(
+                      data: MediaQueryData(
+                        size: Size(width, 1000),
+                        textScaler: TextScaler.linear(scale),
+                      ),
+                      child: PrayerTimetableView(
+                        times: const [],
+                        city: 'Sarajevo',
+                        now: now,
+                        interval: interval,
+                        countdownFallback: null,
+                        labels: labels,
+                        onToggleReminder: reminders ? (_, _) {} : null,
+                        onToggleFullscreen: () {},
+                      ),
+                    ),
+                  ),
+                ),
+              );
+              await tester.pumpAndSettle();
+            }
+
+            await show(reminders: false);
+            final originalSize = tester.getSize(header);
+            await show(reminders: true);
+            expect(
+              tester.getSize(header).height,
+              closeTo(originalSize.height, .01),
+              reason: '${time.kind}, $width, $scale',
+            );
+            final images = find.descendant(
+              of: header,
+              matching: find.byType(PrayerReminderBell),
+            );
+            expect(images, findsNWidgets(3));
+            for (final element in images.evaluate()) {
+              final bell = tester.getRect(find.byWidget(element.widget));
+              for (final text in [labels.prayer(time), labels.date(now)]) {
+                expect(
+                  bell.overlaps(
+                    tester.getRect(
+                      find.descendant(of: header, matching: find.text(text)),
+                    ),
+                  ),
+                  isFalse,
+                  reason: '$text, $width, $scale',
+                );
+              }
+              final clock = find.descendant(
+                of: header,
+                matching: find.byWidgetPredicate(
+                  (widget) =>
+                      widget is Semantics &&
+                      widget.properties.label ==
+                          interval.remainingParts.join(':'),
+                ),
+              );
+              expect(
+                bell.overlaps(tester.getRect(clock)),
+                isFalse,
+                reason: 'Countdown, ${time.kind}, $width, $scale',
+              );
+            }
+            expect(tester.takeException(), isNull);
+          }
+        }
+      }
+    },
+  );
+
   testWidgets('bells respond while a slow reminder save is pending', (
     tester,
   ) async {
@@ -234,9 +521,16 @@ void main() {
     expect(tester.getRect(card), originalBounds);
     expect(tester.getRect(clock), originalClock);
     expect(tester.getTopLeft(sunrise), sunrisePosition);
-    expect(tester.getRect(open).overlaps(tester.getRect(prayerName)), isFalse);
-    expect(tester.getTopRight(open).dx, lessThan(tester.getTopLeft(clock).dx));
-    await tester.tap(open);
+    expect(tester.getSize(open), const Size(84, 44));
+    final frontBells = find.descendant(of: open, matching: find.byType(Image));
+    expect(frontBells, findsNWidgets(3));
+    for (final image in frontBells.evaluate()) {
+      final bell = tester.getRect(find.byWidget(image.widget));
+      expect(bell.overlaps(tester.getRect(prayerName)), isFalse);
+      expect(bell.right, lessThan(tester.getTopLeft(clock).dx));
+    }
+    // The padding around the artwork opens the card too.
+    await tester.tapAt(tester.getBottomLeft(open) + const Offset(2, -2));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 150));
     expect(tester.getRect(card), originalBounds);
@@ -279,7 +573,9 @@ void main() {
       tester.widget<Transform>(bellMotion).transform.entry(1, 0),
       closeTo(0, .0001),
     );
-    await tester.tap(find.bySemanticsLabel('Zatvori obavijesti'));
+    final close = find.bySemanticsLabel('Zatvori obavijesti');
+    expect(tester.getSize(close), const Size.square(48));
+    await tester.tapAt(tester.getBottomRight(close) - const Offset(3, 3));
     await tester.pumpAndSettle();
     expect(tester.getSemantics(open).getSemanticsData().value, '1/3');
     expect(tester.getRect(card), originalBounds);
