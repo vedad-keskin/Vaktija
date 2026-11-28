@@ -556,14 +556,14 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    // Opening and closing follow the swipe direction on either face.
+    // The front-facing normal turns toward the swipe on either face.
     for (final direction in [1.0, -1.0]) {
       for (final showBack in [true, false]) {
         await tester.drag(card, Offset(100 * direction, 0));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 80));
         expect(
-          tester.widget<Transform>(motion).transform.entry(0, 2) * direction,
+          -tester.widget<Transform>(motion).transform.entry(0, 2) * direction,
           greaterThan(0),
         );
         expect(tester.getRect(card), bounds);

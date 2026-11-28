@@ -90,7 +90,7 @@ class _PrayerReminderCardState extends State<PrayerReminderCard>
     final dx = _dragOffset.dx;
     if (dx.abs() < 40 || dx.abs() < _dragOffset.dy.abs() * 1.5) return;
     final show = _flip.isDismissed;
-    _showBack(show, direction: dx.sign * (show ? 1 : -1));
+    _showBack(show, direction: -dx.sign * (show ? 1 : -1));
   }
 
   void _showBack(bool show, {double? direction}) {
