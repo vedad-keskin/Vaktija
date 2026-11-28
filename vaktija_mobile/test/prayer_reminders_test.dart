@@ -1,0 +1,185 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vaktija/features/prayer_times/prayer_reminders.dart';
+import 'package:vaktija/features/prayer_times/prayer_repository.dart';
+import 'package:vaktija/features/prayer_times/timetable.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'notification titles distinguish all prayers and time markers',
+    () async {
+      final catalog = await PrayerCatalog.load();
+      final labels = catalog.labels(true);
+      final day = sarajevoDay(DateTime(2030, 1, 2));
+      final subjects = {
+        PrayerKind.fajr: 'Sabah namaz',
+        PrayerKind.sunrise: 'Izlazak sunca',
+        PrayerKind.dhuhr: 'Podne namaz',
+        PrayerKind.asr: 'Ikindija namaz',
+        PrayerKind.maghrib: 'Akšam namaz',
+        PrayerKind.isha: 'Jacija namaz',
+        PrayerKind.midnight: 'Polovina noći',
+        PrayerKind.lastthird: 'Zadnja trećina noći',
+      };
+      final arrivals = {
+        PrayerKind.fajr: 'Sabah namaz je nastupio',
+        PrayerKind.sunrise: 'Sunce je izašlo',
+        PrayerKind.dhuhr: 'Podne namaz je nastupio',
+        PrayerKind.asr: 'Ikindija namaz je nastupio',
+        PrayerKind.maghrib: 'Akšam namaz je nastupio',
+        PrayerKind.isha: 'Jacija namaz je nastupio',
+        PrayerKind.midnight: 'Polovina noći je nastupila',
+        PrayerKind.lastthird: 'Zadnja trećina noći je nastupila',
+      };
+      for (final kind in PrayerKind.values) {
+        final time = PrayerTime(kind, sarajevoAt(day, 720));
+        expect(
+          PrayerReminder.onTime.notificationTitle(time, labels),
+          arrivals[kind],
+        );
+        for (final reminder in [
+          PrayerReminder.tenBefore,
+          PrayerReminder.thirtyBefore,
+        ]) {
+          expect(
+            reminder.notificationTitle(time, labels),
+            '${subjects[kind]} nastupa za ${reminder.minutes} min',
+          );
+        }
+      }
+      final english = catalog.labels(false);
+      expect(
+        PrayerReminder.tenBefore.notificationTitle(
+          PrayerTime(PrayerKind.midnight, sarajevoAt(day, 15)),
+          english,
+        ),
+        'Midnight is in 10 minutes',
+      );
+      expect(
+        PrayerReminder.onTime.notificationTitle(
+          PrayerTime(PrayerKind.sunrise, sarajevoAt(day, 420)),
+          english,
+        ),
+        'The sun has risen',
+      );
+      expect(
+        PrayerReminder.onTime.notificationTitle(
+          PrayerTime(PrayerKind.dhuhr, sarajevoAt(sarajevoDay(day, 2), 720)),
+          labels,
+        ),
+        'Džuma namaz je nastupio',
+      );
+      expect(
+        PrayerReminder.thirtyBefore.triggersAt(
+          PrayerTime(PrayerKind.midnight, sarajevoAt(day, 15)),
+        ),
+        sarajevoAt(sarajevoDay(day, -1), 1425),
+      );
+    },
+  );
+
+  test(
+    'refresh schedules all eight times, previous night and updated titles',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      AndroidFlutterLocalNotificationsPlugin.registerWith();
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final catalog = await PrayerCatalog.load();
+      final city = catalog.cities.singleWhere(
+        (city) => city.name == 'Jablanica',
+      );
+      final now = sarajevoAt(DateTime(2030, 1, 2), 5);
+      final tomorrow = sarajevoDay(now, 1);
+      final todayTimes = catalog.izTimes(city, now);
+      final previousTimes = catalog.izTimes(city, sarajevoDay(now, -1));
+      final earlyMorning = previousTimes.singleWhere(
+        (time) => time.kind == PrayerKind.lastthird,
+      );
+      expect(earlyMorning.at.isAfter(now), isTrue);
+      final dhuhr = todayTimes.singleWhere(
+        (time) => time.kind == PrayerKind.dhuhr,
+      );
+      final dhuhrId =
+          DateTime.utc(now.year, now.month, now.day).millisecondsSinceEpoch ~/
+              Duration.millisecondsPerDay *
+              100 +
+          PrayerKind.dhuhr.index * 10;
+      SharedPreferences.setMockInitialValues({
+        'prayerReminders': jsonEncode({
+          'city': city.id,
+          'method': 'iz',
+          'bosnian': true,
+          'enabled': [
+            for (final kind in PrayerKind.values)
+              for (final reminder in PrayerReminder.values) reminder.key(kind),
+          ],
+        }),
+      });
+
+      final calls = <Map<String, dynamic>>[];
+      const channel = MethodChannel(
+        'dexterous.com/flutter/local_notifications',
+      );
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'pendingNotificationRequests':
+            return [
+              {
+                'id': dhuhrId,
+                'title': 'Vrijeme namaza · Podne',
+                'body': 'Jablanica · 11:37',
+                'payload':
+                    '${city.id}.iz.bs|dhuhr.0|${dhuhr.at.millisecondsSinceEpoch}',
+              },
+            ];
+          case 'zonedSchedule':
+            calls.add(Map<String, dynamic>.from(call.arguments as Map));
+            return null;
+          default:
+            return true;
+        }
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final repository = PrayerRepository(
+        catalog,
+        await SharedPreferences.getInstance(),
+        clock: () => now,
+      );
+      expect(await PrayerReminders.refresh(repository), isTrue);
+      final keys = calls
+          .map((call) => (call['payload'] as String).split('|')[1])
+          .toSet();
+      expect(keys, {
+        for (final kind in PrayerKind.values)
+          for (final reminder in PrayerReminder.values) reminder.key(kind),
+      });
+      expect(calls.map((call) => call['id']).toSet(), hasLength(calls.length));
+      final earlyReminder = calls.singleWhere(
+        (call) =>
+            call['payload'] ==
+            '${city.id}.iz.bs|lastthird.30|${earlyMorning.at.subtract(const Duration(minutes: 30)).millisecondsSinceEpoch}',
+      );
+      expect(earlyReminder['title'], 'Zadnja trećina noći nastupa za 30 min');
+      expect(earlyMorning.at.isBefore(tomorrow), isTrue);
+      final updated = calls.singleWhere((call) => call['id'] == dhuhrId);
+      expect(updated['title'], 'Podne namaz je nastupio');
+      expect(
+        updated['body'],
+        'Jablanica · ${padTime(dhuhr.at.hour)}:${padTime(dhuhr.at.minute)}',
+      );
+      expect(
+        (updated['platformSpecifics'] as Map)['icon'],
+        'ic_prayer_notification',
+      );
+    },
+  );
+}

@@ -28,6 +28,38 @@ enum PrayerReminder {
 
   DateTime triggersAt(PrayerTime time) =>
       time.at.subtract(Duration(minutes: minutes));
+
+  String notificationTitle(PrayerTime time, PrayerLabels labels) {
+    final kind = time.kind;
+    final prayer = kind != PrayerKind.sunrise && !kind.isNightMarker;
+    final name = switch ((labels.bosnian, kind)) {
+      (true, PrayerKind.fajr) => 'Sabah',
+      (true, PrayerKind.lastthird) => 'Zadnja trećina noći',
+      (false, PrayerKind.lastthird) => 'Last third of the night',
+      _ => labels.prayer(time),
+    };
+    if (labels.bosnian) {
+      final subject = prayer ? '$name namaz' : name;
+      if (this != onTime) return '$subject nastupa za $minutes min';
+      return switch (kind) {
+        PrayerKind.sunrise => 'Sunce je izašlo',
+        PrayerKind.midnight || PrayerKind.lastthird => '$name je nastupila',
+        _ => '$subject je nastupio',
+      };
+    }
+    final subject = prayer ? '$name prayer' : name;
+    if (this != onTime) {
+      final verb = kind == PrayerKind.sunrise || kind == PrayerKind.midnight
+          ? 'is in'
+          : 'begins in';
+      return '$subject $verb $minutes minutes';
+    }
+    return switch (kind) {
+      PrayerKind.sunrise => 'The sun has risen',
+      PrayerKind.midnight => '$name has arrived',
+      _ => '$subject has begun',
+    };
+  }
 }
 
 enum ReminderPermission { granted, notifications, exactAlarms }
@@ -47,9 +79,6 @@ class PrayerReminders {
   Set<String> enabled;
 
   static bool get supported => !kIsWeb && Platform.isAndroid;
-
-  static bool availableFor(PrayerKind kind) =>
-      kind != PrayerKind.sunrise && !kind.isNightMarker;
 
   static AndroidFlutterLocalNotificationsPlugin get _android => _notifications
       .resolvePlatformSpecificImplementation<
@@ -200,7 +229,8 @@ class PrayerReminders {
     );
     // ponytail: A week of dated alarms covers normal background refresh delays.
     // If Android postpones refresh longer, opening the app replenishes the schedule.
-    for (var offset = 0; offset <= 7; offset++) {
+    // The previous timetable can contain tonight's upcoming night markers.
+    for (var offset = -1; offset <= 7; offset++) {
       final day = sarajevoDay(now, offset);
       final dayNumber =
           DateTime.utc(day.year, day.month, day.day).millisecondsSinceEpoch ~/
@@ -211,6 +241,7 @@ class PrayerReminders {
       } catch (error) {
         // Keep previously scheduled alarms and try again on the next refresh.
         debugPrint('Could not load reminder times for ${dayKey(day)}: $error');
+        if (offset == -1) continue;
         return true;
       }
       await repository.preferences.reload();
@@ -218,8 +249,6 @@ class PrayerReminders {
         return true;
       }
       for (final time in times) {
-        if (!availableFor(time.kind)) continue;
-        final name = labels.prayer(time);
         final clock = '${padTime(time.at.hour)}:${padTime(time.at.minute)}';
         for (final reminder in PrayerReminder.values) {
           final key = reminder.key(time.kind);
@@ -231,13 +260,7 @@ class PrayerReminders {
           final id = dayNumber * 100 + time.kind.index * 10 + reminder.index;
           await _notifications.zonedSchedule(
             id: id,
-            title: reminder == PrayerReminder.onTime
-                ? (labels.bosnian
-                      ? 'Vrijeme namaza · $name'
-                      : '$name has begun')
-                : (labels.bosnian
-                      ? '$name za ${reminder.minutes} min'
-                      : '$name in ${reminder.minutes} minutes'),
+            title: reminder.notificationTitle(time, labels),
             body: '${city.name} · $clock',
             scheduledDate: tz.TZDateTime.from(trigger, zone),
             notificationDetails: details,

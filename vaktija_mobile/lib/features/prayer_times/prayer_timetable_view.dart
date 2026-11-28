@@ -263,10 +263,7 @@ class PrayerTimetableView extends StatelessWidget {
                 : (elapsed(time) ? 1 : 0),
             labels: labels,
             reminderSelections: reminderSelections,
-            onToggleReminder:
-                !compact && PrayerReminders.availableFor(time.kind)
-                ? onToggleReminder
-                : null,
+            onToggleReminder: compact ? null : onToggleReminder,
           ),
       ],
     );

@@ -47,6 +47,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.byType(PrayerReminderCard), findsNWidgets(8));
     await tester.tap(find.bySemanticsLabel('Zora (sabah) · Obavijesti'));
     await tester.pumpAndSettle();
 
@@ -227,7 +228,7 @@ void main() {
     updateTimetable(() => showReminders = true);
     await tester.pumpAndSettle();
 
-    final card = find.byType(PrayerReminderCard);
+    final card = find.byType(PrayerReminderCard).first;
     final open = find.bySemanticsLabel('Zora (sabah) · Obavijesti');
     final prayerName = find.text('Zora (sabah)');
     expect(tester.getRect(card), originalBounds);
