@@ -62,15 +62,11 @@ class PrayerTimetableView extends StatelessWidget {
     const regularTop = 14.0;
     const fullscreenTop = 8.0;
     final regularHeader = SliverToBoxAdapter(
-      child: _header(showCity: false, top: regularTop, reminderMotion: motion),
+      child: _header(showCity: false, top: regularTop),
     );
     final fullscreenCard = ColoredBox(
       color: VaktijaPalette.of(context).surface,
-      child: _header(
-        showCity: true,
-        top: fullscreenTop,
-        reminderMotion: motion,
-      ),
+      child: _header(showCity: true, top: fullscreenTop),
     );
     // ponytail: Allow space for a row below the card using a conservative
     // height estimate. Measure the sliver if tighter pinning is needed.
@@ -127,11 +123,7 @@ class PrayerTimetableView extends StatelessWidget {
     );
   }
 
-  Widget _header({
-    required bool showCity,
-    required double top,
-    required Animation<double> reminderMotion,
-  }) {
+  Widget _header({required bool showCity, required double top}) {
     final countdown = interval;
     final toggle = _FullscreenButton(
       fullscreen: fullscreen,
@@ -152,7 +144,6 @@ class PrayerTimetableView extends StatelessWidget {
                   interval: countdown,
                   labels: labels,
                   toggle: toggle,
-                  reminderMotion: reminderMotion,
                   reminders: onToggleReminder != null
                       ? _headerReminders(countdown.next)
                       : null,
@@ -168,7 +159,7 @@ class PrayerTimetableView extends StatelessWidget {
     );
   }
 
-  Widget _headerReminders(PrayerTime time) => Column(
+  Widget _headerReminders(PrayerTime time) => Row(
     key: ValueKey(time.kind),
     mainAxisSize: MainAxisSize.min,
     children: [
@@ -182,8 +173,9 @@ class PrayerTimetableView extends StatelessWidget {
               message: reminder.label(labels),
               child: InkResponse(
                 onTap: () => onToggleReminder!(time.kind, reminder),
-                child: SizedBox.square(
-                  dimension: 48,
+                child: SizedBox(
+                  width: 48,
+                  height: 42,
                   child: Center(
                     child: PrayerReminderBell(
                       reminder,
@@ -411,7 +403,6 @@ class _Countdown extends StatelessWidget {
     required this.interval,
     required this.labels,
     required this.toggle,
-    required this.reminderMotion,
     this.reminders,
   });
 
@@ -420,7 +411,6 @@ class _Countdown extends StatelessWidget {
   final PrayerInterval interval;
   final PrayerLabels labels;
   final Widget toggle;
-  final Animation<double> reminderMotion;
   final Widget? reminders;
 
   @override
@@ -432,6 +422,7 @@ class _Countdown extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, limits) {
         final artHeight = limits.maxWidth * .75;
+        final progressBottom = (artHeight * .145 - 10).clamp(16.0, 30.0);
         final radius = BorderRadius.circular(18);
         final titleStyle = TextStyle(
           color: colors.heroText,
@@ -482,11 +473,11 @@ class _Countdown extends StatelessWidget {
                   ),
                 ),
               ),
-              _content(context, colors, titleStyle, digits, parts),
+              _content(colors, titleStyle, digits, parts),
               Positioned(
                 left: 15,
                 right: 15,
-                bottom: artHeight * .145 - 10,
+                bottom: progressBottom,
                 child: IgnorePointer(
                   child: _HorizonProgress(
                     value: interval.progress,
@@ -498,12 +489,10 @@ class _Countdown extends StatelessWidget {
               Positioned(top: 16, right: 9, child: toggle),
               if (reminders != null)
                 Positioned(
-                  top: 16,
-                  left: 9,
-                  child: _ReminderTransition(
-                    motion: reminderMotion,
-                    child: reminders!,
-                  ),
+                  left: 0,
+                  right: 0,
+                  bottom: progressBottom + 21,
+                  child: Center(child: reminders!),
                 ),
             ],
           ),
@@ -550,7 +539,6 @@ class _Countdown extends StatelessWidget {
   }
 
   Widget _content(
-    BuildContext context,
     VaktijaPalette colors,
     TextStyle titleStyle,
     TextStyle digits,
@@ -564,32 +552,30 @@ class _Countdown extends StatelessWidget {
     final dateLabel = Text(date, textAlign: TextAlign.center, style: dateStyle);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 31, 12, 65),
+      // Move 34 dp of vertical spacing into the footer without changing height.
+      padding: const EdgeInsets.fromLTRB(12, 25, 12, 99),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 31),
             child: city == null
-                ? _headerText(context, date, dateStyle, inset: 14)
+                ? dateLabel
                 : Stack(
                     alignment: Alignment.center,
                     children: [
                       // Keep the date line's height when adding the city.
                       Opacity(opacity: 0, child: dateLabel),
                       Positioned.fill(
-                        child: _besideBells(
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text('$city · $date', style: dateStyle),
-                          ),
-                          14,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('$city · $date', style: dateStyle),
                         ),
                       ),
                     ],
                   ),
           ),
-          const SizedBox(height: 13),
+          const SizedBox(height: 7),
           Text(
             labels['nextTime'].toUpperCase(),
             textAlign: TextAlign.center,
@@ -600,9 +586,12 @@ class _Countdown extends StatelessWidget {
               fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 10),
-          _headerText(context, title, titleStyle, inset: 45, fit: true),
-          const SizedBox(height: 9),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(title, maxLines: 1, style: titleStyle),
+          ),
+          const SizedBox(height: 2),
           Center(
             child: FittedBox(
               fit: BoxFit.scaleDown,
@@ -628,7 +617,7 @@ class _Countdown extends StatelessWidget {
                       Column(
                         children: [
                           Text(value, style: digits),
-                          const SizedBox(height: 9),
+                          const SizedBox(height: 2),
                           Text(
                             labels[const [
                                   'countdownHours',
@@ -651,63 +640,6 @@ class _Countdown extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _headerText(
-    BuildContext context,
-    String value,
-    TextStyle style, {
-    required double inset,
-    bool fit = false,
-  }) {
-    final text = Text(
-      value,
-      maxLines: fit ? 1 : null,
-      textAlign: TextAlign.center,
-      style: style,
-    );
-    if (reminders == null) {
-      return fit ? FittedBox(fit: BoxFit.scaleDown, child: text) : text;
-    }
-    return LayoutBuilder(
-      builder: (context, bounds) {
-        final painter = TextPainter(
-          text: TextSpan(
-            text: value,
-            style: DefaultTextStyle.of(context).style.merge(style),
-          ),
-          maxLines: fit ? 1 : null,
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-        )..layout(maxWidth: fit ? double.infinity : bounds.maxWidth);
-        // Keep the original line height while fitting beside the bell rail.
-        final height =
-            painter.height *
-            (fit ? math.min(1.0, bounds.maxWidth / painter.width) : 1.0);
-        painter.dispose();
-        return SizedBox(
-          height: height,
-          child: _besideBells(
-            FittedBox(fit: BoxFit.scaleDown, child: text),
-            inset,
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _besideBells(Widget child, double inset) {
-    if (reminders == null) return child;
-    return AnimatedBuilder(
-      animation: reminderMotion,
-      child: child,
-      builder: (context, child) => Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: inset * (1 - reminderMotion.value),
-        ),
-        child: child,
       ),
     );
   }

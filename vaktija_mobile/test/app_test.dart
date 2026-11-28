@@ -450,7 +450,7 @@ void main() {
     );
     final lastRow = find
         .widgetWithText(Container, labels.prayer(regularTimes.last))
-        .first;
+        .last;
     for (final (size, insets) in [
       (const Size(384, 832), const FakeViewPadding(top: 34, bottom: 24)),
       (const Size(412, 915), const FakeViewPadding(top: 30)),

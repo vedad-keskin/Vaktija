@@ -202,7 +202,7 @@ void main() {
       );
       for (final (icon, role) in [
         (Icons.code_rounded, 'Lead Developer'),
-        (Icons.import_contacts_outlined, 'Content Research'),
+        (Icons.menu_book_outlined, 'Content Research'),
       ]) {
         final symbol = find.descendant(
           of: credits,

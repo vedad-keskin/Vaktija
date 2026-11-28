@@ -14,7 +14,7 @@ import 'package:vaktija/features/prayer_times/timetable.dart';
 
 void main() {
   testWidgets(
-    'header bells toggle directly, sync with cards and hide in fullscreen',
+    'header bells stay active in fullscreen while card bells fade away',
     (tester) async {
       tester.view
         ..devicePixelRatio = 1
@@ -81,16 +81,16 @@ void main() {
         for (final reminder in PrayerReminder.values) bell('Podne', reminder),
       ];
       for (var index = 0; index < controls.length; index++) {
-        expect(tester.getSize(controls[index]), const Size.square(48));
+        expect(tester.getSize(controls[index]), const Size(48, 42));
         expect(toggled(controls[index]), Tristate.isFalse);
         if (index > 0) {
           expect(
-            tester.getTopLeft(controls[index]).dx,
-            tester.getTopLeft(controls.first).dx,
+            tester.getTopLeft(controls[index]).dy,
+            tester.getTopLeft(controls.first).dy,
           );
           expect(
-            tester.getTopLeft(controls[index]).dy,
-            tester.getBottomLeft(controls[index - 1]).dy,
+            tester.getTopLeft(controls[index]).dx,
+            tester.getTopRight(controls[index - 1]).dx,
           );
         }
       }
@@ -135,42 +135,48 @@ void main() {
       ];
       motion.value = .1;
       await tester.pump();
-      final fading = find
-          .ancestor(
-            of: find
-                .descendant(
-                  of: header,
-                  matching: find.byType(PrayerReminderBell),
-                )
-                .first,
-            matching: find.byType(Opacity),
-          )
-          .first;
-      final outwardOpacity = tester.widget<Opacity>(fading).opacity;
-      expect(outwardOpacity, inExclusiveRange(0, 1));
       final cardFades = find.descendant(
         of: find.byType(PrayerReminderCard),
         matching: find.byType(Opacity),
       );
       expect(cardFades, findsNWidgets(8));
+      final outwardOpacity = tester
+          .widgetList<Opacity>(cardFades)
+          .first
+          .opacity;
+      expect(outwardOpacity, inExclusiveRange(0, 1));
       for (final fade in tester.widgetList<Opacity>(cardFades)) {
         expect(fade.opacity, outwardOpacity);
       }
       for (final control in nextControls) {
-        expect(control.hitTestable(), findsNothing);
+        expect(control.hitTestable(), findsOneWidget);
       }
       update(() => fullscreen = true);
       motion.value = 1;
       rowMotion.value = 1;
       await tester.pumpAndSettle();
       for (final control in nextControls) {
-        expect(control, findsNothing);
+        expect(control.hitTestable(), findsOneWidget);
       }
+      expect(find.byType(PrayerReminderCard), findsNothing);
+      expect(find.byType(PrayerReminderBell), findsNWidgets(3));
+      for (final control in nextControls) {
+        await tester.tap(control);
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      expect(enabled, {'dhuhr.0', 'dhuhr.10', 'dhuhr.30', 'asr.0', 'asr.30'});
+      expect(toggled(nextControls[0]), Tristate.isTrue);
+      expect(toggled(nextControls[1]), Tristate.isFalse);
+      expect(toggled(nextControls[2]), Tristate.isTrue);
       update(() => fullscreen = false);
       rowMotion.value = 0;
       motion.value = .4;
       await tester.pump();
-      final returningOpacity = tester.widget<Opacity>(fading).opacity;
+      final returningOpacity = tester
+          .widgetList<Opacity>(cardFades)
+          .first
+          .opacity;
       expect(returningOpacity, inExclusiveRange(0, outwardOpacity));
       expect(cardFades, findsNWidgets(8));
       for (final fade in tester.widgetList<Opacity>(cardFades)) {
@@ -179,15 +185,22 @@ void main() {
       motion.value = .1;
       await tester.pump();
       expect(
-        tester.widget<Opacity>(fading).opacity,
+        tester.widgetList<Opacity>(cardFades).first.opacity,
         greaterThan(returningOpacity),
       );
       for (final control in nextControls) {
-        expect(control.hitTestable(), findsNothing);
+        expect(control.hitTestable(), findsOneWidget);
       }
       motion.value = 0;
       await tester.pumpAndSettle();
-      expect(toggled(nextControls[1]), Tristate.isTrue);
+      expect(toggled(nextControls[1]), Tristate.isFalse);
+      expect(
+        tester
+            .getSemantics(find.bySemanticsLabel('Ikindija · Obavijesti'))
+            .getSemanticsData()
+            .value,
+        '2/3',
+      );
       expect(tester.takeException(), isNull);
       semantics.dispose();
     },
@@ -214,7 +227,7 @@ void main() {
       final times = catalog.izTimes(catalog.city(77), day);
       final yesterday = catalog.izTimes(catalog.city(77), sarajevoDay(day, -1));
       final header = find.byKey(const ValueKey('prayer-countdown'));
-      for (final width in [320.0, 384.0]) {
+      for (final width in [320.0, 384.0, 700.0]) {
         tester.view.physicalSize = Size(width, 1000);
         for (final scale in [1.0, 1.5]) {
           for (final time in times) {
@@ -265,8 +278,32 @@ void main() {
               matching: find.byType(PrayerReminderBell),
             );
             expect(images, findsNWidgets(3));
+            final progress = find.descendant(
+              of: header,
+              matching: find.bySemanticsLabel(labels['countdownProgressAria']),
+            );
             for (final element in images.evaluate()) {
               final bell = tester.getRect(find.byWidget(element.widget));
+              for (final key in [
+                'countdownHours',
+                'countdownMinutes',
+                'countdownSeconds',
+              ]) {
+                final unit = find.descendant(
+                  of: header,
+                  matching: find.text(labels[key].toUpperCase()),
+                );
+                expect(
+                  bell.top,
+                  greaterThan(tester.getBottomLeft(unit).dy),
+                  reason: 'Below units, ${time.kind}, $width, $scale',
+                );
+              }
+              expect(
+                bell.bottom,
+                lessThan(tester.getTopLeft(progress).dy),
+                reason: 'Above progress, ${time.kind}, $width, $scale',
+              );
               for (final text in [labels.prayer(time), labels.date(now)]) {
                 expect(
                   bell.overlaps(
