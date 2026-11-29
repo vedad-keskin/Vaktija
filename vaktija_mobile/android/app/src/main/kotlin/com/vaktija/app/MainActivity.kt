@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import com.vaktija.app.widgets.PrayerWidgetGallery
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -21,6 +22,7 @@ class MainActivity : FlutterActivity() {
     private var fullscreen = false
     private var qiblaDevice: QiblaDevice? = null
     private var appChannel: MethodChannel? = null
+    private var widgetsChannel: MethodChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,6 +39,9 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         qiblaDevice = QiblaDevice(this, flutterEngine.dartExecutor.binaryMessenger)
+        widgetsChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vaktija/widgets").apply {
+            setMethodCallHandler { call, result -> PrayerWidgetGallery.handle(this@MainActivity, call, result) }
+        }
         appChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vaktija/app")
         appChannel?.setMethodCallHandler { call, result ->
             try {
@@ -95,6 +100,8 @@ class MainActivity : FlutterActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         appChannel?.setMethodCallHandler(null)
         appChannel = null
+        widgetsChannel?.setMethodCallHandler(null)
+        widgetsChannel = null
         qiblaDevice?.close()
         qiblaDevice = null
         super.cleanUpFlutterEngine(flutterEngine)

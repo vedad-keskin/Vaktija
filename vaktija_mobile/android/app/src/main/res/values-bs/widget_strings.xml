@@ -1,4 +1,7 @@
 <resources>
+    <string name="widget_add_to_home">Dodaj na početni ekran</string>
+    <string name="widget_add_manual">Dodirnite i držite početni ekran, odaberite Vidžeti, zatim Vaktija.</string>
+    <string name="widget_add_failed">Nije moguće dodati vidžet. Pokušajte ponovo.</string>
     <string name="widget_list_name">Prayer List</string>
     <string name="widget_grid_name">Prayer Grid</string>
     <string name="widget_countdown_name">Prayer Countdown</string>

@@ -1,4 +1,7 @@
 <resources>
+    <string name="widget_add_to_home">Add to home screen</string>
+    <string name="widget_add_manual">Touch and hold your home screen, choose Widgets, then Vaktija.</string>
+    <string name="widget_add_failed">Could not add the widget. Please try again.</string>
     <string name="widget_list_name">Prayer List</string>
     <string name="widget_grid_name">Prayer Grid</string>
     <string name="widget_countdown_name">Prayer Countdown</string>

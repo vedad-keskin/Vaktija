@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -42,6 +43,7 @@ class CountdownSettingsActivity : Activity() {
     private val previewHandler = Handler(Looper.getMainLooper())
     private var refreshPreview: Runnable? = null
     private var appliedNightMode: Int? = null
+    private var draftAppearance: CountdownAppearance? = null
 
     override fun attachBaseContext(base: Context) {
         val localized = PrayerWidgetRenderer.countdownContext(base, HomeWidgetPlugin.getData(base))
@@ -59,11 +61,16 @@ class CountdownSettingsActivity : Activity() {
         val manager = AppWidgetManager.getInstance(this)
         val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         val provider = manager.getAppWidgetInfo(id)?.provider
+        val draftLayout = if (id == AppWidgetManager.INVALID_APPWIDGET_ID)
+            PrayerWidgetLayout.entries.firstOrNull { it.name == intent.getStringExtra(PrayerWidgetGallery.extraLayout) }
+            else null
+        val draft = draftLayout != null
+        val draftSize = draftLayout?.let { PrayerWidgetGallery.previewSize(this, it) }
         val layout = when (provider) {
             ComponentName(this, PrayerCountdownWidget::class.java) -> PrayerWidgetLayout.COUNTDOWN
             ComponentName(this, PrayerListWidget::class.java) -> PrayerWidgetLayout.LIST
             ComponentName(this, PrayerGridWidget::class.java) -> PrayerWidgetLayout.GRID
-            else -> null
+            else -> draftLayout
         }
         if (layout == null) {
             finish()
@@ -75,6 +82,7 @@ class CountdownSettingsActivity : Activity() {
         val sizes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
             options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES) else null
         val size = intent.extras?.getSizeF(extraSize)
+            ?: draftSize?.size
             ?: (if (landscape) sizes?.maxByOrNull { it.width } else sizes?.minByOrNull { it.width })
             ?: SizeF(
                 options.getInt(if (landscape) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 240).toFloat(),
@@ -85,14 +93,38 @@ class CountdownSettingsActivity : Activity() {
             return
         }
         val countdown = layout == PrayerWidgetLayout.COUNTDOWN
-        val hostScale = options.getFloat("hsResizeRatio", intent.getFloatExtra(extraScale, 1f)).coerceIn(.5f, 2f)
+        val hostScale = draftSize?.hostScale
+            ?: options.getFloat("hsResizeRatio", intent.getFloatExtra(extraScale, 1f)).coerceIn(.5f, 2f)
         val data = HomeWidgetPlugin.getData(this)
-        var appearance = PrayerCountdown.appearance(data, id)
+        @Suppress("DEPRECATION")
+        var appearance = (if (draft) savedInstanceState?.getSerializable(PrayerWidgetGallery.extraAppearance)
+            as? CountdownAppearance else null) ?: PrayerCountdown.appearance(data, id)
+        if (draft) draftAppearance = appearance
         var previewOpacity = appearance.opacity
         var refreshRingSamples: (() -> Unit)? = null
 
         setContentView(R.layout.prayer_countdown_settings)
         findViewById<View>(R.id.widget_countdown_back).setOnClickListener { finish() }
+        findViewById<TextView>(R.id.widget_countdown_settings_title).apply {
+            typeface = Typeface.createFromAsset(assets, "flutter_assets/assets/fonts/cormorant-garamond-600.ttf")
+            textSize = 28f
+            if (draft) setText(when (layout) {
+                PrayerWidgetLayout.LIST -> R.string.widget_list_name
+                PrayerWidgetLayout.GRID -> R.string.widget_grid_name
+                PrayerWidgetLayout.COUNTDOWN -> R.string.widget_countdown_name
+            })
+        }
+        if (draft) findViewById<View>(R.id.widget_add_to_home).apply {
+            visibility = View.VISIBLE
+            setOnClickListener {
+                try {
+                    if (PrayerWidgetGallery.pin(this@CountdownSettingsActivity, layout, appearance)) finish()
+                    else Toast.makeText(this@CountdownSettingsActivity, R.string.widget_add_manual, Toast.LENGTH_LONG).show()
+                } catch (_: Exception) {
+                    Toast.makeText(this@CountdownSettingsActivity, R.string.widget_add_failed, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             findViewById<View>(R.id.widget_updates_card).visibility = View.VISIBLE
             findViewById<Switch>(R.id.widget_precise_updates).setOnClickListener { view ->
@@ -109,8 +141,8 @@ class CountdownSettingsActivity : Activity() {
         val body = findViewById<View>(R.id.widget_countdown_settings_body)
         ViewCompat.setOnApplyWindowInsetsListener(screen) { view, windowInsets ->
             val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            view.setPadding(insets.left, insets.top, insets.right, 0)
-            body.setPadding(0, 0, 0, insets.bottom)
+            view.setPadding(insets.left, insets.top, insets.right, if (draft) insets.bottom else 0)
+            body.setPadding(0, 0, 0, if (draft) 0 else insets.bottom)
             windowInsets
         }
         ViewCompat.requestApplyInsets(screen)
@@ -145,7 +177,13 @@ class CountdownSettingsActivity : Activity() {
         value.text = percent.format(slider.progress / 100.0)
 
         fun saveAppearance(updated: CountdownAppearance) {
-            if (updated == appearance || manager.getAppWidgetInfo(id)?.provider != provider) return
+            if (updated == appearance) return
+            if (draft) {
+                appearance = updated
+                draftAppearance = updated
+                return
+            }
+            if (manager.getAppWidgetInfo(id)?.provider != provider) return
             val editor = data.edit()
             PrayerCountdown.writeAppearance(editor, id, updated)
             editor.apply()
@@ -407,6 +445,11 @@ class CountdownSettingsActivity : Activity() {
     override fun onPause() {
         refreshPreview?.let(previewHandler::removeCallbacks)
         super.onPause()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        draftAppearance?.let { outState.putSerializable(PrayerWidgetGallery.extraAppearance, it) }
+        super.onSaveInstanceState(outState)
     }
 
     private fun transparency(opacity: Int) = ((255 - opacity) * 100 / 255f).roundToInt()

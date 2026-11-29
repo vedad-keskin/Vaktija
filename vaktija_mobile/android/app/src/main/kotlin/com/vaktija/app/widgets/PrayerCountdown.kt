@@ -74,7 +74,7 @@ internal data class CountdownAppearance(
     val highlightNext: Boolean,
     val highlightColor: CountdownRingColor,
     val ringThickness: RingThickness = RingThickness.STANDARD,
-)
+) : java.io.Serializable
 
 internal object PrayerCountdown {
     private const val defaultOpacity = 162

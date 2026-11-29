@@ -3,11 +3,14 @@ package com.vaktija.app.widgets
 import android.app.Activity
 import android.app.Instrumentation
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
+import android.os.Parcel
 import android.util.SizeF
 import android.widget.FrameLayout
 import android.widget.TextView
 import com.vaktija.app.R
+import es.antonborri.home_widget.HomeWidgetPlugin
 import java.util.concurrent.FutureTask
 
 // adb shell am instrument -w app.vaktija.test/com.vaktija.app.widgets.CountdownLabelsCheck
@@ -21,6 +24,43 @@ class CountdownLabelsCheck : Instrumentation() {
         try {
             val checks = FutureTask {
                 val context = targetContext
+                val widgetManager = android.appwidget.AppWidgetManager.getInstance(context)
+                for (layout in PrayerWidgetLayout.entries) {
+                    val id = widgetManager.getAppWidgetIds(PrayerWidgetGallery.provider(context, layout)).lastOrNull()
+                        ?: continue
+                    val options = widgetManager.getAppWidgetOptions(id)
+                    val preview = PrayerWidgetGallery.previewSize(context, layout)
+                    @Suppress("DEPRECATION")
+                    val sizes = options.getParcelableArrayList<SizeF>(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_SIZES)
+                    val landscape = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                    val expected = if (landscape) sizes?.maxByOrNull { it.width } else sizes?.minByOrNull { it.width }
+                    if (expected != null) check(preview.size == expected) { "$layout preview must use launcher bounds" }
+                    check(preview.hostScale == options.getFloat("hsResizeRatio", 1f).coerceIn(.5f, 2f)) {
+                        "$layout preview must use launcher scaling"
+                    }
+                }
+                val galleryData = HomeWidgetPlugin.getData(context)
+                val beforeGallery = galleryData.all.toMap()
+                val snapshot = PrayerCountdown.appearance(galleryData, -1).copy(
+                    opacity = 83, theme = CountdownTheme.DARK, ringThickness = RingThickness.BOLD,
+                )
+                val parcel = Parcel.obtain()
+                try {
+                    parcel.writeBundle(Bundle().apply {
+                        putSerializable(PrayerWidgetGallery.extraAppearance, snapshot)
+                    })
+                    parcel.setDataPosition(0)
+                    @Suppress("DEPRECATION")
+                    val restored = parcel.readBundle(CountdownAppearance::class.java.classLoader)
+                        ?.getSerializable(PrayerWidgetGallery.extraAppearance)
+                    check(restored == snapshot) { "Pin and saved-state snapshots must preserve appearance" }
+                } finally {
+                    parcel.recycle()
+                }
+                PrayerWidgetPinReceiver().onReceive(context, Intent()
+                    .putExtra(PrayerWidgetGallery.extraLayout, "COUNTDOWN")
+                    .putExtra(PrayerWidgetGallery.extraAppearance, snapshot))
+                check(galleryData.all == beforeGallery) { "An unconfirmed pin must not save appearance" }
                 WidgetLayoutCheck.run(context)
                 checkTimetableGear(context)
                 checkWidgetStates(context)

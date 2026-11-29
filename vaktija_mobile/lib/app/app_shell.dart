@@ -14,6 +14,7 @@ import '../features/prayer_times/prayer_repository.dart';
 import '../features/prayer_times/prayer_widgets.dart';
 import '../features/prayer_times/timetable.dart';
 import '../features/qibla/qibla_page.dart';
+import '../features/widgets/widgets_page.dart';
 import 'mobile_header.dart';
 import 'method_choice.dart';
 import 'vaktija_palette.dart';
@@ -550,6 +551,20 @@ class _AppShellState extends State<AppShell>
                                 NotificationsPage(
                                   header: sectionHeader,
                                   controller: _reminderController,
+                                  onBack: () =>
+                                      _selectSection(MobileSection.prayerTimes),
+                                )
+                              else if (section == _section &&
+                                  section == MobileSection.widgets)
+                                WidgetsPage(
+                                  header: sectionHeader,
+                                  labels: labels,
+                                  prepare: () => _widgets.preparePreview(
+                                    _city,
+                                    _method,
+                                    labels,
+                                  ),
+                                  configuration: '${_city.id}.${_method?.name}',
                                   onBack: () =>
                                       _selectSection(MobileSection.prayerTimes),
                                 )

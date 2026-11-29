@@ -19,14 +19,17 @@ enum MobileSection {
   duas('duasTitle'),
   dhikr('dhikrTitle'),
   qibla('qiblaNavTitle'),
-  notifications('');
+  notifications(''),
+  widgets('');
 
   const MobileSection(this.label);
   final String label;
 
-  String title(PrayerLabels labels) => this == notifications
-      ? (labels.bosnian ? 'Obavijesti' : 'Notifications')
-      : labels[label];
+  String title(PrayerLabels labels) => switch (this) {
+    notifications => labels.bosnian ? 'Obavijesti' : 'Notifications',
+    widgets => labels.bosnian ? 'Vidžeti' : 'Widgets',
+    _ => labels[label],
+  };
 }
 
 class MobileHeader extends StatelessWidget {
@@ -569,7 +572,11 @@ class _VaktijaMenuState extends State<VaktijaMenu> {
             Divider(height: 20, thickness: 1, color: colors.border),
             for (final destinations in const [
               [MobileSection.duas, MobileSection.dhikr],
-              [MobileSection.qibla, MobileSection.notifications],
+              [
+                MobileSection.qibla,
+                MobileSection.notifications,
+                MobileSection.widgets,
+              ],
             ]) ...[
               if (destinations.first == MobileSection.qibla)
                 const SizedBox(height: 8),
@@ -599,9 +606,13 @@ class _VaktijaMenuState extends State<VaktijaMenu> {
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       if (destination ==
-                                          MobileSection.notifications)
+                                              MobileSection.notifications ||
+                                          destination == MobileSection.widgets)
                                         Icon(
-                                          Icons.notifications_none_rounded,
+                                          destination == MobileSection.widgets
+                                              ? Icons.widgets_outlined
+                                              : Icons
+                                                    .notifications_none_rounded,
                                           size: 20,
                                           color: colors.text,
                                         )

@@ -1,0 +1,344 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../app/vaktija_dialog.dart';
+import '../../app/vaktija_ornaments.dart';
+import '../../app/vaktija_palette.dart';
+import '../prayer_times/timetable.dart';
+
+class WidgetsPage extends StatefulWidget {
+  const WidgetsPage({
+    super.key,
+    required this.header,
+    required this.labels,
+    required this.prepare,
+    required this.configuration,
+    required this.onBack,
+  });
+
+  final Widget header;
+  final PrayerLabels labels;
+  final Future<void> Function() prepare;
+  final String configuration;
+  final VoidCallback onBack;
+
+  @override
+  State<WidgetsPage> createState() => _WidgetsPageState();
+}
+
+class _WidgetsPageState extends State<WidgetsPage> with WidgetsBindingObserver {
+  static const _channel = MethodChannel('vaktija/widgets');
+  late Future<Map<String, Uint8List>> _previews;
+  bool _opening = false;
+
+  bool get _supported =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  String _copy(String bs, String en) => widget.labels.bosnian ? bs : en;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _previews = _load();
+  }
+
+  @override
+  void didUpdateWidget(WidgetsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.configuration != widget.configuration ||
+        oldWidget.labels.bosnian != widget.labels.bosnian) {
+      _previews = _load();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _reload();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  Future<Map<String, Uint8List>> _load() async {
+    if (!_supported) return {};
+    await widget.prepare();
+    final images = await _channel.invokeMapMethod<String, Uint8List>(
+      'previews',
+    );
+    if (images == null) throw StateError('Widget previews unavailable');
+    return images;
+  }
+
+  void _reload() => setState(() {
+    _previews = _load();
+  });
+
+  Future<void> _customize(String layout) async {
+    if (_opening) return;
+    setState(() => _opening = true);
+    try {
+      final opened = await _channel.invokeMethod<bool>('customize', layout);
+      if (!mounted || opened == true) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => VaktijaDialog(
+          title: _copy('Dodajte vidžet', 'Add a widget'),
+          content: Text(
+            _copy(
+              'Dodirnite i držite prazno mjesto na početnom ekranu telefona, '
+                  'odaberite Vidžeti, zatim Vaktija. Prevucite željeni vidžet na ekran.',
+              'Touch and hold an empty area on your phone’s home screen, '
+                  'choose Widgets, then Vaktija. Drag your preferred widget onto the screen.',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(_copy('U redu', 'OK')),
+            ),
+          ],
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              _copy(
+                'Nije moguće otvoriti postavke vidžeta. Pokušajte ponovo.',
+                'Could not open widget settings. Please try again.',
+              ),
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = VaktijaPalette.of(context);
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final gutter = math.max(12.0, (bounds.maxWidth - 700) / 2);
+        return CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(child: widget.header),
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(gutter, 22, gutter, 32),
+              sliver: SliverList.list(
+                children: [
+                  Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 48),
+                        child: Semantics(
+                          header: true,
+                          child: Text(
+                            _copy('Vidžeti', 'Widgets'),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontFamily: 'Cormorant Garamond',
+                              fontSize: 36,
+                              fontWeight: FontWeight.w600,
+                              height: 1.1,
+                              color: colors.heroText,
+                            ),
+                          ),
+                        ),
+                      ),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: IconButton(
+                          tooltip: _copy(
+                            'Nazad na vaktiju',
+                            'Back to prayer times',
+                          ),
+                          onPressed: widget.onBack,
+                          color: colors.secondary,
+                          icon: const Icon(Icons.arrow_back_rounded, size: 22),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: VaktijaDivider(width: 140),
+                  ),
+                  Text(
+                    _copy(
+                      'Namaska vremena na početnom ekranu telefona.',
+                      'Prayer times on your phone’s home screen.',
+                    ),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: colors.secondary, fontSize: 14),
+                  ),
+                  const SizedBox(height: 22),
+                  if (!_supported)
+                    Text(
+                      _copy(
+                        'Vidžeti su trenutno dostupni na Androidu.',
+                        'Widgets are currently available on Android.',
+                      ),
+                      textAlign: TextAlign.center,
+                    )
+                  else
+                    FutureBuilder<Map<String, Uint8List>>(
+                      future: _previews,
+                      builder: (context, snapshot) => Column(
+                        children: [
+                          if (snapshot.hasError) ...[
+                            Text(
+                              _copy(
+                                'Pregled nije dostupan. Pokušajte ponovo.',
+                                'Previews are unavailable. Please try again.',
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: _reload,
+                              child: Text(_copy('Pokušaj ponovo', 'Try again')),
+                            ),
+                          ],
+                          for (final layout in const [
+                            'LIST',
+                            'GRID',
+                            'COUNTDOWN',
+                          ])
+                            _card(
+                              colors,
+                              layout,
+                              snapshot.data?[layout],
+                              loading:
+                                  snapshot.connectionState !=
+                                  ConnectionState.done,
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _card(
+    VaktijaPalette colors,
+    String layout,
+    Uint8List? preview, {
+    required bool loading,
+  }) {
+    final (title, description) = switch (layout) {
+      'LIST' => (
+        _copy('Lista namaza', 'Prayer List'),
+        _copy(
+          'Sva namaska vremena u preglednoj listi.',
+          'Your daily prayer times in a clear list.',
+        ),
+      ),
+      'GRID' => (
+        _copy('Mreža namaza', 'Prayer Grid'),
+        _copy(
+          'Namaska vremena u dvije kolone.',
+          'Prayer times in a compact two-column layout.',
+        ),
+      ),
+      _ => (
+        _copy('Odbrojavanje', 'Prayer Countdown'),
+        _copy('Vrijeme do sljedećeg namaza.', 'Time until the next prayer.'),
+      ),
+    };
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Material(
+        color: colors.panel,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: colors.border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [colors.selected, colors.sky],
+                ),
+              ),
+              padding: const EdgeInsets.all(20),
+              child: preview != null
+                  ? Image.memory(
+                      preview,
+                      fit: BoxFit.contain,
+                      excludeFromSemantics: true,
+                    )
+                  : SizedBox(
+                      height: layout == 'COUNTDOWN' ? 80 : 180,
+                      child: Center(
+                        child: loading
+                            ? const CircularProgressIndicator()
+                            : Icon(
+                                Icons.widgets_outlined,
+                                size: 40,
+                                color: colors.muted,
+                              ),
+                      ),
+                    ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                      color: colors.text,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    description,
+                    style: TextStyle(color: colors.secondary, fontSize: 14),
+                  ),
+                  const SizedBox(height: 14),
+                  OutlinedButton.icon(
+                    key: ValueKey('customize-$layout'),
+                    onPressed: _opening || loading
+                        ? null
+                        : () => _customize(layout),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: colors.accent,
+                      side: BorderSide(color: colors.border),
+                      minimumSize: const Size(0, 48),
+                    ),
+                    icon: const Icon(Icons.tune_rounded, size: 18),
+                    label: Text(
+                      _copy('Prilagodi i dodaj', 'Customize and add'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

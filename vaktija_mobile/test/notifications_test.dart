@@ -1,11 +1,13 @@
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vaktija/app/app_shell.dart';
 import 'package:vaktija/app/mobile_header.dart';
 import 'package:vaktija/features/notifications/notifications_page.dart';
+import 'package:vaktija/features/widgets/widgets_page.dart';
 import 'package:vaktija/features/prayer_times/prayer_page.dart';
 import 'package:vaktija/features/prayer_times/prayer_reminder_controller.dart';
 import 'package:vaktija/features/prayer_times/prayer_reminders.dart';
@@ -16,49 +18,72 @@ import 'package:vaktija/features/prayer_times/timetable.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('menu uses two navigation rows and opens Notifications', (
-    tester,
-  ) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(320, 640);
-    addTearDown(tester.view.reset);
-    final repository = (await tester.runAsync(() async {
-      SharedPreferences.setMockInitialValues({
-        'method': 'iz',
-        'language': 'en',
-      });
-      return PrayerRepository(
-        await PrayerCatalog.load(),
-        await SharedPreferences.getInstance(),
+  testWidgets(
+    'menu keeps Widgets right of Notifications and opens both screens',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      addTearDown(tester.view.reset);
+      const widgetsChannel = MethodChannel('vaktija/widgets');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        widgetsChannel,
+        (_) async => <String, dynamic>{},
       );
-    }))!;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: AppShell(repository: repository, onThemeChanged: (_) {}),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Menu'));
-    await tester.pumpAndSettle();
-    final dua = tester.getCenter(find.text('DUAS'));
-    final dhikr = tester.getCenter(find.text('DHIKR'));
-    final qibla = tester.getCenter(find.text('QIBLA'));
-    final notifications = tester.getCenter(find.text('NOTIFICATIONS'));
-    expect(dua.dy, dhikr.dy);
-    expect(qibla.dy, notifications.dy);
-    expect(qibla.dy, greaterThan(dua.dy));
-    expect(dua.dx, qibla.dx);
-    await tester.tap(find.text('NOTIFICATIONS'));
-    await tester.pumpAndSettle();
-    expect(find.byType(NotificationsPage), findsOneWidget);
-    expect(find.byType(MobileHeader), findsOneWidget);
-    expect(find.text('Notifications'), findsOneWidget);
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.byType(NotificationsPage), findsNothing);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          widgetsChannel,
+          null,
+        ),
+      );
+      final repository = (await tester.runAsync(() async {
+        SharedPreferences.setMockInitialValues({
+          'method': 'iz',
+          'language': 'en',
+        });
+        return PrayerRepository(
+          await PrayerCatalog.load(),
+          await SharedPreferences.getInstance(),
+        );
+      }))!;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AppShell(repository: repository, onThemeChanged: (_) {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Menu'));
+      await tester.pumpAndSettle();
+      final dua = tester.getCenter(find.text('DUAS'));
+      final dhikr = tester.getCenter(find.text('DHIKR'));
+      final qibla = tester.getCenter(find.text('QIBLA'));
+      final notifications = tester.getCenter(find.text('NOTIFICATIONS'));
+      final widgets = tester.getCenter(find.text('WIDGETS'));
+      expect(dua.dy, dhikr.dy);
+      expect(qibla.dy, closeTo(notifications.dy, .01));
+      expect(qibla.dy, greaterThan(dua.dy));
+      expect(widgets.dy, closeTo(notifications.dy, .01));
+      expect(widgets.dx, greaterThan(notifications.dx));
+      await tester.tap(find.text('NOTIFICATIONS'));
+      await tester.pumpAndSettle();
+      expect(find.byType(NotificationsPage), findsOneWidget);
+      expect(find.byType(MobileHeader), findsOneWidget);
+      expect(find.text('Notifications'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(NotificationsPage), findsNothing);
+      await tester.tap(find.byTooltip('Menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('WIDGETS'));
+      await tester.pumpAndSettle();
+      expect(find.byType(WidgetsPage), findsOneWidget);
+      expect(find.byType(MobileHeader), findsOneWidget);
+      await tester.tap(find.byTooltip('Back to prayer times'));
+      await tester.pumpAndSettle();
+      expect(find.byType(WidgetsPage), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('both screens share selections and pause keeps them', (
     tester,
@@ -168,10 +193,7 @@ void main() {
     expect(backend.enabled, {'fajr.0', 'fajr.10'});
     expect(find.text('System default'), findsOneWidget);
     expect(find.text('Vibration on'), findsOneWidget);
-    expect(
-      find.byTooltip('Change sound and vibration'),
-      findsOneWidget,
-    );
+    expect(find.byTooltip('Change sound and vibration'), findsOneWidget);
     expect(find.text('Daily timetable'), findsNothing);
     expect(find.text('Send test now'), findsNothing);
     expect(tester.takeException(), isNull);

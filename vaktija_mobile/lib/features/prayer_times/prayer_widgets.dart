@@ -277,6 +277,24 @@ class PrayerWidgets {
     return complete && (await _readConfiguration())?.key == active.key;
   }
 
+  Future<void> preparePreview(
+    PrayerCity city,
+    PrayerMethod? method,
+    PrayerLabels labels,
+  ) async {
+    if (!supported || method == null) return;
+    await configure(city, method, labels);
+    final configuration = PrayerWidgetConfiguration(
+      city,
+      method,
+      labels.bosnian,
+    );
+    // The gallery also needs real data before the first widget is installed.
+    final day = repository.now();
+    await _publishDay(configuration, day);
+    await _publishDay(configuration, sarajevoDay(day, 1));
+  }
+
   Future<PrayerWidgetConfiguration?> _readConfiguration() async =>
       PrayerWidgetConfiguration.parse(
         await HomeWidget.getWidgetData<String>(_configurationKey),
