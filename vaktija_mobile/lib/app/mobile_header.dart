@@ -37,8 +37,6 @@ class MobileHeader extends StatelessWidget {
     required this.onHome,
     required this.onMenu,
     required this.onCities,
-    required this.onTheme,
-    required this.onLanguage,
     this.logoKey,
     this.showLogo = true,
   });
@@ -50,16 +48,96 @@ class MobileHeader extends StatelessWidget {
   final EdgeInsets cityInsets;
   final Widget Function(double maxHeight) cityChoices;
   final VoidCallback onHome, onMenu, onCities;
-  final ValueChanged<bool> onTheme, onLanguage;
   final GlobalKey? logoKey;
   final bool showLogo;
 
   @override
   Widget build(BuildContext context) {
     final colors = VaktijaPalette.of(context);
-    final controlScale = ((MediaQuery.sizeOf(context).width - 140) / 196).clamp(
-      .65,
-      1.0,
+    final citySelector = OverlayPortal.overlayChildLayoutBuilder(
+      key: const ValueKey('city-trigger'),
+      controller: cityPopup,
+      overlayChildBuilder: (context, info) {
+        final anchor = MatrixUtils.transformRect(
+          info.childPaintTransform,
+          Offset.zero & info.childSize,
+        );
+        const gap = 6.0;
+        const minAnchoredHeight = 124.0;
+        final visibleBottom = info.overlaySize.height - cityInsets.bottom;
+        final below = visibleBottom - anchor.bottom - gap;
+        final above = anchor.top - gap - cityInsets.top;
+        final fitsBelow = below >= minAnchoredHeight;
+        final fitsAbove = above >= minAnchoredHeight;
+        // Use the visible viewport when neither side can fit useful results.
+        final available = fitsBelow
+            ? below
+            : fitsAbove
+            ? above
+            : visibleBottom - cityInsets.top;
+        final maxHeight = available.clamp(0.0, 303.0);
+        if (maxHeight < 60) return const SizedBox.shrink();
+        final top = fitsBelow
+            ? anchor.bottom + gap
+            : fitsAbove
+            ? anchor.top - gap - maxHeight
+            : cityInsets.top;
+        return Stack(
+          children: [
+            Positioned(
+              left: anchor.left,
+              top: top,
+              width: anchor.width,
+              child: cityChoices(maxHeight),
+            ),
+          ],
+        );
+      },
+      child: _ControlFrame(
+        color: colors.panel,
+        border: colors.border,
+        child: Semantics(
+          button: true,
+          expanded: citiesOpen,
+          child: InkWell(
+            onTap: onCities,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 46),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.location_on_outlined,
+                      color: colors.accent,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        city.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      citiesOpen
+                          ? Icons.keyboard_arrow_up
+                          : Icons.keyboard_arrow_down,
+                      size: 19,
+                      color: colors.secondary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -67,189 +145,60 @@ class MobileHeader extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 26, 16, 16),
-        child: Column(
+        child: Row(
           children: [
-            Row(
-              children: [
-                Semantics(
-                  button: true,
-                  label: 'Vaktija',
-                  child: CreditsTrigger(
-                    onHome: onHome,
-                    bosnian: labels.bosnian,
-                    enabled: showLogo,
-                    child: SizedBox(
-                      width: 48,
-                      height: 48,
-                      child: OverflowBox(
-                        maxWidth: 62,
-                        maxHeight: 49,
-                        child: Opacity(
-                          opacity: showLogo ? 1 : 0,
-                          child: Image.asset(
-                            'assets/branding/logo.png',
-                            key: logoKey,
-                            width: 62,
-                            height: 49,
-                            color: colors.dark ? colors.text : null,
-                            filterQuality: FilterQuality.low,
-                            excludeFromSemantics: true,
-                          ),
-                        ),
+            Semantics(
+              button: true,
+              label: 'Vaktija',
+              child: CreditsTrigger(
+                onHome: onHome,
+                bosnian: labels.bosnian,
+                enabled: showLogo,
+                child: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: OverflowBox(
+                    maxWidth: 62,
+                    maxHeight: 49,
+                    child: Opacity(
+                      opacity: showLogo ? 1 : 0,
+                      child: Image.asset(
+                        'assets/branding/logo.png',
+                        key: logoKey,
+                        width: 62,
+                        height: 49,
+                        color: colors.dark ? colors.text : null,
+                        filterQuality: FilterQuality.low,
+                        excludeFromSemantics: true,
                       ),
                     ),
                   ),
                 ),
-                const Spacer(),
-                _ToggleGroup(
-                  width: 87 * controlScale,
-                  trailingSelected: colors.dark,
-                  children: [
-                    _ToggleOption(
-                      label: labels['themeDay'],
-                      asset: 'day.png',
-                      selected: !colors.dark,
-                      onTap: () => onTheme(false),
-                    ),
-                    _ToggleOption(
-                      label: labels['themeNight'],
-                      asset: 'night.png',
-                      selected: colors.dark,
-                      onTap: () => onTheme(true),
-                    ),
-                  ],
-                ),
-                const SizedBox(width: 8),
-                _ToggleGroup(
-                  width: 109 * controlScale,
-                  trailingSelected: !labels.bosnian,
-                  children: [
-                    _ToggleOption(
-                      label: 'Bosanski',
-                      code: 'BS',
-                      asset: 'bih.png',
-                      selected: labels.bosnian,
-                      onTap: () => onLanguage(true),
-                    ),
-                    _ToggleOption(
-                      label: 'English',
-                      code: 'EN',
-                      asset: 'uk.png',
-                      selected: !labels.bosnian,
-                      onTap: () => onLanguage(false),
-                    ),
-                  ],
-                ),
-                const SizedBox(width: 8),
-                _ControlFrame(
-                  color: colors.surface,
-                  border: menuOpen
-                      ? colors.accent
-                      : (colors.dark ? colors.secondary : colors.border),
-                  child: Tooltip(
-                    message: labels.bosnian ? 'Meni' : 'Menu',
-                    child: Semantics(
-                      expanded: menuOpen,
-                      child: InkWell(
-                        onTap: onMenu,
-                        child: SizedBox(
-                          width: 42,
-                          height: 42,
-                          child: TweenAnimationBuilder<double>(
-                            tween: Tween(end: menuOpen ? 1 : 0),
-                            duration: _headerMotion(context),
-                            curve: Curves.fastOutSlowIn,
-                            builder: (context, progress, child) => CustomPaint(
-                              painter: _MenuGlyph(progress, colors.text),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
-            const SizedBox(height: 16),
-            OverlayPortal.overlayChildLayoutBuilder(
-              key: const ValueKey('city-trigger'),
-              controller: cityPopup,
-              overlayChildBuilder: (context, info) {
-                final anchor = MatrixUtils.transformRect(
-                  info.childPaintTransform,
-                  Offset.zero & info.childSize,
-                );
-                const gap = 6.0;
-                const minAnchoredHeight = 124.0;
-                final visibleBottom =
-                    info.overlaySize.height - cityInsets.bottom;
-                final below = visibleBottom - anchor.bottom - gap;
-                final above = anchor.top - gap - cityInsets.top;
-                final fitsBelow = below >= minAnchoredHeight;
-                final fitsAbove = above >= minAnchoredHeight;
-                // Use the visible viewport when neither side can fit useful results.
-                final available = fitsBelow
-                    ? below
-                    : fitsAbove
-                    ? above
-                    : visibleBottom - cityInsets.top;
-                final maxHeight = available.clamp(0.0, 303.0);
-                if (maxHeight < 60) return const SizedBox.shrink();
-                final top = fitsBelow
-                    ? anchor.bottom + gap
-                    : fitsAbove
-                    ? anchor.top - gap - maxHeight
-                    : cityInsets.top;
-                return Stack(
-                  children: [
-                    Positioned(
-                      left: anchor.left,
-                      top: top,
-                      width: anchor.width,
-                      child: cityChoices(maxHeight),
-                    ),
-                  ],
-                );
-              },
-              child: _ControlFrame(
-                color: colors.panel,
-                border: colors.border,
+            const SizedBox(width: 12),
+            Expanded(child: citySelector),
+            const SizedBox(width: 8),
+            _ControlFrame(
+              color: colors.surface,
+              border: menuOpen
+                  ? colors.accent
+                  : (colors.dark ? colors.secondary : colors.border),
+              child: Tooltip(
+                message: labels.bosnian ? 'Meni' : 'Menu',
                 child: Semantics(
-                  button: true,
-                  expanded: citiesOpen,
+                  expanded: menuOpen,
                   child: InkWell(
-                    onTap: onCities,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 46),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.location_on_outlined,
-                              color: colors.accent,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                city.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                            Icon(
-                              citiesOpen
-                                  ? Icons.keyboard_arrow_up
-                                  : Icons.keyboard_arrow_down,
-                              size: 19,
-                              color: colors.secondary,
-                            ),
-                          ],
+                    onTap: onMenu,
+                    child: SizedBox(
+                      width: 42,
+                      height: 42,
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween(end: menuOpen ? 1 : 0),
+                        duration: _headerMotion(context),
+                        curve: Curves.fastOutSlowIn,
+                        builder: (context, progress, child) => CustomPaint(
+                          painter: _MenuGlyph(progress, colors.text),
                         ),
                       ),
                     ),
@@ -265,12 +214,7 @@ class MobileHeader extends StatelessWidget {
 }
 
 class _ToggleGroup extends StatelessWidget {
-  const _ToggleGroup({
-    required this.width,
-    required this.trailingSelected,
-    required this.children,
-  });
-  final double width;
+  const _ToggleGroup({required this.trailingSelected, required this.children});
   final bool trailingSelected;
   final List<Widget> children;
 
@@ -281,8 +225,7 @@ class _ToggleGroup extends StatelessWidget {
       color: colors.panel,
       border: colors.border,
       child: SizedBox(
-        width: width - 2,
-        height: 42,
+        height: 50,
         child: Padding(
           padding: const EdgeInsets.all(3),
           child: Stack(
@@ -391,6 +334,8 @@ class VaktijaMenu extends StatefulWidget {
     required this.method,
     required this.onSection,
     required this.onMethod,
+    required this.onTheme,
+    required this.onLanguage,
   });
 
   final bool open;
@@ -399,6 +344,7 @@ class VaktijaMenu extends StatefulWidget {
   final PrayerMethod? method;
   final ValueChanged<MobileSection> onSection;
   final ValueChanged<PrayerMethod> onMethod;
+  final ValueChanged<bool> onTheme, onLanguage;
 
   @override
   State<VaktijaMenu> createState() => _VaktijaMenuState();
@@ -488,68 +434,91 @@ class _VaktijaMenuState extends State<VaktijaMenu> {
     final colors = VaktijaPalette.of(context);
     final labels = widget.labels;
     final open = widget.open;
+    final labelStyle = TextStyle(
+      fontSize: 9,
+      letterSpacing: .8,
+      fontWeight: FontWeight.w700,
+      color: colors.muted,
+    );
     final panel = Material(
       color: colors.panel,
       elevation: 10,
       shadowColor: colors.dark ? Colors.black54 : Colors.black26,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final destination in MobileSection.values.skip(1)) ...[
-                  if (destination != MobileSection.duas)
-                    const SizedBox(width: 8),
-                  Expanded(
-                    child: _ControlFrame(
-                      color: widget.section == destination
-                          ? colors.selected
-                          : colors.panel,
-                      border: colors.border,
-                      child: InkWell(
-                        onTap: () => widget.onSection(destination),
-                        child: SizedBox(
-                          height: 42,
-                          child: Center(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Image.asset(
-                                      '$prayerAssets/menu-${destination.name}.png',
-                                      width: 18,
-                                      color: colors.text,
-                                      filterQuality: FilterQuality.low,
-                                      excludeFromSemantics: true,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      labels[destination.label].toUpperCase(),
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                        letterSpacing: .6,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        labels.bosnian ? 'JEZIK' : 'LANGUAGE',
+                        style: labelStyle,
                       ),
-                    ),
+                      const SizedBox(height: 4),
+                      _ToggleGroup(
+                        trailingSelected: !labels.bosnian,
+                        children: [
+                          _ToggleOption(
+                            label: 'Bosanski',
+                            code: 'BS',
+                            asset: 'bih.png',
+                            selected: labels.bosnian,
+                            onTap: () => widget.onLanguage(true),
+                          ),
+                          _ToggleOption(
+                            label: 'English',
+                            code: 'EN',
+                            asset: 'uk.png',
+                            selected: !labels.bosnian,
+                            onTap: () => widget.onLanguage(false),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                ],
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        labels.bosnian ? 'TEMA' : 'THEME',
+                        style: labelStyle,
+                      ),
+                      const SizedBox(height: 4),
+                      _ToggleGroup(
+                        trailingSelected: colors.dark,
+                        children: [
+                          _ToggleOption(
+                            label: labels['themeDay'],
+                            asset: 'day.png',
+                            selected: !colors.dark,
+                            onTap: () => widget.onTheme(false),
+                          ),
+                          _ToggleOption(
+                            label: labels['themeNight'],
+                            asset: 'night.png',
+                            selected: colors.dark,
+                            onTap: () => widget.onTheme(true),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 12),
+            Text(labels['methodGroupLabel'].toUpperCase(), style: labelStyle),
+            const SizedBox(height: 4),
             OverlayPortal.overlayChildLayoutBuilder(
               key: const ValueKey('method-switcher'),
               controller: _helpPortal,
@@ -591,6 +560,60 @@ class _VaktijaMenuState extends State<VaktijaMenu> {
                   ),
                 ),
               ),
+            ),
+            Divider(height: 20, thickness: 1, color: colors.border),
+            Row(
+              children: [
+                for (final destination in MobileSection.values.skip(1)) ...[
+                  if (destination != MobileSection.duas)
+                    const SizedBox(width: 8),
+                  Expanded(
+                    child: _ControlFrame(
+                      color: widget.section == destination
+                          ? colors.selected
+                          : colors.panel,
+                      border: colors.border,
+                      child: InkWell(
+                        onTap: () => widget.onSection(destination),
+                        child: SizedBox(
+                          height: 44,
+                          child: Center(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Image.asset(
+                                      '$prayerAssets/menu-${destination.name}.png',
+                                      width: 18,
+                                      color: colors.text,
+                                      filterQuality: FilterQuality.low,
+                                      excludeFromSemantics: true,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      labels[destination.label].toUpperCase(),
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        letterSpacing: .6,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ],
         ),

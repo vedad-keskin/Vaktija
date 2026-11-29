@@ -358,29 +358,32 @@ class _AppShellState extends State<AppShell>
       onHome: () => _selectSection(MobileSection.prayerTimes),
       onMenu: () => _toggleOverlay(_Overlay.menu),
       onCities: () => _toggleOverlay(_Overlay.cities),
-      onTheme: (dark) {
-        widget.onThemeChanged(dark);
-        unawaited(
-          _persist(preferences.setString('theme', dark ? 'dark' : 'light')),
-        );
-      },
-      onLanguage: (bosnian) {
-        setState(() => _bosnian = bosnian);
-        unawaited(
-          _persist(
-            preferences.setString('language', bosnian ? 'bs' : 'en'),
-            syncWidgets: true,
-          ),
-        );
-      },
     );
-    final menu = VaktijaMenu(
-      open: _overlay == _Overlay.menu,
-      labels: labels,
-      section: _section,
-      method: _method,
-      onSection: _selectSection,
-      onMethod: _selectMethod,
+    final menu = Align(
+      alignment: Alignment.topCenter,
+      child: VaktijaMenu(
+        open: _overlay == _Overlay.menu,
+        labels: labels,
+        section: _section,
+        method: _method,
+        onSection: _selectSection,
+        onMethod: _selectMethod,
+        onTheme: (dark) {
+          widget.onThemeChanged(dark);
+          unawaited(
+            _persist(preferences.setString('theme', dark ? 'dark' : 'light')),
+          );
+        },
+        onLanguage: (bosnian) {
+          setState(() => _bosnian = bosnian);
+          unawaited(
+            _persist(
+              preferences.setString('language', bosnian ? 'bs' : 'en'),
+              syncWidgets: true,
+            ),
+          );
+        },
+      ),
     );
     final sectionHeader = scrollingHeader
         ? CompositedTransformTarget(
@@ -526,16 +529,23 @@ class _AppShellState extends State<AppShell>
                               excludeFromSemantics: true,
                             ),
                           ),
-                        Positioned(
-                          left: 0,
-                          top: 0,
-                          right: 0,
+                        Positioned.fill(
                           child: scrollingHeader
                               ? CompositedTransformFollower(
                                   link: _readerMenuAnchor,
                                   targetAnchor: Alignment.bottomLeft,
                                   showWhenUnlinked: false,
-                                  child: menu,
+                                  // Constrain the menu inside the follower's full hit area.
+                                  child: Padding(
+                                    padding: EdgeInsets.only(
+                                      bottom:
+                                          _readerMenuAnchor
+                                              .leaderSize
+                                              ?.height ??
+                                          0,
+                                    ),
+                                    child: menu,
+                                  ),
                                 )
                               : menu,
                         ),

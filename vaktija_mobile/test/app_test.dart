@@ -78,7 +78,10 @@ void main() {
         } else {
           await tester.tap(find.byTooltip('Menu'));
           await tester.pumpAndSettle();
-          await tester.tap(find.text(labels[section.label].toUpperCase()));
+          final destination = find.text(labels[section.label].toUpperCase());
+          await tester.ensureVisible(destination);
+          await tester.pumpAndSettle();
+          await tester.tap(destination);
           await tester.runAsync(() async {
             await tester.pump();
             if (section == MobileSection.duas) {
@@ -205,14 +208,20 @@ void main() {
                   top: 150,
                   left: 0,
                   right: 0,
-                  child: VaktijaMenu(
-                    open: true,
-                    labels: labels,
-                    section: MobileSection.prayerTimes,
-                    method: PrayerMethod.iz,
-                    onSection: (_) {},
-                    onMethod: (_) =>
-                        fail('Info must preserve the selected method'),
+                  bottom: 0,
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: VaktijaMenu(
+                      open: true,
+                      labels: labels,
+                      section: MobileSection.prayerTimes,
+                      method: PrayerMethod.iz,
+                      onSection: (_) {},
+                      onTheme: (_) {},
+                      onLanguage: (_) {},
+                      onMethod: (_) =>
+                          fail('Info must preserve the selected method'),
+                    ),
                   ),
                 ),
               ],
@@ -223,6 +232,8 @@ void main() {
       await tester.pumpAndSettle();
       final angle = find.byTooltip(labels['method146HelpAria']);
       final iz = find.byTooltip(labels['methodIzHelpAria']);
+      await tester.ensureVisible(angle);
+      await tester.pumpAndSettle();
       final anchor = tester.getRect(
         find.byKey(const ValueKey('method-switcher')),
       );
@@ -273,6 +284,90 @@ void main() {
       await tester.pumpAndSettle();
       expect(details, findsNothing);
       expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('menu labels and navigation fit narrow and short screens', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final catalog = (await tester.runAsync(PrayerCatalog.load))!;
+
+    for (final (viewport, scale, bosnian, dark) in [
+      (const Size(320, 640), 1.0, true, true),
+      (const Size(320, 568), 2.0, false, false),
+      (const Size(640, 320), 1.45, true, false),
+      (const Size(640, 320), 2.0, false, true),
+    ]) {
+      tester.view.physicalSize = viewport;
+      SharedPreferences.setMockInitialValues({
+        'method': 'iz',
+        'language': bosnian ? 'bs' : 'en',
+      });
+      final preferences = (await tester.runAsync(
+        SharedPreferences.getInstance,
+      ))!;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            brightness: dark ? Brightness.dark : Brightness.light,
+            fontFamily: 'Vaktija Sans',
+          ),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
+          home: AppShell(
+            repository: PrayerRepository(catalog, preferences),
+            onThemeChanged: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final city = tester.getRect(find.byKey(const ValueKey('city-trigger')));
+      final menuButton = tester.getRect(
+        find.byTooltip(bosnian ? 'Meni' : 'Menu'),
+      );
+      expect(city.center.dy, menuButton.center.dy);
+      expect(city.right, lessThan(menuButton.left));
+      final language = find.text(bosnian ? 'JEZIK' : 'LANGUAGE');
+      final theme = find.text(bosnian ? 'TEMA' : 'THEME');
+      final method = find.text(
+        catalog.labels(bosnian)['methodGroupLabel'].toUpperCase(),
+      );
+      expect(language, findsNothing);
+      expect(theme, findsNothing);
+      await tester.tap(find.byTooltip(bosnian ? 'Meni' : 'Menu'));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(language).dy, tester.getTopLeft(theme).dy);
+      expect(
+        tester.getTopLeft(language).dx,
+        lessThan(tester.getTopLeft(theme).dx),
+      );
+      expect(
+        tester.getTopLeft(method).dy,
+        greaterThan(tester.getBottomLeft(language).dy),
+      );
+      final destination = find.text(
+        catalog.labels(bosnian)['qiblaNavTitle'].toUpperCase(),
+      );
+      expect(
+        tester.getTopLeft(destination).dy,
+        greaterThan(tester.getBottomLeft(method).dy),
+      );
+      await tester.ensureVisible(destination);
+      await tester.pumpAndSettle();
+      expect(destination.hitTestable(), findsOneWidget);
+      expect(
+        tester.getRect(find.byType(VaktijaMenu)).bottom,
+        lessThanOrEqualTo(viewport.height),
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
     }
   });
 
@@ -352,9 +447,7 @@ void main() {
     final regularView = tester.widget<PrayerTimetableView>(timetable);
     final regularTimes = regularView.times;
     final labels = repository.catalog.labels(true);
-    final firstRow = find
-        .widgetWithText(Container, labels.prayer(regularTimes.first))
-        .first;
+    final firstRow = find.byKey(ValueKey(regularTimes.first.kind));
     final enter = find.byTooltip('Cijeli ekran');
     final exit = find.byTooltip('Izađi iz cijelog ekrana');
     final header = find.byKey(const ValueKey('prayer-countdown'));
@@ -448,9 +541,7 @@ void main() {
       of: timetable,
       matching: find.byType(Scrollable),
     );
-    final lastRow = find
-        .widgetWithText(Container, labels.prayer(regularTimes.last))
-        .last;
+    final lastRow = find.byKey(ValueKey(regularTimes.last.kind));
     for (final (size, insets) in [
       (const Size(384, 832), const FakeViewPadding(top: 34, bottom: 24)),
       (const Size(412, 915), const FakeViewPadding(top: 30)),
@@ -528,12 +619,18 @@ void main() {
     expect(enter.hitTestable(), findsOneWidget);
     expect(bars, [true, false, true, false]);
 
+    expect(find.text('JEZIK'), findsNothing);
+    await tester.tap(find.byTooltip('Meni'));
+    await tester.pumpAndSettle();
+    expect(find.text('JEZIK'), findsOneWidget);
+    expect(find.text('TEMA'), findsOneWidget);
+    expect(find.text(labels['methodGroupLabel'].toUpperCase()), findsOneWidget);
     final pickers = find.descendant(
-      of: find.byType(MobileHeader),
+      of: find.byType(VaktijaMenu),
       matching: find.byType(FractionallySizedBox),
     );
-    final language = pickers.last;
-    final appearance = pickers.first;
+    final language = pickers.first;
+    final appearance = pickers.last;
     final semantics = tester.ensureSemantics();
     for (final (slider, option, restore) in [
       (language, 'English', 'Bosanski'),
@@ -547,10 +644,21 @@ void main() {
       await tester.pumpAndSettle();
       final after = tester.getCenter(slider).dx;
       expect((mid - before) * (after - mid), greaterThan(0));
+      expect(tester.widget<VaktijaMenu>(find.byType(VaktijaMenu)).open, isTrue);
+      expect(
+        repository.preferences.getString(
+          option == 'English' ? 'language' : 'theme',
+        ),
+        option == 'English' ? 'en' : 'light',
+      );
       await tester.tap(find.bySemanticsLabel(restore));
       await tester.pumpAndSettle();
     }
     semantics.dispose();
+    expect(repository.preferences.getString('language'), 'bs');
+    expect(repository.preferences.getString('theme'), 'dark');
+    await tester.tap(find.byTooltip('Meni'));
+    await tester.pumpAndSettle();
 
     final cityTrigger = tester.getRect(
       find.byKey(const ValueKey('city-trigger')),
