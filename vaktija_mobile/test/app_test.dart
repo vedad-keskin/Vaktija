@@ -17,6 +17,123 @@ import 'package:vaktija/features/qibla/qibla_page.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets('prayer clock pauses offscreen and catches up on return', (
+    tester,
+  ) async {
+    var now = DateTime.utc(2026, 3, 28, 22, 59, 58);
+    var clockReads = 0;
+    final repository = (await tester.runAsync(() async {
+      SharedPreferences.setMockInitialValues({
+        'method': 'iz',
+        'language': 'en',
+      });
+      return PrayerRepository(
+        await PrayerCatalog.load(),
+        await SharedPreferences.getInstance(),
+        clock: () {
+          clockReads++;
+          return now;
+        },
+      );
+    }))!;
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(384, 832);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AppShell(repository: repository, onThemeChanged: (_) {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    PrayerTimetableView view() =>
+        tester.widget(find.byType(PrayerTimetableView, skipOffstage: false));
+    final page = tester.state(find.byType(PrayerPage));
+    final scroll = view().regularScroll;
+
+    now = now.add(const Duration(seconds: 1));
+    var reads = clockReads;
+    await tester.pump(const Duration(seconds: 1));
+    expect(clockReads, reads + 1);
+    expect(view().now, sarajevoTime(now));
+
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
+    final qibla = find.text(
+      repository.catalog.labels(false)[MobileSection.qibla.label].toUpperCase(),
+    );
+    await tester.ensureVisible(qibla);
+    await tester.tap(qibla);
+    await tester.pumpAndSettle();
+    expect(find.byType(QiblaPage), findsOneWidget);
+    final hiddenView = view();
+    reads = clockReads;
+    now = now.add(const Duration(days: 2));
+    await tester.pump(const Duration(seconds: 3));
+    expect(clockReads, reads);
+    expect(view(), same(hiddenView));
+
+    void lifecycle(Iterable<AppLifecycleState> states) {
+      for (final state in states) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+    }
+
+    const pause = [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ];
+    const resume = [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ];
+    lifecycle(pause);
+    now = now.add(const Duration(days: 1));
+    await tester.pump(const Duration(seconds: 3));
+    expect(clockReads, reads);
+    lifecycle(resume);
+    await tester.pumpAndSettle();
+    reads = clockReads;
+    await tester.pump(const Duration(seconds: 2));
+    expect(clockReads, reads, reason: 'Resuming must not start a hidden clock');
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(view().now, sarajevoTime(now));
+    expect(view().interval, isNotNull);
+    expect(view().interval!.next.at.isAfter(now), isTrue);
+    expect(
+      view().times.map((time) => dayKey(time.at)),
+      everyElement(dayKey(sarajevoTime(now))),
+    );
+    expect(tester.state(find.byType(PrayerPage)), same(page));
+    expect(view().regularScroll, same(scroll));
+
+    for (var cycle = 0; cycle < 2; cycle++) {
+      lifecycle(pause);
+      reads = clockReads;
+      now = now.add(const Duration(days: 1));
+      await tester.pump(const Duration(seconds: 3));
+      expect(clockReads, reads);
+      lifecycle(resume);
+      await tester.pumpAndSettle();
+      expect(view().now, sarajevoTime(now));
+      expect(view().interval!.next.at.isAfter(now), isTrue);
+      reads = clockReads;
+      now = now.add(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(clockReads, reads + 1, reason: 'Only one timer should be running');
+      expect(view().now, sarajevoTime(now));
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    reads = clockReads;
+    await tester.pump(const Duration(seconds: 3));
+    expect(clockReads, reads);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('city dropdown survives navigation between all mobile screens', (
     tester,
   ) async {

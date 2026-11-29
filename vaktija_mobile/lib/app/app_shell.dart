@@ -513,6 +513,7 @@ class _AppShellState extends State<AppShell>
                             PrayerPage(
                               repository: widget.repository,
                               reminderController: _reminderController,
+                              active: _section == MobileSection.prayerTimes,
                               city: _city,
                               method: _method,
                               labels: labels,

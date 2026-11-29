@@ -19,6 +19,7 @@ class PrayerPage extends StatefulWidget {
     required this.labels,
     this.reminders,
     this.reminderController,
+    this.active = true,
     this.fullscreen = false,
     this.fullscreenMotion,
     this.fullscreenRowsMotion,
@@ -32,6 +33,7 @@ class PrayerPage extends StatefulWidget {
   final PrayerLabels labels;
   final PrayerReminders? reminders;
   final PrayerReminderController? reminderController;
+  final bool active;
   final bool fullscreen;
   final Animation<double>? fullscreenMotion;
   final Animation<double>? fullscreenRowsMotion;
@@ -72,13 +74,27 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
     _now = widget.repository.now();
     _loadWindow();
     _reminderController.addListener(_remindersChanged);
-    _clock = Timer.periodic(const Duration(seconds: 1), (_) {
-      final now = widget.repository.now();
-      setState(() {
-        final newDay = dayKey(now) != dayKey(_now);
-        _now = now;
-        if (newDay) _loadWindow(retry: true);
-      });
+    _syncClock();
+  }
+
+  void _syncClock() {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (!widget.active ||
+        (lifecycle != null && lifecycle != AppLifecycleState.resumed)) {
+      _clock?.cancel();
+      _clock = null;
+    } else if (_clock == null) {
+      _tick();
+      _clock = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+    }
+  }
+
+  void _tick() {
+    final now = widget.repository.now();
+    setState(() {
+      final newDay = dayKey(now) != dayKey(_now);
+      _now = now;
+      if (newDay) _loadWindow(retry: true);
     });
   }
 
@@ -108,10 +124,12 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
         );
       }
     }
+    if (widget.active != oldWidget.active) _syncClock();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _syncClock();
     if (state == AppLifecycleState.resumed &&
         widget.reminderController == null) {
       unawaited(_reminderController.checkStatus());
