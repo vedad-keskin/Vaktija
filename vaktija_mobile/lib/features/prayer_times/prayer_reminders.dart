@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
@@ -73,10 +73,41 @@ class PrayerReminders {
   static const dailyTask = 'vaktija.reminders.daily';
   static const _icon = 'ic_prayer_notification';
   static const _channelId = 'prayer_reminders';
+  static const _optionsKey = 'prayerReminderOptions';
   static final _notifications = FlutterLocalNotificationsPlugin();
 
   final SharedPreferences preferences;
   Set<String> enabled;
+
+  Map<String, dynamic> get _options {
+    try {
+      return jsonDecode(preferences.getString(_optionsKey) ?? '{}')
+          as Map<String, dynamic>;
+    } on FormatException {
+      return const {};
+    } on TypeError {
+      return const {};
+    }
+  }
+
+  bool get paused => _options['paused'] == true;
+  bool get hasStoredTimetable => _options.containsKey('timetable');
+
+  static Future<void> initialize(PrayerLabels labels) async {
+    await _notifications.initialize(
+      settings: const InitializationSettings(
+        android: AndroidInitializationSettings(_icon),
+      ),
+    );
+    await _android.createNotificationChannel(
+      AndroidNotificationChannel(
+        _channelId,
+        labels.bosnian ? 'Namaska vremena' : 'Prayer reminders',
+        importance: Importance.high,
+        showBadge: false,
+      ),
+    );
+  }
 
   static bool get supported => !kIsWeb && Platform.isAndroid;
 
@@ -94,11 +125,114 @@ class PrayerReminders {
         (!prompt || await _android.requestNotificationsPermission() != true)) {
       return ReminderPermission.notifications;
     }
+    final channels = await _android.getNotificationChannels();
+    if (channels?.any(
+          (channel) =>
+              channel.id == _channelId && channel.importance == Importance.none,
+        ) ==
+        true) {
+      return ReminderPermission.notifications;
+    }
     if (await _android.canScheduleExactNotifications() != true &&
         (!prompt || await _android.requestExactAlarmsPermission() != true)) {
       return ReminderPermission.exactAlarms;
     }
     return ReminderPermission.granted;
+  }
+
+  Future<void> saveOptions({required bool paused}) async {
+    final raw = jsonEncode({'paused': paused});
+    final previous = preferences.getString(_optionsKey);
+    if (raw == previous) return;
+    final wasActive = enabled.isNotEmpty && !this.paused;
+    try {
+      if (!await preferences.setString(_optionsKey, raw)) {
+        throw StateError('Could not save notification settings');
+      }
+      await _setDailyRefresh(enabled.isNotEmpty && !paused);
+      if (paused) await _cancelReminderRequests();
+      await enqueueRefresh();
+    } catch (_) {
+      if (previous == null) {
+        await preferences.remove(_optionsKey);
+      } else {
+        await preferences.setString(_optionsKey, previous);
+      }
+      await _setDailyRefresh(wasActive);
+      rethrow;
+    }
+  }
+
+  Future<void> dropTimetable() async {
+    if (!hasStoredTimetable) return;
+    if (enabled.isEmpty || paused) {
+      try {
+        await _setDailyRefresh(false);
+      } catch (error) {
+        debugPrint('Could not stop the timetable refresh: $error');
+        return;
+      }
+    }
+    await preferences.setString(_optionsKey, jsonEncode({'paused': paused}));
+  }
+
+  Future<Map<String, dynamic>> soundSettings(PrayerLabels labels) async {
+    await initialize(labels);
+    final result = await const MethodChannel(
+      'vaktija/app',
+    ).invokeMapMethod<String, dynamic>('getReminderSound');
+    return result ?? const {};
+  }
+
+  Future<void> openSoundSettings(PrayerLabels labels) async {
+    await initialize(labels);
+    await const MethodChannel(
+      'vaktija/app',
+    ).invokeMethod<void>('openNotificationSettings', {'channelId': _channelId});
+  }
+
+  Future<({DateTime at, String title})?> nextReminder(DateTime now) async {
+    if (paused) return null;
+    final config = _read(preferences);
+    if (config == null) return null;
+    final candidates = <({DateTime at, String title})>[];
+    for (final request in await _notifications.pendingNotificationRequests()) {
+      final parts = request.payload?.split('|');
+      if (parts == null ||
+          parts.length != 3 ||
+          parts[0] != config.identity ||
+          !enabled.contains(parts[1])) {
+        continue;
+      }
+      final millis = int.tryParse(parts[2]);
+      if (millis == null || millis <= now.millisecondsSinceEpoch) continue;
+      candidates.add((
+        at: sarajevoTime(DateTime.fromMillisecondsSinceEpoch(millis)),
+        title: request.title ?? '',
+      ));
+    }
+    candidates.sort((a, b) => a.at.compareTo(b.at));
+    return candidates.firstOrNull;
+  }
+
+  static NotificationDetails _details(PrayerLabels labels) =>
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          _channelId,
+          labels.bosnian ? 'Namaska vremena' : 'Prayer reminders',
+          icon: _icon,
+          importance: Importance.high,
+          priority: Priority.high,
+          color: const Color(0xff256047),
+          category: AndroidNotificationCategory.reminder,
+          channelShowBadge: false,
+        ),
+      );
+
+  static Future<void> _cancelReminderRequests() async {
+    for (final request in await _notifications.pendingNotificationRequests()) {
+      await _notifications.cancel(id: request.id);
+    }
   }
 
   Future<void> save(
@@ -114,7 +248,6 @@ class PrayerReminders {
       labels.bosnian,
       selection,
     );
-    if (selection.isEmpty && enabled.isEmpty) return;
     final raw = config.encode();
     final previous = preferences.getString(_key);
     final changed = raw != previous;
@@ -125,7 +258,7 @@ class PrayerReminders {
         throw StateError('Could not save prayer reminders');
       }
       if (selection.isNotEmpty != enabled.isNotEmpty) {
-        await _setDailyRefresh(selection.isNotEmpty);
+        await _setDailyRefresh(selection.isNotEmpty && !paused);
         dailyRefreshChanged = true;
       }
       await enqueueRefresh();
@@ -133,7 +266,7 @@ class PrayerReminders {
       if (changed) await _restore(previous);
       if (dailyRefreshChanged) {
         try {
-          await _setDailyRefresh(enabled.isNotEmpty);
+          await _setDailyRefresh(enabled.isNotEmpty && !paused);
         } catch (error) {
           debugPrint('Could not restore the reminder refresh: $error');
         }
@@ -190,15 +323,16 @@ class PrayerReminders {
   static Future<bool> refresh(PrayerRepository repository) async {
     final config = _read(repository.preferences);
     if (config == null) return true;
-    await _notifications.initialize(
-      settings: const InitializationSettings(
-        android: AndroidInitializationSettings(_icon),
-      ),
-    );
+    final service = PrayerReminders(repository.preferences);
+    final paused = service.paused;
+    final options = repository.preferences.getString(_optionsKey);
+    final labels = repository.catalog.labels(config.bosnian);
+    await initialize(labels);
     final now = repository.now();
     for (final request in await _notifications.pendingNotificationRequests()) {
       final parts = request.payload?.split('|');
-      if (parts == null ||
+      if (paused ||
+          parts == null ||
           parts.length != 3 ||
           parts[0] != config.identity ||
           !config.enabled.contains(parts[1]) ||
@@ -206,30 +340,19 @@ class PrayerReminders {
         await _notifications.cancel(id: request.id);
       }
     }
-    if (config.enabled.isEmpty ||
-        await _android.areNotificationsEnabled() != true ||
-        await _android.canScheduleExactNotifications() != true) {
-      return true;
-    }
+    final alerts =
+        !paused &&
+        config.enabled.isNotEmpty &&
+        await _android.areNotificationsEnabled() == true &&
+        await _android.canScheduleExactNotifications() == true;
+    if (!alerts) return true;
 
     final city = repository.catalog.city(config.city);
-    final labels = repository.catalog.labels(config.bosnian);
     final zone = tz.getLocation(sarajevoZone);
-    final details = NotificationDetails(
-      android: AndroidNotificationDetails(
-        _channelId,
-        labels.bosnian ? 'Namaska vremena' : 'Prayer reminders',
-        icon: _icon,
-        importance: Importance.high,
-        priority: Priority.high,
-        color: const Color(0xff256047),
-        category: AndroidNotificationCategory.reminder,
-        channelShowBadge: false,
-      ),
-    );
+    final details = _details(labels);
     // ponytail: A week of dated alarms covers normal background refresh delays.
     // If Android postpones refresh longer, opening the app replenishes the schedule.
-    // The previous timetable can contain tonight's upcoming night markers.
+    // Yesterday's times can contain tonight's upcoming night markers.
     for (var offset = -1; offset <= 7; offset++) {
       final day = sarajevoDay(now, offset);
       final dayNumber =
@@ -242,10 +365,11 @@ class PrayerReminders {
         // Keep previously scheduled alarms and try again on the next refresh.
         debugPrint('Could not load reminder times for ${dayKey(day)}: $error');
         if (offset == -1) continue;
-        return true;
+        return false;
       }
       await repository.preferences.reload();
-      if (_read(repository.preferences)?.encode() != config.encode()) {
+      if (_read(repository.preferences)?.encode() != config.encode() ||
+          repository.preferences.getString(_optionsKey) != options) {
         return true;
       }
       for (final time in times) {

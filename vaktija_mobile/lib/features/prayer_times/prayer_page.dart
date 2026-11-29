@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -8,7 +7,7 @@ import '../../app/vaktija_palette.dart';
 import 'prayer_reminders.dart';
 import 'prayer_repository.dart';
 import 'prayer_timetable_view.dart';
-import 'prayer_widgets.dart';
+import 'prayer_reminder_controller.dart';
 import 'timetable.dart';
 
 class PrayerPage extends StatefulWidget {
@@ -19,6 +18,7 @@ class PrayerPage extends StatefulWidget {
     required this.method,
     required this.labels,
     this.reminders,
+    this.reminderController,
     this.fullscreen = false,
     this.fullscreenMotion,
     this.fullscreenRowsMotion,
@@ -31,6 +31,7 @@ class PrayerPage extends StatefulWidget {
   final PrayerMethod? method;
   final PrayerLabels labels;
   final PrayerReminders? reminders;
+  final PrayerReminderController? reminderController;
   final bool fullscreen;
   final Animation<double>? fullscreenMotion;
   final Animation<double>? fullscreenRowsMotion;
@@ -47,18 +48,22 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
   final _countdownKey = GlobalKey();
   double _regularOffset = 0;
   Timer? _clock;
-  late final _reminders =
-      widget.reminders ?? PrayerReminders(widget.repository.preferences);
-  late Set<String> _visibleReminders = _reminders.enabled;
-  bool _savingReminders = false;
-  bool _saveRequested = false;
-  bool _refreshRequested = false;
-  bool _requestingReminderPermission = false;
-  bool _reminderPermissionGranted = false;
-  int _permissionCheck = 0;
+  late final _reminderController =
+      widget.reminderController ??
+      PrayerReminderController(
+        widget.repository,
+        city: widget.city,
+        method: widget.method,
+        labels: widget.labels,
+        reminders: widget.reminders,
+        onSaveError: _showReminderSaveError,
+      );
 
-  bool get _supportsReminders =>
-      widget.reminders != null || PrayerReminders.supported;
+  bool get _supportsReminders => _reminderController.supported;
+
+  void _remindersChanged() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void initState() {
@@ -66,10 +71,7 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _now = widget.repository.now();
     _loadWindow();
-    if (_supportsReminders) {
-      unawaited(_checkReminderPermission());
-      _refreshReminders(refresh: true);
-    }
+    _reminderController.addListener(_remindersChanged);
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
       final now = widget.repository.now();
       setState(() {
@@ -98,87 +100,28 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
     if (widget.city != oldWidget.city ||
         widget.method != oldWidget.method ||
         widget.labels.bosnian != oldWidget.labels.bosnian) {
-      _refreshReminders();
+      if (widget.reminderController == null) {
+        _reminderController.updateConfiguration(
+          widget.city,
+          widget.method,
+          widget.labels,
+        );
+      }
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed &&
-        _supportsReminders &&
-        !_requestingReminderPermission) {
-      unawaited(_checkReminderPermission());
-      _refreshReminders(refresh: true);
+        widget.reminderController == null) {
+      unawaited(_reminderController.checkStatus());
+      _reminderController.updateConfiguration(
+        widget.city,
+        widget.method,
+        widget.labels,
+        refresh: true,
+      );
     }
-  }
-
-  Future<void> _checkReminderPermission() async {
-    final check = ++_permissionCheck;
-    _reminderPermissionGranted = false;
-    try {
-      final permission = await _reminders.checkPermission();
-      if (mounted && check == _permissionCheck) {
-        _reminderPermissionGranted = permission == ReminderPermission.granted;
-      }
-    } catch (error) {
-      debugPrint('Could not check prayer reminder permission: $error');
-    }
-  }
-
-  void _refreshReminders({bool refresh = false}) {
-    if (_supportsReminders && _visibleReminders.isNotEmpty) {
-      _refreshRequested = _refreshRequested || refresh;
-      _queueReminderSave();
-    }
-  }
-
-  void _queueReminderSave() {
-    _saveRequested = true;
-    if (!_savingReminders) unawaited(_saveReminders());
-  }
-
-  Future<void> _saveReminders() async {
-    _savingReminders = true;
-    try {
-      while (_saveRequested) {
-        // A newer tap can replace the pending selection while a write is open.
-        await Future<void>.delayed(Duration.zero);
-        if (!mounted || widget.method == null) return;
-        _saveRequested = false;
-        final selection = _visibleReminders;
-        final refresh = _refreshRequested;
-        _refreshRequested = false;
-        try {
-          await PrayerWidgets.initialize();
-          if (!mounted || widget.method == null) return;
-          await _reminders.save(
-            widget.city,
-            widget.method!,
-            widget.labels,
-            selection,
-            refresh: refresh,
-          );
-        } catch (error) {
-          debugPrint('Could not update prayer reminders: $error');
-          if (mounted &&
-              identical(selection, _visibleReminders) &&
-              !setEquals(selection, _reminders.enabled)) {
-            setState(() => _visibleReminders = _reminders.enabled);
-            _showReminderSaveError();
-          }
-        }
-      }
-    } finally {
-      _savingReminders = false;
-    }
-  }
-
-  void _changeReminder(String key, {required bool enabled}) {
-    final selection = {..._visibleReminders};
-    final changed = enabled ? selection.add(key) : selection.remove(key);
-    if (!changed) return;
-    setState(() => _visibleReminders = selection);
-    _queueReminderSave();
   }
 
   void _showReminderSaveError() {
@@ -194,41 +137,25 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
   }
 
   Future<void> _toggleReminder(PrayerKind kind, PrayerReminder reminder) async {
-    final key = reminder.key(kind);
-    final enabled = _visibleReminders.contains(key);
-    if (enabled || _reminderPermissionGranted) {
-      _changeReminder(key, enabled: !enabled);
-      return;
-    }
-    if (_requestingReminderPermission) return;
-    _requestingReminderPermission = true;
-    _permissionCheck++;
-    final bosnian = widget.labels.bosnian;
     try {
-      final permission = await _reminders.requestPermission();
-      if (!mounted) return;
-      _reminderPermissionGranted = permission == ReminderPermission.granted;
-      if (_reminderPermissionGranted) {
-        _changeReminder(key, enabled: true);
-        return;
-      }
-      final askForNotifications =
-          permission == ReminderPermission.notifications;
+      final permission = await _reminderController.toggle(kind, reminder);
+      if (!mounted || permission == ReminderPermission.granted) return;
+      final notifications = permission == ReminderPermission.notifications;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            askForNotifications
-                ? (bosnian
+            widget.labels.bosnian
+                ? (notifications
                       ? 'Dozvolite obavijesti za Vaktiju.'
-                      : 'Allow notifications for Vaktija.')
-                : (bosnian
-                      ? 'Dozvolite tačne alarme za podsjetnike.'
+                      : 'Dozvolite tačne alarme za podsjetnike.')
+                : (notifications
+                      ? 'Allow notifications for Vaktija.'
                       : 'Allow exact alarms for prayer reminders.'),
           ),
           action: SnackBarAction(
-            label: bosnian ? 'Postavke' : 'Settings',
+            label: widget.labels.bosnian ? 'Postavke' : 'Settings',
             onPressed: () {
-              if (askForNotifications) {
+              if (notifications) {
                 unawaited(
                   const MethodChannel(
                     'vaktija/app',
@@ -241,10 +168,8 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
           ),
         ),
       );
-    } catch (error) {
+    } catch (_) {
       if (mounted) _showReminderSaveError();
-    } finally {
-      _requestingReminderPermission = false;
     }
   }
 
@@ -301,6 +226,8 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _clock?.cancel();
+    _reminderController.removeListener(_remindersChanged);
+    if (widget.reminderController == null) _reminderController.dispose();
     _regularScroll.dispose();
     super.dispose();
   }
@@ -367,7 +294,9 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
       rowMotion: widget.fullscreenRowsMotion,
       regularScroll: _regularScroll,
       regularOffset: _regularOffset,
-      reminderSelections: _supportsReminders ? _visibleReminders : const {},
+      reminderSelections: _supportsReminders
+          ? _reminderController.selection
+          : const {},
       onToggleReminder: _supportsReminders && widget.method != null
           ? _toggleReminder
           : null,

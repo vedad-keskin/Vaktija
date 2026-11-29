@@ -1,0 +1,216 @@
+import 'dart:ui' show Tristate;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vaktija/app/app_shell.dart';
+import 'package:vaktija/app/mobile_header.dart';
+import 'package:vaktija/features/notifications/notifications_page.dart';
+import 'package:vaktija/features/prayer_times/prayer_page.dart';
+import 'package:vaktija/features/prayer_times/prayer_reminder_controller.dart';
+import 'package:vaktija/features/prayer_times/prayer_reminders.dart';
+import 'package:vaktija/features/prayer_times/prayer_repository.dart';
+import 'package:vaktija/features/prayer_times/prayer_timetable_view.dart';
+import 'package:vaktija/features/prayer_times/timetable.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('menu uses two navigation rows and opens Notifications', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.reset);
+    final repository = (await tester.runAsync(() async {
+      SharedPreferences.setMockInitialValues({
+        'method': 'iz',
+        'language': 'en',
+      });
+      return PrayerRepository(
+        await PrayerCatalog.load(),
+        await SharedPreferences.getInstance(),
+      );
+    }))!;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AppShell(repository: repository, onThemeChanged: (_) {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
+    final dua = tester.getCenter(find.text('DUAS'));
+    final dhikr = tester.getCenter(find.text('DHIKR'));
+    final qibla = tester.getCenter(find.text('QIBLA'));
+    final notifications = tester.getCenter(find.text('NOTIFICATIONS'));
+    expect(dua.dy, dhikr.dy);
+    expect(qibla.dy, notifications.dy);
+    expect(qibla.dy, greaterThan(dua.dy));
+    expect(dua.dx, qibla.dx);
+    await tester.tap(find.text('NOTIFICATIONS'));
+    await tester.pumpAndSettle();
+    expect(find.byType(NotificationsPage), findsOneWidget);
+    expect(find.byType(MobileHeader), findsOneWidget);
+    expect(find.text('Notifications'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(NotificationsPage), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('both screens share selections and pause keeps them', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(384, 832);
+    addTearDown(tester.view.reset);
+    final repository = (await tester.runAsync(() async {
+      SharedPreferences.setMockInitialValues({});
+      return PrayerRepository(
+        await PrayerCatalog.load(),
+        await SharedPreferences.getInstance(),
+        clock: () => DateTime.utc(2026, 11, 29, 0),
+      );
+    }))!;
+    final backend = _MemoryReminders(repository.preferences);
+    final controller = PrayerReminderController(
+      repository,
+      city: repository.catalog.city(77),
+      method: PrayerMethod.iz,
+      labels: repository.catalog.labels(false),
+      reminders: backend,
+    );
+    addTearDown(controller.dispose);
+    var index = 1;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (context, changePage) => Scaffold(
+            body: IndexedStack(
+              index: index,
+              children: [
+                PrayerPage(
+                  repository: repository,
+                  city: controller.city,
+                  method: controller.method,
+                  labels: controller.labels,
+                  reminderController: controller,
+                  onEnterFullscreen: () {},
+                  onExitFullscreen: () {},
+                ),
+                NotificationsPage(
+                  header: const SizedBox(height: 48),
+                  controller: controller,
+                  onBack: () => changePage(() => index = 0),
+                ),
+              ],
+            ),
+            bottomNavigationBar: Wrap(
+              children: [
+                TextButton(
+                  onPressed: () => changePage(() => index = 0),
+                  child: const Text('Home tab'),
+                ),
+                TextButton(
+                  onPressed: () => changePage(() => index = 1),
+                  child: const Text('Notifications tab'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final ten = find.byKey(const ValueKey('notification-fajr-10'));
+    await tester.ensureVisible(ten);
+    await tester.tap(ten);
+    await tester.pumpAndSettle();
+    expect(backend.enabled, {'fajr.10'});
+    await tester.tap(find.text('Home tab'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<PrayerTimetableView>(find.byType(PrayerTimetableView))
+          .reminderSelections,
+      {'fajr.10'},
+    );
+    await controller.toggle(PrayerKind.fajr, PrayerReminder.onTime);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Notifications tab'));
+    await tester.pumpAndSettle();
+    final semantics = tester.ensureSemantics();
+    expect(
+      tester.getSemantics(ten).getSemanticsData().flagsCollection.isToggled,
+      Tristate.isTrue,
+    );
+    final atTime = find.byKey(const ValueKey('notification-fajr-0'));
+    expect(
+      tester.getSemantics(atTime).getSemanticsData().flagsCollection.isToggled,
+      Tristate.isTrue,
+    );
+
+    final pause = find.byKey(const ValueKey('pause-reminders'));
+    final scroll = find
+        .descendant(
+          of: find.byType(NotificationsPage),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    tester.state<ScrollableState>(scroll).position.jumpTo(0);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(pause);
+    await tester.tap(pause);
+    await tester.pumpAndSettle();
+    expect(backend.paused, isTrue);
+    expect(backend.enabled, {'fajr.0', 'fajr.10'});
+    expect(find.text('System default'), findsOneWidget);
+    expect(find.text('Vibration on'), findsOneWidget);
+    expect(
+      find.byTooltip('Change sound and vibration'),
+      findsOneWidget,
+    );
+    expect(find.text('Daily timetable'), findsNothing);
+    expect(find.text('Send test now'), findsNothing);
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}
+
+class _MemoryReminders extends PrayerReminders {
+  _MemoryReminders(super.preferences);
+  bool _paused = false;
+  @override
+  bool get paused => _paused;
+  @override
+  Future<ReminderPermission> checkPermission() async =>
+      ReminderPermission.granted;
+  @override
+  Future<ReminderPermission> requestPermission() async =>
+      ReminderPermission.granted;
+  @override
+  Future<void> saveOptions({required bool paused}) async {
+    _paused = paused;
+  }
+
+  @override
+  Future<void> save(
+    PrayerCity city,
+    PrayerMethod method,
+    PrayerLabels labels,
+    Set<String> selection, {
+    bool refresh = false,
+  }) async {
+    enabled = {...selection};
+  }
+
+  @override
+  Future<Map<String, dynamic>> soundSettings(PrayerLabels labels) async => {
+    'name': 'System default',
+    'enabled': true,
+    'vibrates': true,
+  };
+}

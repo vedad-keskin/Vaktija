@@ -18,10 +18,15 @@ enum MobileSection {
   prayerTimes(''),
   duas('duasTitle'),
   dhikr('dhikrTitle'),
-  qibla('qiblaNavTitle');
+  qibla('qiblaNavTitle'),
+  notifications('');
 
   const MobileSection(this.label);
   final String label;
+
+  String title(PrayerLabels labels) => this == notifications
+      ? (labels.bosnian ? 'Obavijesti' : 'Notifications')
+      : labels[label];
 }
 
 class MobileHeader extends StatelessWidget {
@@ -562,48 +567,63 @@ class _VaktijaMenuState extends State<VaktijaMenu> {
               ),
             ),
             Divider(height: 20, thickness: 1, color: colors.border),
-            Row(
-              children: [
-                for (final destination in MobileSection.values.skip(1)) ...[
-                  if (destination != MobileSection.duas)
-                    const SizedBox(width: 8),
-                  Expanded(
-                    child: _ControlFrame(
-                      color: widget.section == destination
-                          ? colors.selected
-                          : colors.panel,
-                      border: colors.border,
-                      child: InkWell(
-                        onTap: () => widget.onSection(destination),
-                        child: SizedBox(
-                          height: 44,
-                          child: Center(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Image.asset(
-                                      '$prayerAssets/menu-${destination.name}.png',
-                                      width: 18,
-                                      color: colors.text,
-                                      filterQuality: FilterQuality.low,
-                                      excludeFromSemantics: true,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      labels[destination.label].toUpperCase(),
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                        letterSpacing: .6,
+            for (final destinations in const [
+              [MobileSection.duas, MobileSection.dhikr],
+              [MobileSection.qibla, MobileSection.notifications],
+            ]) ...[
+              if (destinations.first == MobileSection.qibla)
+                const SizedBox(height: 8),
+              Row(
+                children: [
+                  for (final destination in destinations) ...[
+                    if (destination != destinations.first)
+                      const SizedBox(width: 8),
+                    Expanded(
+                      child: _ControlFrame(
+                        color: widget.section == destination
+                            ? colors.selected
+                            : colors.panel,
+                        border: colors.border,
+                        child: InkWell(
+                          onTap: () => widget.onSection(destination),
+                          child: SizedBox(
+                            height: 44,
+                            child: Center(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (destination ==
+                                          MobileSection.notifications)
+                                        Icon(
+                                          Icons.notifications_none_rounded,
+                                          size: 20,
+                                          color: colors.text,
+                                        )
+                                      else
+                                        Image.asset(
+                                          '$prayerAssets/menu-${destination.name}.png',
+                                          width: 18,
+                                          color: colors.text,
+                                          filterQuality: FilterQuality.low,
+                                          excludeFromSemantics: true,
+                                        ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        destination.title(labels).toUpperCase(),
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          letterSpacing: .6,
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -611,10 +631,10 @@ class _VaktijaMenuState extends State<VaktijaMenu> {
                         ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
-              ],
-            ),
+              ),
+            ],
           ],
         ),
       ),

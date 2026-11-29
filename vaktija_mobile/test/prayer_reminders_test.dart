@@ -182,4 +182,91 @@ void main() {
       );
     },
   );
+
+  test('pause keeps selections and does not schedule without alerts', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    AndroidFlutterLocalNotificationsPlugin.registerWith();
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final catalog = await PrayerCatalog.load();
+    final now = sarajevoAt(DateTime(2030, 1, 2), 5);
+    const localNotifications = MethodChannel(
+      'dexterous.com/flutter/local_notifications',
+    );
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(localNotifications, null),
+    );
+    for (final (paused, enabled) in [
+      (true, ['fajr.0']),
+      (false, <String>[]),
+    ]) {
+      final raw = jsonEncode({
+        'city': 77,
+        'method': 'iz',
+        'bosnian': true,
+        'enabled': enabled,
+      });
+      SharedPreferences.setMockInitialValues({
+        'prayerReminders': raw,
+        'prayerReminderOptions': jsonEncode({'paused': paused}),
+      });
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(localNotifications, (call) async {
+        calls.add(call);
+        return switch (call.method) {
+          'pendingNotificationRequests' => [
+            {
+              'id': 12345,
+              'payload':
+                  '77.iz.bs|fajr.0|${now.add(const Duration(hours: 2)).millisecondsSinceEpoch}',
+            },
+            {'id': 900001, 'payload': 'vaktija.test'},
+          ],
+          'canScheduleExactNotifications' => false,
+          _ => true,
+        };
+      });
+      final preferences = await SharedPreferences.getInstance();
+      expect(
+        await PrayerReminders.refresh(
+          PrayerRepository(catalog, preferences, clock: () => now),
+        ),
+        isTrue,
+      );
+      expect(preferences.getString('prayerReminders'), raw);
+      expect(
+        calls
+            .where((call) => call.method == 'cancel')
+            .map((call) => (call.arguments as Map)['id']),
+        [12345, 900001],
+      );
+      expect(calls.where((call) => call.method == 'zonedSchedule'), isEmpty);
+    }
+  });
+
+  test(
+    'a stored timetable flag is removed when reminders stay active',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'prayerReminders': jsonEncode({
+          'city': 77,
+          'method': 'iz',
+          'bosnian': true,
+          'enabled': ['fajr.0'],
+        }),
+        'prayerReminderOptions': jsonEncode({
+          'paused': false,
+          'timetable': true,
+        }),
+      });
+      final preferences = await SharedPreferences.getInstance();
+      await PrayerReminders(preferences).dropTimetable();
+      expect(
+        preferences.getString('prayerReminderOptions'),
+        '{"paused":false}',
+      );
+      expect(preferences.getString('prayerReminders'), isNotNull);
+    },
+  );
 }

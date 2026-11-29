@@ -7,7 +7,10 @@ import 'package:home_widget/home_widget.dart';
 
 import '../features/duas/dua_catalog.dart';
 import '../features/duas/duas_page.dart';
+import '../features/notifications/notifications_page.dart';
 import '../features/prayer_times/prayer_page.dart';
+import '../features/prayer_times/prayer_reminder_controller.dart';
+import '../features/prayer_times/prayer_reminders.dart';
 import '../features/prayer_times/prayer_repository.dart';
 import '../features/prayer_times/prayer_widgets.dart';
 import '../features/prayer_times/timetable.dart';
@@ -39,6 +42,7 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   static const _fullscreenChannel = MethodChannel('vaktija/fullscreen');
+  static const _appChannel = MethodChannel('vaktija/app');
   static const _fullscreenPreference = 'fullscreen';
   late final _fullscreenTransition = AnimationController(
     vsync: this,
@@ -55,6 +59,8 @@ class _AppShellState extends State<AppShell>
   late PrayerCity _city;
   PrayerMethod? _method;
   late bool _bosnian;
+  late final PrayerReminderController _reminderController;
+  String? _notificationRoute;
   bool _fullscreen = false;
   bool _systemFullscreen = false;
   final _headerKey = GlobalKey();
@@ -126,6 +132,25 @@ class _AppShellState extends State<AppShell>
                 'RO',
                 'TR',
               }.contains(locale.countryCode);
+    _reminderController = PrayerReminderController(
+      widget.repository,
+      city: _city,
+      method: _method,
+      labels: _catalog.labels(_bosnian),
+      onSaveError: () {
+        if (!mounted) return;
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(_reminderController.error!)));
+      },
+    );
+    if (PrayerReminders.supported) {
+      _appChannel.setMethodCallHandler((call) async {
+        if (call.method == 'notificationRoute') {
+          _openNotificationRoute(call.arguments as String?);
+        }
+      });
+    }
     _finishStartup();
   }
 
@@ -143,17 +168,55 @@ class _AppShellState extends State<AppShell>
       WidgetsBinding.instance.addPostFrameCallback((_) => _chooseMethod());
     }
     WidgetsBinding.instance.addPostFrameCallback((_) => _consumeWidgetTap());
+    if (PrayerReminders.supported) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        try {
+          final route =
+              _notificationRoute ??
+              await _appChannel.invokeMethod<String>('takeNotificationRoute');
+          if (mounted) _openNotificationRoute(route);
+        } catch (error) {
+          debugPrint('Could not read notification route: $error');
+        }
+      });
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && widget.startupComplete) {
       _syncWidgets();
+      unawaited(_reminderController.checkStatus());
+      _reminderController.updateConfiguration(
+        _city,
+        _method,
+        _catalog.labels(_bosnian),
+        refresh: true,
+      );
     }
   }
 
-  void _syncWidgets() =>
-      unawaited(_widgets.configure(_city, _method, _catalog.labels(_bosnian)));
+  void _syncWidgets() {
+    final labels = _catalog.labels(_bosnian);
+    _reminderController.updateConfiguration(_city, _method, labels);
+    unawaited(_widgets.configure(_city, _method, labels));
+  }
+
+  void _openNotificationRoute(String? route) {
+    if (route != 'notifications' && route != 'prayer-times') return;
+    if (!widget.startupComplete) {
+      _notificationRoute = route;
+      return;
+    }
+    _notificationRoute = null;
+    if (_fullscreen) _setFullscreen(false);
+    _selectSection(
+      route == 'notifications'
+          ? MobileSection.notifications
+          : MobileSection.prayerTimes,
+    );
+  }
 
   void _onWidgetTap(Uri? uri) {
     if (!mounted || uri?.scheme != 'vaktija' || uri?.host != 'widgets') return;
@@ -299,6 +362,8 @@ class _AppShellState extends State<AppShell>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (PrayerReminders.supported) _appChannel.setMethodCallHandler(null);
+    _reminderController.dispose();
     unawaited(_widgetTaps?.cancel());
     if (_systemFullscreen) unawaited(_setSystemFullscreen(false));
     _fullscreenTransition.dispose();
@@ -325,7 +390,7 @@ class _AppShellState extends State<AppShell>
 
     final collection = _readingCollection;
     final reading = collection != null;
-    final scrollingHeader = reading || _section == MobileSection.qibla;
+    final scrollingHeader = _section != MobileSection.prayerTimes;
     final mobileHeader = MobileHeader(
       key: _headerKey,
       labels: labels,
@@ -486,6 +551,7 @@ class _AppShellState extends State<AppShell>
                           children: [
                             PrayerPage(
                               repository: widget.repository,
+                              reminderController: _reminderController,
                               city: _city,
                               method: _method,
                               labels: labels,
@@ -514,6 +580,14 @@ class _AppShellState extends State<AppShell>
                                   header: sectionHeader,
                                   city: _city,
                                   language: _bosnian ? 'bs' : 'en',
+                                  onBack: () =>
+                                      _selectSection(MobileSection.prayerTimes),
+                                )
+                              else if (section == _section &&
+                                  section == MobileSection.notifications)
+                                NotificationsPage(
+                                  header: sectionHeader,
+                                  controller: _reminderController,
                                   onBack: () =>
                                       _selectSection(MobileSection.prayerTimes),
                                 )
