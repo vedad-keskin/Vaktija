@@ -929,12 +929,16 @@ class _PrayerStop extends StatelessWidget {
       children: [
         image,
         SizedBox(width: illustrationGap),
-        Expanded(flex: 6, child: name),
+        Expanded(flex: fullscreen ? 6 : 1, child: name),
         const SizedBox(width: 6),
-        Flexible(
-          flex: 4,
-          child: Align(alignment: Alignment.centerRight, child: timing),
-        ),
+        // Home lets the relative label take its own width. Fullscreen keeps
+        // the split so the clock FittedBox still has a bound to scale into.
+        fullscreen
+            ? Flexible(
+                flex: 4,
+                child: Align(alignment: Alignment.centerRight, child: timing),
+              )
+            : timing,
       ],
     );
 

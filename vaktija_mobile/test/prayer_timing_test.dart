@@ -112,6 +112,46 @@ void main() {
     ], everyElement(7));
   });
 
+  testWidgets('home relative labels stay on one line on a narrow screen', (
+    tester,
+  ) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(320, 640);
+    addTearDown(tester.view.reset);
+    final catalog = (await tester.runAsync(PrayerCatalog.load))!;
+    final labels = catalog.labels(false);
+    final now = DateTime.utc(2026, 11, 22, 12);
+    final times = [
+      PrayerTime(
+        PrayerKind.fajr,
+        now.subtract(const Duration(hours: 22, minutes: 47)),
+      ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(),
+        home: Scaffold(
+          body: PrayerTimetableView(
+            times: times,
+            city: 'Sarajevo',
+            now: now,
+            interval: null,
+            countdownFallback: null,
+            labels: labels,
+            onToggleFullscreen: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final label = find.text('22h 47min ago');
+    final style = tester.widget<Text>(label).style!;
+    final line = style.fontSize! * style.height!;
+    expect(tester.getSize(label).height, lessThan(line * 1.5));
+  });
+
   test('IZ regular times match both Sarajevo clock-change fixtures', () async {
     final catalog = await PrayerCatalog.load();
     for (final (day, expected) in [
