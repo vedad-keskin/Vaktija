@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../app/vaktija_ornaments.dart';
 import '../../app/vaktija_palette.dart';
@@ -41,6 +42,7 @@ class _NotificationsPageState extends State<NotificationsPage>
   bool _soundFailed = false;
   bool _refreshing = false;
   bool _soundRefreshRequested = false;
+  bool _openingSound = false;
 
   PrayerReminderController get _controller => widget.controller;
   String _copy(String bs, String en) => _controller.labels.bosnian ? bs : en;
@@ -96,11 +98,34 @@ class _NotificationsPageState extends State<NotificationsPage>
     }
   }
 
-  void _message(String message) {
+  void _message(String message, {bool settings = false}) {
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(SnackBar(content: Text(message)));
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(message),
+        action: settings
+            ? SnackBarAction(
+                label: _copy('Postavke', 'Settings'),
+                onPressed: () async {
+                  try {
+                    await const MethodChannel(
+                      'vaktija/app',
+                    ).invokeMethod<void>('openNotificationSettings');
+                  } catch (_) {
+                    _message(
+                      _copy(
+                        'Postavke nisu dostupne.',
+                        'Settings are unavailable.',
+                      ),
+                    );
+                  }
+                },
+              )
+            : null,
+      ),
+    );
   }
 
   Future<void> _toggle(PrayerKind kind, PrayerReminder reminder) async {
@@ -117,8 +142,20 @@ class _NotificationsPageState extends State<NotificationsPage>
   }
 
   Future<void> _changeSound() async {
+    if (_openingSound) return;
+    _openingSound = true;
     try {
-      await _controller.openSoundSettings();
+      final opened = await _controller.openSoundSettings();
+      if (!mounted) return;
+      if (!opened) {
+        _message(
+          _copy(
+            'Dozvolite obavijesti da promijenite zvuk.',
+            'Allow notifications to change the sound.',
+          ),
+          settings: true,
+        );
+      }
     } catch (_) {
       _message(
         _copy(
@@ -126,6 +163,8 @@ class _NotificationsPageState extends State<NotificationsPage>
           'Could not open sound settings.',
         ),
       );
+    } finally {
+      _openingSound = false;
     }
   }
 
@@ -443,8 +482,8 @@ class _NotificationsPageState extends State<NotificationsPage>
         ? _copy('Provjera postavki zvuka…', 'Checking sound settings…')
         : _sound?['enabled'] == false
         ? _copy(
-            'Obavijesti su isključene u Androidu.',
-            'Notifications are blocked in Android.',
+            'Omogućite obavijesti da promijenite zvuk.',
+            'Enable notifications to change sound.',
           )
         : _sound?['vibrates'] == true
         ? _copy('Vibracija uključena', 'Vibration on')
@@ -456,14 +495,15 @@ class _NotificationsPageState extends State<NotificationsPage>
       ),
       child: _panel(
         colors,
-        SizedBox(
-          height: _summaryHeight,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: _summaryHeight),
           child: Row(
             children: [
               Icon(Icons.volume_up_outlined, color: colors.gold, size: 24),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -477,7 +517,7 @@ class _NotificationsPageState extends State<NotificationsPage>
                     const SizedBox(height: 5),
                     Text(
                       detail,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: colors.secondary,

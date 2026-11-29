@@ -78,6 +78,7 @@ class PrayerReminders {
 
   final SharedPreferences preferences;
   Set<String> enabled;
+  Future<bool?>? _notificationRequest;
 
   Map<String, dynamic> get _options {
     try {
@@ -91,7 +92,6 @@ class PrayerReminders {
   }
 
   bool get paused => _options['paused'] == true;
-  bool get hasStoredTimetable => _options.containsKey('timetable');
 
   static Future<void> initialize(PrayerLabels labels) async {
     await _notifications.initialize(
@@ -121,8 +121,7 @@ class PrayerReminders {
   Future<ReminderPermission> requestPermission() => _permission(prompt: true);
 
   Future<ReminderPermission> _permission({required bool prompt}) async {
-    if (await _android.areNotificationsEnabled() != true &&
-        (!prompt || await _android.requestNotificationsPermission() != true)) {
+    if (!await _notificationAccess(prompt: prompt)) {
       return ReminderPermission.notifications;
     }
     final channels = await _android.getNotificationChannels();
@@ -138,6 +137,20 @@ class PrayerReminders {
       return ReminderPermission.exactAlarms;
     }
     return ReminderPermission.granted;
+  }
+
+  Future<bool> _notificationAccess({required bool prompt}) async {
+    if (await _android.areNotificationsEnabled() == true) return true;
+    if (!prompt) return false;
+    final pending = _notificationRequest;
+    if (pending != null) return await pending == true;
+    final request = _android.requestNotificationsPermission();
+    _notificationRequest = request;
+    try {
+      return await request == true;
+    } finally {
+      _notificationRequest = null;
+    }
   }
 
   Future<void> saveOptions({required bool paused}) async {
@@ -163,19 +176,6 @@ class PrayerReminders {
     }
   }
 
-  Future<void> dropTimetable() async {
-    if (!hasStoredTimetable) return;
-    if (enabled.isEmpty || paused) {
-      try {
-        await _setDailyRefresh(false);
-      } catch (error) {
-        debugPrint('Could not stop the timetable refresh: $error');
-        return;
-      }
-    }
-    await preferences.setString(_optionsKey, jsonEncode({'paused': paused}));
-  }
-
   Future<Map<String, dynamic>> soundSettings(PrayerLabels labels) async {
     await initialize(labels);
     final result = await const MethodChannel(
@@ -184,35 +184,13 @@ class PrayerReminders {
     return result ?? const {};
   }
 
-  Future<void> openSoundSettings(PrayerLabels labels) async {
+  Future<bool> openSoundSettings(PrayerLabels labels) async {
+    if (!await _notificationAccess(prompt: true)) return false;
     await initialize(labels);
     await const MethodChannel(
       'vaktija/app',
     ).invokeMethod<void>('openNotificationSettings', {'channelId': _channelId});
-  }
-
-  Future<({DateTime at, String title})?> nextReminder(DateTime now) async {
-    if (paused) return null;
-    final config = _read(preferences);
-    if (config == null) return null;
-    final candidates = <({DateTime at, String title})>[];
-    for (final request in await _notifications.pendingNotificationRequests()) {
-      final parts = request.payload?.split('|');
-      if (parts == null ||
-          parts.length != 3 ||
-          parts[0] != config.identity ||
-          !enabled.contains(parts[1])) {
-        continue;
-      }
-      final millis = int.tryParse(parts[2]);
-      if (millis == null || millis <= now.millisecondsSinceEpoch) continue;
-      candidates.add((
-        at: sarajevoTime(DateTime.fromMillisecondsSinceEpoch(millis)),
-        title: request.title ?? '',
-      ));
-    }
-    candidates.sort((a, b) => a.at.compareTo(b.at));
-    return candidates.firstOrNull;
+    return true;
   }
 
   static NotificationDetails _details(PrayerLabels labels) =>

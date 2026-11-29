@@ -22,7 +22,6 @@ class PrayerReminderController extends ChangeNotifier {
     retryTimes(notify: false);
     if (supported) {
       unawaited(checkStatus());
-      if (_service.hasStoredTimetable) unawaited(_service.dropTimetable());
       if (selection.isNotEmpty) _queueSave(refresh: true);
     }
   }
@@ -41,8 +40,6 @@ class PrayerReminderController extends ChangeNotifier {
       ? Future.value(const [])
       : _loadTimes(city, method!, repository.now());
   ReminderPermission? permission;
-  DateTime? nextReminderAt;
-  String? nextReminderTitle;
   String? error;
   bool saving = false;
   bool _requested = false;
@@ -103,17 +100,9 @@ class PrayerReminderController extends ChangeNotifier {
     final check = ++_statusCheck;
     try {
       final result = await _service.checkPermission();
-      final next = PrayerReminders.supported
-          ? await _service.nextReminder(repository.now())
-          : null;
       if (_disposed || check != _statusCheck) return;
-      final changed =
-          result != permission ||
-          next?.at != nextReminderAt ||
-          next?.title != nextReminderTitle;
+      final changed = result != permission;
       permission = result;
-      nextReminderAt = paused ? null : next?.at;
-      nextReminderTitle = paused ? null : next?.title;
       if (changed) notifyListeners();
     } catch (failure) {
       debugPrint('Could not check notification settings: $failure');
@@ -122,8 +111,10 @@ class PrayerReminderController extends ChangeNotifier {
 
   Future<ReminderPermission> requestPermission() async {
     if (!supported) return ReminderPermission.notifications;
+    _statusCheck++;
     final result = await _service.requestPermission();
     if (!_disposed) {
+      _statusCheck++;
       permission = result;
       notifyListeners();
     }
@@ -165,10 +156,6 @@ class PrayerReminderController extends ChangeNotifier {
     if (!supported || paused == value) return;
     paused = value;
     error = null;
-    if (value) {
-      nextReminderAt = null;
-      nextReminderTitle = null;
-    }
     _queueSave();
     notifyListeners();
   }
@@ -176,7 +163,11 @@ class PrayerReminderController extends ChangeNotifier {
   Future<Map<String, dynamic>> soundSettings() =>
       _service.soundSettings(labels);
 
-  Future<void> openSoundSettings() => _service.openSoundSettings(labels);
+  Future<bool> openSoundSettings() async {
+    final opened = await _service.openSoundSettings(labels);
+    if (!_disposed) await checkStatus();
+    return opened;
+  }
 
   void _queueSave({bool refresh = false}) {
     _requested = true;

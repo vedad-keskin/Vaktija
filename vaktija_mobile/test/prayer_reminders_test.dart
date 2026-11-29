@@ -183,6 +183,100 @@ void main() {
     },
   );
 
+  test(
+    'sound requests notification access without enabling reminders or exact alarms',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      AndroidFlutterLocalNotificationsPlugin.registerWith();
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final labels = (await PrayerCatalog.load()).labels(false);
+      const notifications = MethodChannel(
+        'dexterous.com/flutter/local_notifications',
+      );
+      const app = MethodChannel('vaktija/app');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(notifications, null);
+        messenger.setMockMethodCallHandler(app, null);
+      });
+      for (final (initiallyAllowed, answer, soundFirst) in [
+        (false, true, true),
+        (false, false, true),
+        (true, true, true),
+        (false, true, false),
+      ]) {
+        SharedPreferences.setMockInitialValues({
+          'prayerReminderOptions': '{"paused":true}',
+        });
+        final preferences = await SharedPreferences.getInstance();
+        final service = PrayerReminders(preferences);
+        var allowed = initiallyAllowed;
+        var exactAllowed = false;
+        var prompts = 0;
+        final calls = <String>[];
+        messenger.setMockMethodCallHandler(notifications, (call) async {
+          calls.add(call.method);
+          switch (call.method) {
+            case 'areNotificationsEnabled':
+              return allowed;
+            case 'requestNotificationsPermission':
+              prompts++;
+              allowed = answer;
+              return answer;
+            case 'getNotificationChannels':
+              return [];
+            case 'canScheduleExactNotifications':
+              return exactAllowed;
+            case 'requestExactAlarmsPermission':
+              exactAllowed = true;
+              return true;
+            default:
+              return true;
+          }
+        });
+        messenger.setMockMethodCallHandler(app, (call) async {
+          calls.add(call.method);
+          expect(allowed, isTrue);
+          expect(call.arguments, {'channelId': 'prayer_reminders'});
+          return null;
+        });
+        if (!soundFirst) {
+          expect(await service.requestPermission(), ReminderPermission.granted);
+          calls.clear();
+        }
+        expect(
+          await service.openSoundSettings(labels),
+          initiallyAllowed || answer,
+        );
+        expect(
+          calls.contains('openNotificationSettings'),
+          initiallyAllowed || answer,
+        );
+        expect(
+          calls.contains('requestNotificationsPermission'),
+          !initiallyAllowed && soundFirst,
+        );
+        expect(calls.contains('canScheduleExactNotifications'), isFalse);
+        expect(calls.contains('requestExactAlarmsPermission'), isFalse);
+        expect(service.enabled, isEmpty);
+        expect(service.paused, isTrue);
+        expect(preferences.getString('prayerReminders'), isNull);
+        if (allowed) {
+          calls.clear();
+          expect(await service.requestPermission(), ReminderPermission.granted);
+          expect(calls.contains('requestExactAlarmsPermission'), soundFirst);
+          expect(calls, isNot(contains('requestNotificationsPermission')));
+          calls.clear();
+          expect(await service.openSoundSettings(labels), isTrue);
+          expect(calls, isNot(contains('requestNotificationsPermission')));
+          expect(calls, isNot(contains('requestExactAlarmsPermission')));
+        }
+        expect(prompts, initiallyAllowed ? 0 : 1);
+      }
+    },
+  );
+
   test('pause keeps selections and does not schedule without alerts', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     AndroidFlutterLocalNotificationsPlugin.registerWith();
@@ -244,29 +338,4 @@ void main() {
       expect(calls.where((call) => call.method == 'zonedSchedule'), isEmpty);
     }
   });
-
-  test(
-    'a stored timetable flag is removed when reminders stay active',
-    () async {
-      SharedPreferences.setMockInitialValues({
-        'prayerReminders': jsonEncode({
-          'city': 77,
-          'method': 'iz',
-          'bosnian': true,
-          'enabled': ['fajr.0'],
-        }),
-        'prayerReminderOptions': jsonEncode({
-          'paused': false,
-          'timetable': true,
-        }),
-      });
-      final preferences = await SharedPreferences.getInstance();
-      await PrayerReminders(preferences).dropTimetable();
-      expect(
-        preferences.getString('prayerReminderOptions'),
-        '{"paused":false}',
-      );
-      expect(preferences.getString('prayerReminders'), isNotNull);
-    },
-  );
 }

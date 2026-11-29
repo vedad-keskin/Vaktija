@@ -10,7 +10,6 @@ import '../features/duas/duas_page.dart';
 import '../features/notifications/notifications_page.dart';
 import '../features/prayer_times/prayer_page.dart';
 import '../features/prayer_times/prayer_reminder_controller.dart';
-import '../features/prayer_times/prayer_reminders.dart';
 import '../features/prayer_times/prayer_repository.dart';
 import '../features/prayer_times/prayer_widgets.dart';
 import '../features/prayer_times/timetable.dart';
@@ -42,7 +41,6 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   static const _fullscreenChannel = MethodChannel('vaktija/fullscreen');
-  static const _appChannel = MethodChannel('vaktija/app');
   static const _fullscreenPreference = 'fullscreen';
   late final _fullscreenTransition = AnimationController(
     vsync: this,
@@ -60,7 +58,6 @@ class _AppShellState extends State<AppShell>
   PrayerMethod? _method;
   late bool _bosnian;
   late final PrayerReminderController _reminderController;
-  String? _notificationRoute;
   bool _fullscreen = false;
   bool _systemFullscreen = false;
   final _headerKey = GlobalKey();
@@ -144,13 +141,6 @@ class _AppShellState extends State<AppShell>
         ).showSnackBar(SnackBar(content: Text(_reminderController.error!)));
       },
     );
-    if (PrayerReminders.supported) {
-      _appChannel.setMethodCallHandler((call) async {
-        if (call.method == 'notificationRoute') {
-          _openNotificationRoute(call.arguments as String?);
-        }
-      });
-    }
     _finishStartup();
   }
 
@@ -168,19 +158,6 @@ class _AppShellState extends State<AppShell>
       WidgetsBinding.instance.addPostFrameCallback((_) => _chooseMethod());
     }
     WidgetsBinding.instance.addPostFrameCallback((_) => _consumeWidgetTap());
-    if (PrayerReminders.supported) {
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
-        if (!mounted) return;
-        try {
-          final route =
-              _notificationRoute ??
-              await _appChannel.invokeMethod<String>('takeNotificationRoute');
-          if (mounted) _openNotificationRoute(route);
-        } catch (error) {
-          debugPrint('Could not read notification route: $error');
-        }
-      });
-    }
   }
 
   @override
@@ -201,21 +178,6 @@ class _AppShellState extends State<AppShell>
     final labels = _catalog.labels(_bosnian);
     _reminderController.updateConfiguration(_city, _method, labels);
     unawaited(_widgets.configure(_city, _method, labels));
-  }
-
-  void _openNotificationRoute(String? route) {
-    if (route != 'notifications' && route != 'prayer-times') return;
-    if (!widget.startupComplete) {
-      _notificationRoute = route;
-      return;
-    }
-    _notificationRoute = null;
-    if (_fullscreen) _setFullscreen(false);
-    _selectSection(
-      route == 'notifications'
-          ? MobileSection.notifications
-          : MobileSection.prayerTimes,
-    );
   }
 
   void _onWidgetTap(Uri? uri) {
@@ -362,7 +324,6 @@ class _AppShellState extends State<AppShell>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    if (PrayerReminders.supported) _appChannel.setMethodCallHandler(null);
     _reminderController.dispose();
     unawaited(_widgetTaps?.cancel());
     if (_systemFullscreen) unawaited(_setSystemFullscreen(false));

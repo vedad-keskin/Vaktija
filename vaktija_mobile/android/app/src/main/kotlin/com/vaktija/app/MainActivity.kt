@@ -1,8 +1,6 @@
 package com.vaktija.app
 
-import android.app.AlarmManager
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Intent
 import android.media.RingtoneManager
 import android.net.Uri
@@ -26,7 +24,6 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        retireTimetableNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             splashScreen.setOnExitAnimationListener { view ->
                 view.remove()
@@ -48,7 +45,9 @@ class MainActivity : FlutterActivity() {
                     val info = packageManager.getPackageInfo(packageName, 0)
                     result.success(info.versionName)
                 } else if (call.method == "openNotificationSettings") {
-                    val channelId = call.argument<String>("channelId")
+                    val channelId = call.argument<String>("channelId")?.takeIf {
+                        NotificationManagerCompat.from(this).areNotificationsEnabled()
+                    }
                     val settings = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         Intent(
                             if (channelId == null) Settings.ACTION_APP_NOTIFICATION_SETTINGS
@@ -66,10 +65,6 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 } else if (call.method == "getReminderSound") {
                     result.success(reminderSound())
-                } else if (call.method == "takeNotificationRoute") {
-                    val route = notificationRoute()
-                    intent?.data = null
-                    result.success(route)
                 } else {
                     result.notImplemented()
                 }
@@ -103,43 +98,6 @@ class MainActivity : FlutterActivity() {
         qiblaDevice?.close()
         qiblaDevice = null
         super.cleanUpFlutterEngine(flutterEngine)
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        val route = notificationRoute() ?: return
-        appChannel?.invokeMethod("notificationRoute", route, object : MethodChannel.Result {
-            override fun success(result: Any?) {
-                if (notificationRoute() == route) getIntent().data = null
-            }
-
-            override fun error(code: String, message: String?, details: Any?) {}
-            override fun notImplemented() {}
-        })
-    }
-
-    private fun notificationRoute(): String? {
-        val uri = intent?.data ?: return null
-        return uri.host?.takeIf { uri.scheme == "vaktija" && it in setOf("notifications", "prayer-times") }
-    }
-
-    private fun retireTimetableNotification() {
-        val notifications = getSystemService(NotificationManager::class.java)
-        notifications?.cancel(900002)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            notifications?.deleteNotificationChannel("prayer_timetable")
-        }
-        val alarm = getSystemService(AlarmManager::class.java) ?: return
-        val update = PendingIntent.getBroadcast(
-            this,
-            900002,
-            Intent()
-                .setClassName(packageName, "com.vaktija.app.PrayerTimetableNotification")
-                .setAction("app.vaktija.TIMETABLE_NOTIFICATION_UPDATE"),
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
-        ) ?: return
-        alarm.cancel(update)
     }
 
     private fun reminderSound(): Map<String, Any> {
