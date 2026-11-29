@@ -151,7 +151,7 @@ void main() {
     await tester.pumpAndSettle();
     final ten = find.byKey(const ValueKey('notification-fajr-10'));
     await tester.ensureVisible(ten);
-    await tester.tap(ten);
+    await tester.tapAt(tester.getRect(ten).topLeft + const Offset(4, 4));
     await tester.pumpAndSettle();
     expect(backend.enabled, {'fajr.10'});
     await tester.tap(find.text('Home tab'));

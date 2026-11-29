@@ -91,6 +91,22 @@ internal object WidgetLayoutCheck {
             }
             val render = PrayerCountdown.prepare(context, WidgetSettings(key, "Sarajevo", true, true), now,
                 null, countdownRows, null, null, { R.drawable.widget_fajr })
+            val pin = PrayerWidgetGallery.preview(context, PrayerWidgetLayout.COUNTDOWN, original, pin = true)
+            for (height in listOf(50, 97, 150)) {
+                val image = pin.apply(context, FrameLayout(context)) as ImageView
+                image.measure(View.MeasureSpec.makeMeasureSpec(275, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+                image.layout(0, 0, 275, height)
+                val bounds = android.graphics.RectF(image.drawable.bounds)
+                image.imageMatrix.mapRect(bounds)
+                val bitmap = (image.drawable as BitmapDrawable).bitmap
+                check(kotlin.math.abs(bounds.width() / bounds.height() - bitmap.width.toFloat() / bitmap.height) < .001f) {
+                    "Pin preview must preserve proportions at host height $height"
+                }
+                check(bounds.left >= -.01f && bounds.top >= -.01f && bounds.right <= 275.01f && bounds.bottom <= height + .01f) {
+                    "Pin preview must fit inside host bounds: $bounds"
+                }
+            }
             val counts = RingThickness.entries.map { thickness ->
                 val view = render.views(SizeF(240f, 72f), 1f, original.copy(ringThickness = thickness), null)
                     .apply(context, FrameLayout(context))

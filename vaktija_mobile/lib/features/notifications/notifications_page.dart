@@ -12,6 +12,7 @@ import '../prayer_times/prayer_reminders.dart';
 import '../prayer_times/timetable.dart';
 
 const _bellColumn = 68.0;
+const _bellHit = 48.0;
 const _summaryHeight = 56.0;
 const _summaryPadding = EdgeInsets.fromLTRB(12, 6, 8, 6);
 const _summaryTitle = TextStyle(
@@ -446,14 +447,18 @@ class _NotificationsPageState extends State<NotificationsPage>
       enabled: enabled,
       onTap: enabled ? toggle : null,
       child: ExcludeSemantics(
-        child: _bellSlot(
-          InkWell(
+        child: SizedBox(
+          width: _bellColumn,
+          height: _bellHit,
+          child: InkWell(
             onTap: enabled ? toggle : null,
-            child: PrayerReminderBell(
-              reminder,
-              enabled: selected,
-              size: 22,
-              animate: true,
+            child: Center(
+              child: PrayerReminderBell(
+                reminder,
+                enabled: selected,
+                size: 22,
+                animate: true,
+              ),
             ),
           ),
         ),

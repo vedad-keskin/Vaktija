@@ -15,6 +15,7 @@ import android.util.SizeF
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.RemoteViews
+import com.vaktija.app.R
 import es.antonborri.home_widget.HomeWidgetPlugin
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -60,14 +61,33 @@ internal object PrayerWidgetGallery {
         }, 1f)
     }
 
-    fun preview(context: Context, layout: PrayerWidgetLayout, appearance: CountdownAppearance): RemoteViews {
+    fun preview(context: Context, layout: PrayerWidgetLayout, appearance: CountdownAppearance, pin: Boolean = false): RemoteViews {
         val data = HomeWidgetPlugin.getData(context)
         val (size, scale) = previewSize(context, layout)
-        return if (layout == PrayerWidgetLayout.COUNTDOWN) {
+        val views = if (layout == PrayerWidgetLayout.COUNTDOWN) {
             PrayerWidgetRenderer.countdownPreview(context, data).views(size, scale, appearance, null)
         } else {
             PrayerWidgetRenderer.timetablePreview(context, data, -1, size, scale,
                 layout == PrayerWidgetLayout.GRID, appearance)
+        }
+        // The launcher chooses the pin host bounds; scale the complete design as one image.
+        return if (pin && layout == PrayerWidgetLayout.COUNTDOWN) {
+            RemoteViews(context.packageName, R.layout.prayer_countdown_preview).apply {
+                setImageViewBitmap(R.id.widget_countdown_preview_image, bitmap(context, views, size))
+            }
+        } else views
+    }
+
+    private fun bitmap(context: Context, views: RemoteViews, size: SizeF): Bitmap {
+        val density = context.resources.displayMetrics.density
+        val width = (size.width * density).roundToInt().coerceAtLeast(1)
+        val height = (size.height * density).roundToInt().coerceAtLeast(1)
+        val view = views.apply(context, FrameLayout(context))
+        view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, width, height)
+        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+            view.draw(Canvas(it))
         }
     }
 
@@ -80,15 +100,7 @@ internal object PrayerWidgetGallery {
                     val appearance = PrayerCountdown.appearance(data, -1)
                     result.success(PrayerWidgetLayout.entries.associate { layout ->
                         val size = previewSize(context, layout).size
-                        val density = context.resources.displayMetrics.density
-                        val width = (size.width * density).roundToInt()
-                        val height = (size.height * density).roundToInt()
-                        val view = preview(context, layout, appearance).apply(context, FrameLayout(context))
-                        view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
-                        view.layout(0, 0, width, height)
-                        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                        view.draw(Canvas(bitmap))
+                        val bitmap = bitmap(context, preview(context, layout, appearance), size)
                         val bytes = ByteArrayOutputStream().use {
                             bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
                             it.toByteArray()
@@ -129,7 +141,7 @@ internal object PrayerWidgetGallery {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
         val pending = PendingIntent.getBroadcast(context, 0, callback, flags)
         val extras = Bundle().apply {
-            putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, preview(context, layout, appearance))
+            putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, preview(context, layout, appearance, pin = true))
         }
         return AppWidgetManager.getInstance(context).requestPinAppWidget(provider(context, layout), extras, pending)
     }
