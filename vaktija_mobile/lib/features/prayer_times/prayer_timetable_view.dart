@@ -12,7 +12,6 @@ import 'timetable.dart';
 const _tabular = [FontFeature.tabularFigures()];
 const _trailX = 10.0;
 const _trailGutter = 26.0;
-const _reminderStripTop = 3.0;
 
 class PrayerTimetableView extends StatelessWidget {
   const PrayerTimetableView({
@@ -942,29 +941,18 @@ class _PrayerStop extends StatelessWidget {
       ],
     );
 
-    Size measure(Text label, double width) {
-      final painter = TextPainter(
-        text: TextSpan(
-          text: label.data,
-          style: DefaultTextStyle.of(context).style.merge(label.style),
-        ),
-        textDirection: Directionality.of(context),
-        textScaler: MediaQuery.textScalerOf(context),
-        textWidthBasis: TextWidthBasis.longestLine,
-        maxLines: label.maxLines,
-      )..layout(maxWidth: width);
-      final size = painter.size;
-      painter.dispose();
-      return size;
-    }
-
     final selectedReminders = {
       for (final reminder in PrayerReminder.values)
         if (reminderSelections.contains(reminder.key(time.kind))) reminder,
     };
 
-    Widget front([Widget? bells]) {
-      final original = Padding(
+    Widget front([
+      Widget? bells,
+      double shift = 0,
+      double bellX = 0,
+      double bellWidth = 0,
+    ]) {
+      final line = Padding(
         padding: EdgeInsets.symmetric(
           horizontal: horizontalPadding,
           vertical: verticalPadding,
@@ -973,92 +961,42 @@ class _PrayerStop extends StatelessWidget {
           constraints: BoxConstraints(
             minHeight: density.height - verticalPadding * 2 - 2,
           ),
-          child: row(illustration, title, timeColumn),
+          child: bells == null
+              ? row(illustration, title, timeColumn)
+              : Transform.translate(
+                  key: const ValueKey('prayer-reminder-slide'),
+                  offset: Offset(shift, 0),
+                  child: _ReminderLine(
+                    imageGap: illustrationGap,
+                    timeGap: 6,
+                    bellGap: 6,
+                    image: illustration,
+                    name: title,
+                    time: timeColumn,
+                    bells: SizedBox(width: bellWidth),
+                  ),
+                ),
         ),
       );
-      if (bells == null) return withHighlight(original);
-
       return withHighlight(
-        Stack(
-          children: [
-            original,
-            Positioned.fill(
-              left: horizontalPadding,
-              right: horizontalPadding,
-              child: LayoutBuilder(
-                builder: (context, bounds) {
-                  final titleStart = imageSize + illustrationGap;
-                  final textWidth = math.max(
-                    0.0,
-                    bounds.maxWidth - titleStart - 6,
-                  );
-                  final nameSize = measure(prayerName, textWidth * .6);
-                  final statusSize = status == null
-                      ? Size.zero
-                      : measure(status, textWidth * .6);
-                  final titleHeight =
-                      nameSize.height +
-                      statusSize.height +
-                      (status == null ? 0 : statusGap);
-                  final roomAbove = math.max(
-                    0.0,
-                    (bounds.maxHeight - titleHeight) / 2,
-                  );
-                  final clockInset = measure(clock, textWidth * .4).width + 11;
-                  final titleEnd =
-                      titleStart +
-                      math.max(nameSize.width, statusSize.width) +
-                      4;
-                  final roomBeside = bounds.maxWidth - titleEnd - clockInset;
-                  // Give the bells whichever space fits best without moving the text.
-                  final above =
-                      roomAbove >=
-                          _reminderStripTop + prayerReminderStripHeight ||
-                      (roomBeside < prayerReminderStripWidth &&
-                          roomAbove / prayerReminderStripHeight >=
-                              roomBeside / prayerReminderStripWidth);
-                  final top = above
-                      ? (roomAbove - prayerReminderStripHeight).clamp(
-                          0.0,
-                          _reminderStripTop,
-                        )
-                      : _reminderStripTop;
-                  final laneLeft = above ? titleStart : titleEnd;
-                  final laneHeight = above
-                      ? math.min(prayerReminderStripHeight, roomAbove - top)
-                      : prayerReminderStripHeight;
-                  final bellScale = math.min(
-                    1.0,
-                    math.min(
-                      math.max(0, bounds.maxWidth - laneLeft - clockInset) /
-                          prayerReminderStripWidth,
-                      laneHeight / prayerReminderStripHeight,
+        bells == null
+            ? line
+            : Stack(
+                children: [
+                  line,
+                  Positioned(
+                    left: bellX,
+                    top: 0,
+                    bottom: 0,
+                    width: bellWidth,
+                    child: _ReminderTransition(
+                      motion: reminderMotion,
+                      slide: 8,
+                      child: bells,
                     ),
-                  );
-                  final bellWidth = prayerReminderStripWidth * bellScale;
-                  final bellHeight = prayerReminderStripHeight * bellScale;
-                  final bellLeft = bounds.maxWidth - clockInset - bellWidth;
-                  final bellTop = top + (laneHeight - bellHeight) / 2;
-                  return Stack(
-                    children: [
-                      Positioned(
-                        top: bellTop,
-                        left: bellLeft,
-                        width: bellWidth,
-                        height: bellHeight,
-                        child: _ReminderTransition(
-                          motion: reminderMotion,
-                          slide: 8,
-                          child: FittedBox(fit: BoxFit.scaleDown, child: bells),
-                        ),
-                      ),
-                    ],
-                  );
-                },
+                  ),
+                ],
               ),
-            ),
-          ],
-        ),
       );
     }
 
@@ -1077,12 +1015,187 @@ class _PrayerStop extends StatelessWidget {
               labels: labels,
               decoration: decoration,
               minHeight: density.height,
+              bellInset: horizontalPadding,
               enabled: selectedReminders,
               onToggle: (reminder) => toggle(time.kind, reminder),
               interactionMotion: reminderMotion,
               front: front,
             ),
     );
+  }
+}
+
+// The bell slot sits after the time. Spare width comes out of the name column
+// first, and only down to the badge's own line, so current/next labels stay
+// put. Whatever is still missing comes out of the time, scaled on the right.
+class _ReminderLine extends MultiChildRenderObjectWidget {
+  _ReminderLine({
+    required this.imageGap,
+    required this.timeGap,
+    required this.bellGap,
+    required Widget image,
+    required Widget name,
+    required Widget time,
+    required Widget bells,
+  }) : super(children: [image, name, time, bells]);
+
+  final double imageGap, timeGap, bellGap;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _ReminderLineBox(imageGap, timeGap, bellGap);
+
+  @override
+  void updateRenderObject(BuildContext context, _ReminderLineBox renderObject) {
+    renderObject
+      ..imageGap = imageGap
+      ..timeGap = timeGap
+      ..bellGap = bellGap;
+  }
+}
+
+class _LineParentData extends ContainerBoxParentData<RenderBox> {
+  double scale = 1;
+}
+
+class _ReminderLineBox extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _LineParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _LineParentData> {
+  _ReminderLineBox(this._imageGap, this._timeGap, this._bellGap);
+
+  double _imageGap, _timeGap, _bellGap;
+
+  double get imageGap => _imageGap;
+  set imageGap(double value) {
+    if (_imageGap == value) return;
+    _imageGap = value;
+    markNeedsLayout();
+  }
+
+  double get timeGap => _timeGap;
+  set timeGap(double value) {
+    if (_timeGap == value) return;
+    _timeGap = value;
+    markNeedsLayout();
+  }
+
+  double get bellGap => _bellGap;
+  set bellGap(double value) {
+    if (_bellGap == value) return;
+    _bellGap = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _LineParentData) {
+      child.parentData = _LineParentData();
+    }
+  }
+
+  @override
+  void performLayout() {
+    final children = getChildrenAsList();
+    final image = children[0];
+    final name = children[1];
+    final time = children[2];
+    final bells = children[3];
+    image.layout(const BoxConstraints(), parentUsesSize: true);
+    time.layout(const BoxConstraints(), parentUsesSize: true);
+    bells.layout(const BoxConstraints(), parentUsesSize: true);
+    name.layout(const BoxConstraints(), parentUsesSize: true);
+    final natural = name.size.width;
+    final timeWidth = time.size.width;
+    final slot = bellGap + bells.size.width;
+    final limit = constraints.maxWidth;
+    final nameBefore = math.max(
+      0.0,
+      limit - image.size.width - imageGap - timeGap - timeWidth,
+    );
+    final spare = math.max(0.0, nameBefore - natural);
+    final fromName = math.min(slot, spare);
+    var nameWidth = nameBefore - fromName;
+    var timeBox = math.max(0.0, timeWidth - (slot - fromName));
+    final used =
+        image.size.width + imageGap + nameWidth + timeGap + timeBox + slot;
+    if (used > limit) {
+      final overflow = used - limit;
+      final takeTime = math.min(timeBox, overflow);
+      timeBox -= takeTime;
+      nameWidth = math.max(0.0, nameWidth - (overflow - takeTime));
+    }
+    final timeScale = timeWidth == 0
+        ? 1.0
+        : (timeBox / timeWidth).clamp(0.0, 1.0);
+    name.layout(BoxConstraints(maxWidth: nameWidth), parentUsesSize: true);
+
+    final height = constraints.constrainHeight(
+      [
+        image.size.height,
+        name.size.height,
+        time.size.height,
+        bells.size.height,
+      ].reduce(math.max),
+    );
+    size = Size(constraints.maxWidth, height);
+
+    void place(RenderBox child, double x, double childHeight, double scale) {
+      final data = child.parentData! as _LineParentData;
+      data
+        ..offset = Offset(x, (height - childHeight) / 2)
+        ..scale = scale;
+    }
+
+    var x = 0.0;
+    place(image, x, image.size.height, 1);
+    x += image.size.width + imageGap;
+    place(name, x, name.size.height, 1);
+    x += nameWidth + timeGap;
+    place(time, x, time.size.height * timeScale, timeScale);
+    x += timeBox + bellGap;
+    place(bells, x, bells.size.height, 1);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    for (final child in getChildrenAsList()) {
+      final data = child.parentData! as _LineParentData;
+      if (data.scale == 1) {
+        context.paintChild(child, offset + data.offset);
+      } else {
+        context.pushTransform(
+          needsCompositing,
+          offset,
+          Matrix4.translationValues(data.offset.dx, data.offset.dy, 0)
+            ..scaleByDouble(data.scale, data.scale, 1, 1),
+          (context, offset) => context.paintChild(child, offset),
+        );
+      }
+    }
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    for (final child in getChildrenAsList().reversed) {
+      final data = child.parentData! as _LineParentData;
+      final hit = result.addWithPaintTransform(
+        transform: Matrix4.translationValues(data.offset.dx, data.offset.dy, 0)
+          ..scaleByDouble(data.scale, data.scale, 1, 1),
+        position: position,
+        hitTest: (result, position) => child.hitTest(result, position: position),
+      );
+      if (hit) return true;
+    }
+    return false;
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    final data = child.parentData! as _LineParentData;
+    transform
+      ..translateByDouble(data.offset.dx, data.offset.dy, 0, 1)
+      ..scaleByDouble(data.scale, data.scale, 1, 1);
   }
 }
 
