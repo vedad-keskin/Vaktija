@@ -154,9 +154,17 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _toggleReminder(PrayerKind kind, PrayerReminder reminder) async {
+  Future<void> _toggleReminder(
+    PrayerKind kind,
+    PrayerReminder reminder, {
+    bool alarm = false,
+  }) async {
     try {
-      final permission = await _reminderController.toggle(kind, reminder);
+      final permission = await _reminderController.toggle(
+        kind,
+        reminder,
+        alarm: alarm,
+      );
       if (!mounted || permission == ReminderPermission.granted) return;
       final notifications = permission == ReminderPermission.notifications;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -180,7 +188,7 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
                   ).invokeMethod<void>('openNotificationSettings'),
                 );
               } else {
-                unawaited(_toggleReminder(kind, reminder));
+                unawaited(_toggleReminder(kind, reminder, alarm: alarm));
               }
             },
           ),
@@ -317,6 +325,9 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
           : const {},
       onToggleReminder: _supportsReminders && widget.method != null
           ? _toggleReminder
+          : null,
+      onToggleAlarm: _supportsReminders && widget.method != null
+          ? (kind, reminder) => _toggleReminder(kind, reminder, alarm: true)
           : null,
       onToggleFullscreen: widget.fullscreen
           ? widget.onExitFullscreen

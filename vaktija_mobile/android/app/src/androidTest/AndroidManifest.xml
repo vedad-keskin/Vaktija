@@ -2,4 +2,7 @@
     <instrumentation
         android:name="com.vaktija.app.widgets.CountdownLabelsCheck"
         android:targetPackage="app.vaktija" />
+    <instrumentation
+        android:name="com.vaktija.app.alarms.PrayerAlarmCheck"
+        android:targetPackage="app.vaktija" />
 </manifest>

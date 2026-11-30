@@ -1,0 +1,18 @@
+name: prayer_alarm
+description: Native Android prayer alarms.
+publish_to: none
+version: 0.0.1
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.vaktija.app.alarms
+        pluginClass: PrayerAlarmPlugin

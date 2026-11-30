@@ -30,6 +30,7 @@ class PrayerTimetableView extends StatelessWidget {
     this.countdownKey,
     this.reminderSelections = const {},
     this.onToggleReminder,
+    this.onToggleAlarm,
     required this.onToggleFullscreen,
   });
 
@@ -46,6 +47,7 @@ class PrayerTimetableView extends StatelessWidget {
   final Key? countdownKey;
   final Set<String> reminderSelections;
   final void Function(PrayerKind, PrayerReminder)? onToggleReminder;
+  final void Function(PrayerKind, PrayerReminder)? onToggleAlarm;
   final VoidCallback onToggleFullscreen;
 
   @override
@@ -162,34 +164,47 @@ class PrayerTimetableView extends StatelessWidget {
     key: ValueKey(time.kind),
     mainAxisSize: MainAxisSize.min,
     children: [
-      for (final reminder in PrayerReminder.values)
-        Semantics(
-          label: '${labels.prayer(time)} · ${reminder.label(labels)}',
-          toggled: reminderSelections.contains(reminder.key(time.kind)),
-          onTap: () => onToggleReminder!(time.kind, reminder),
-          child: ExcludeSemantics(
-            child: Tooltip(
-              message: reminder.label(labels),
-              child: InkResponse(
-                onTap: () => onToggleReminder!(time.kind, reminder),
-                child: SizedBox(
-                  width: 48,
-                  height: 42,
-                  child: Center(
-                    child: PrayerReminderBell(
-                      reminder,
-                      enabled: reminderSelections.contains(
-                        reminder.key(time.kind),
+      for (final alarm in [false, if (onToggleAlarm != null) true]) ...[
+        if (alarm) const SizedBox(width: 8),
+        for (final reminder in PrayerReminder.values)
+          Semantics(
+            label:
+                '${labels.prayer(time)} · ${alarm ? 'Alarm · ' : ''}${reminder.label(labels)}',
+            toggled: reminderSelections.contains(
+              reminder.key(time.kind, alarm: alarm),
+            ),
+            onTap: () => (alarm ? onToggleAlarm : onToggleReminder)!(
+              time.kind,
+              reminder,
+            ),
+            child: ExcludeSemantics(
+              child: Tooltip(
+                message: '${alarm ? 'Alarm · ' : ''}${reminder.label(labels)}',
+                child: InkResponse(
+                  onTap: () => (alarm ? onToggleAlarm : onToggleReminder)!(
+                    time.kind,
+                    reminder,
+                  ),
+                  child: SizedBox(
+                    width: 48,
+                    height: onToggleAlarm == null ? 42 : 48,
+                    child: Center(
+                      child: PrayerReminderBell(
+                        reminder,
+                        enabled: reminderSelections.contains(
+                          reminder.key(time.kind, alarm: alarm),
+                        ),
+                        alarm: alarm,
+                        size: 28,
+                        animate: true,
                       ),
-                      size: 28,
-                      animate: true,
                     ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
+      ],
     ],
   );
 
@@ -303,6 +318,7 @@ class PrayerTimetableView extends StatelessWidget {
                 headerMotion ?? AlwaysStoppedAnimation(fullscreen ? 1.0 : 0.0),
             reminderSelections: reminderSelections,
             onToggleReminder: compact ? null : onToggleReminder,
+            onToggleAlarm: compact ? null : onToggleAlarm,
           ),
       ],
     );
@@ -794,6 +810,7 @@ class _PrayerStop extends StatelessWidget {
     required this.reminderMotion,
     required this.reminderSelections,
     required this.onToggleReminder,
+    required this.onToggleAlarm,
   });
 
   final PrayerTime time;
@@ -807,6 +824,7 @@ class _PrayerStop extends StatelessWidget {
   final Animation<double> reminderMotion;
   final Set<String> reminderSelections;
   final void Function(PrayerKind, PrayerReminder)? onToggleReminder;
+  final void Function(PrayerKind, PrayerReminder)? onToggleAlarm;
 
   @override
   Widget build(BuildContext context) {
@@ -945,6 +963,12 @@ class _PrayerStop extends StatelessWidget {
       for (final reminder in PrayerReminder.values)
         if (reminderSelections.contains(reminder.key(time.kind))) reminder,
     };
+    final selectedAlarms = {
+      for (final reminder in PrayerReminder.values)
+        if (reminderSelections.contains(reminder.key(time.kind, alarm: true)))
+          reminder,
+    };
+    final cardHeight = density.height;
 
     Widget front([
       Widget? bells,
@@ -960,7 +984,7 @@ class _PrayerStop extends StatelessWidget {
         ),
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            minHeight: density.height - verticalPadding * 2 - 2,
+            minHeight: cardHeight - verticalPadding * 2 - 2,
           ),
           child: bells == null
               ? row(illustration, title, timeColumn)
@@ -1015,10 +1039,14 @@ class _PrayerStop extends StatelessWidget {
               name: name,
               labels: labels,
               decoration: decoration,
-              minHeight: density.height,
+              minHeight: cardHeight,
               bellInset: horizontalPadding,
               enabled: selectedReminders,
+              alarmEnabled: selectedAlarms,
               onToggle: (reminder) => toggle(time.kind, reminder),
+              onToggleAlarm: onToggleAlarm == null
+                  ? null
+                  : (reminder) => onToggleAlarm!(time.kind, reminder),
               interactionMotion: reminderMotion,
               front: front,
             ),

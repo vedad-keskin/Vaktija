@@ -208,10 +208,10 @@ class _MemoryReminders extends PrayerReminders {
   @override
   bool get paused => _paused;
   @override
-  Future<ReminderPermission> checkPermission() async =>
+  Future<ReminderPermission> checkPermission({bool alarm = false}) async =>
       ReminderPermission.granted;
   @override
-  Future<ReminderPermission> requestPermission() async =>
+  Future<ReminderPermission> requestPermission({bool alarm = false}) async =>
       ReminderPermission.granted;
   @override
   Future<void> saveOptions({required bool paused}) async {

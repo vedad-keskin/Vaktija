@@ -40,6 +40,7 @@ class PrayerReminderController extends ChangeNotifier {
       ? Future.value(const [])
       : _loadTimes(city, method!, repository.now());
   ReminderPermission? permission;
+  ReminderPermission? alarmPermission;
   String? error;
   bool saving = false;
   bool _requested = false;
@@ -100,22 +101,28 @@ class PrayerReminderController extends ChangeNotifier {
     final check = ++_statusCheck;
     try {
       final result = await _service.checkPermission();
+      final alarmResult = await _service.checkPermission(alarm: true);
       if (_disposed || check != _statusCheck) return;
-      final changed = result != permission;
+      final changed = result != permission || alarmResult != alarmPermission;
       permission = result;
+      alarmPermission = alarmResult;
       if (changed) notifyListeners();
     } catch (failure) {
       debugPrint('Could not check notification settings: $failure');
     }
   }
 
-  Future<ReminderPermission> requestPermission() async {
+  Future<ReminderPermission> requestPermission({bool alarm = false}) async {
     if (!supported) return ReminderPermission.notifications;
     _statusCheck++;
-    final result = await _service.requestPermission();
+    final result = await _service.requestPermission(alarm: alarm);
     if (!_disposed) {
       _statusCheck++;
-      permission = result;
+      if (alarm) {
+        alarmPermission = result;
+      } else {
+        permission = result;
+      }
       notifyListeners();
     }
     return result;
@@ -123,17 +130,19 @@ class PrayerReminderController extends ChangeNotifier {
 
   Future<ReminderPermission> toggle(
     PrayerKind kind,
-    PrayerReminder reminder,
-  ) async {
-    final key = reminder.key(kind);
+    PrayerReminder reminder, {
+    bool alarm = false,
+  }) async {
+    final key = reminder.key(kind, alarm: alarm);
     final enabled = selection.contains(key);
-    if (!enabled && permission != ReminderPermission.granted) {
+    final access = alarm ? alarmPermission : permission;
+    if (!enabled && access != ReminderPermission.granted) {
       if (_requestingPermission) {
-        return permission ?? ReminderPermission.notifications;
+        return access ?? ReminderPermission.notifications;
       }
       _requestingPermission = true;
       try {
-        final result = await requestPermission();
+        final result = await requestPermission(alarm: alarm);
         if (_disposed || result != ReminderPermission.granted) return result;
       } finally {
         _requestingPermission = false;

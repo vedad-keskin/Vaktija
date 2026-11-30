@@ -14,6 +14,140 @@ import 'package:vaktija/features/prayer_times/timetable.dart';
 
 void main() {
   testWidgets(
+    'alarm controls share state across header, card and swipe at mobile widths',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final catalog = (await tester.runAsync(() async {
+        await (FontLoader('Vaktija Sans')
+              ..addFont(rootBundle.load('assets/fonts/vaktija-sans-400.ttf'))
+              ..addFont(rootBundle.load('assets/fonts/vaktija-sans-600.ttf')))
+            .load();
+        await (FontLoader('Cormorant Garamond')..addFont(
+              rootBundle.load('assets/fonts/cormorant-garamond-600.ttf'),
+            ))
+            .load();
+        return PrayerCatalog.load();
+      }))!;
+      final labels = catalog.labels(false);
+      final day = sarajevoTime(DateTime.utc(2030, 1, 2));
+      final times = catalog.izTimes(catalog.city(77), day);
+      final now = times.first.at.subtract(const Duration(hours: 1));
+      final interval = PrayerInterval.find(
+        now,
+        yesterday: catalog.izTimes(catalog.city(77), sarajevoDay(day, -1)),
+        today: times,
+        tomorrow: null,
+      )!;
+      for (final width in [320.0, 384.0]) {
+        tester.view
+          ..devicePixelRatio = 1
+          ..physicalSize = Size(width, 850);
+        tester.platformDispatcher.textScaleFactorTestValue = width == 320
+            ? 1.5
+            : 1;
+        final selection = <String>{};
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(
+              brightness: width == 320 ? Brightness.light : Brightness.dark,
+              fontFamily: 'Vaktija Sans',
+            ),
+            home: Scaffold(
+              body: StatefulBuilder(
+                builder: (context, setState) {
+                  void toggle(
+                    PrayerKind kind,
+                    PrayerReminder reminder, {
+                    bool alarm = false,
+                  }) => setState(() {
+                    final key = reminder.key(kind, alarm: alarm);
+                    if (!selection.remove(key)) selection.add(key);
+                  });
+                  return PrayerTimetableView(
+                    times: times,
+                    city: 'Sarajevo',
+                    now: now,
+                    interval: interval,
+                    countdownFallback: null,
+                    labels: labels,
+                    reminderSelections: selection,
+                    onToggleReminder: toggle,
+                    onToggleAlarm: (kind, reminder) =>
+                        toggle(kind, reminder, alarm: true),
+                    onToggleFullscreen: () {},
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final header = find.byKey(const ValueKey('prayer-countdown'));
+        final name = labels.prayer(interval.next);
+        final headerAlarm = find.bySemanticsLabel(
+          '$name · Alarm · 10 min before',
+        );
+        await tester.tap(headerAlarm);
+        await tester.pumpAndSettle();
+        expect(selection, {'alarm.fajr.10'});
+        final card = find.byType(PrayerReminderCard).first;
+        final front = find.descendant(
+          of: card,
+          matching: find.byKey(const ValueKey('prayer-reminder-bells')),
+        );
+        expect(
+          find.descendant(of: front, matching: find.byType(PrayerReminderBell)),
+          findsNWidgets(6),
+        );
+        expect(tester.widget<PrayerReminderCard>(card).alarmEnabled, {
+          PrayerReminder.tenBefore,
+        });
+        expect(tester.widget<PrayerReminderCard>(card).enabled, isEmpty);
+        expect(tester.widget<PrayerReminderCard>(card).minHeight, 76);
+        expect(
+          tester.getSize(card).height,
+          closeTo(width == 384 ? 76 : 85, 1),
+        );
+        final bounds = tester.getRect(card);
+        await tester.drag(card, const Offset(-120, 0));
+        await tester.pumpAndSettle();
+        expect(tester.getRect(card), bounds);
+        final alarmOption = find.bySemanticsLabel('Alarm, 10 min before');
+        final reminderOption = find.bySemanticsLabel('Reminder, 10 min before');
+        expect(find.text('10 min before'), findsOneWidget);
+        expect(find.text('At prayer time'), findsOneWidget);
+        expect(find.text('30 min before'), findsOneWidget);
+        await tester.tap(reminderOption);
+        await tester.pumpAndSettle();
+        expect(selection, {'fajr.10', 'alarm.fajr.10'});
+        await tester.tap(alarmOption);
+        await tester.pumpAndSettle();
+        expect(selection, {'fajr.10'});
+        expect(
+          tester
+              .getSemantics(headerAlarm)
+              .getSemanticsData()
+              .flagsCollection
+              .isToggled,
+          Tristate.isFalse,
+        );
+        expect(
+          find.descendant(
+            of: header,
+            matching: find.byType(PrayerReminderBell),
+          ),
+          findsNWidgets(6),
+        );
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+      semantics.dispose();
+    },
+  );
+
+  testWidgets(
     'header bells stay active in fullscreen while card bells fade away',
     (tester) async {
       tester.view
@@ -380,12 +514,14 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byType(PrayerReminderCard), findsNWidgets(8));
-    await tester.tap(find.bySemanticsLabel('Zora (sabah) · Obavijesti'));
+    await tester.tap(
+      find.bySemanticsLabel('Zora (sabah) · Obavijesti i alarmi'),
+    );
     await tester.pumpAndSettle();
 
-    final atTime = find.bySemanticsLabel('U vrijeme');
-    final tenBefore = find.bySemanticsLabel('10 min prije');
-    final thirtyBefore = find.bySemanticsLabel('30 min prije');
+    final atTime = find.bySemanticsLabel('Obavijest, U vrijeme');
+    final tenBefore = find.bySemanticsLabel('Obavijest, 10 min prije');
+    final thirtyBefore = find.bySemanticsLabel('Obavijest, 30 min prije');
     Tristate? toggled(Finder finder) => tester
         .getSemantics(finder)
         .getSemanticsData()
@@ -882,11 +1018,12 @@ class _SlowReminders extends PrayerReminders {
   final pending = <Completer<void>>[];
 
   @override
-  Future<ReminderPermission> checkPermission() async =>
+  Future<ReminderPermission> checkPermission({bool alarm = false}) async =>
       ReminderPermission.notifications;
 
   @override
-  Future<ReminderPermission> requestPermission() => permission.future;
+  Future<ReminderPermission> requestPermission({bool alarm = false}) =>
+      permission.future;
 
   @override
   Future<void> save(
