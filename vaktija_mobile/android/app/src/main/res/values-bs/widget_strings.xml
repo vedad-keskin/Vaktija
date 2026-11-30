@@ -38,7 +38,9 @@
     <string name="widget_timetable_include_night_times">Uključi noćna vremena</string>
     <string name="widget_timetable_night_times_info">Polovina noći i zadnja trećina automatski se sakrivaju kada nema dovoljno prostora na widgetu.</string>
     <string name="widget_timetable_show_app_logo">Prikaži logo aplikacije</string>
+    <string name="widget_timetable_highlight_current">Istakni trenutni namaz</string>
     <string name="widget_timetable_highlight_next">Istakni sljedeći namaz</string>
+    <string name="widget_timetable_current_label">Trenutno</string>
     <string name="widget_timetable_next_label">Sljedeće</string>
     <string name="widget_countdown_display_size_note">Dostupno za 3×1 i veće widgete</string>
     <string name="widget_countdown_show_prayer_time">Prikaži vrijeme namaza</string>

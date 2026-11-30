@@ -300,20 +300,15 @@ class CountdownSettingsActivity : Activity() {
                 isChecked = appearance.showAppLogo
                 setOnCheckedChangeListener { _, checked -> changeAppearance(appearance.copy(showAppLogo = checked)) }
             }
-            val highlightColors = findViewById<RadioGroup>(R.id.widget_timetable_highlight_colors)
-            findViewById<Switch>(R.id.widget_timetable_highlight_next).apply {
-                visibility = View.VISIBLE
-                isChecked = appearance.highlightNext
-                setOnCheckedChangeListener { _, checked ->
-                    changeAppearance(appearance.copy(highlightNext = checked))
-                    animateOptions()
-                    highlightColors.visibility = if (checked) View.VISIBLE else View.GONE
-                }
+            val currentColors = findViewById<RadioGroup>(R.id.widget_timetable_highlight_current_colors)
+            val nextColors = findViewById<RadioGroup>(R.id.widget_timetable_highlight_colors)
+            fun showHighlightColors() {
+                currentColors.visibility = if (appearance.highlightCurrent) View.VISIBLE else View.GONE
+                nextColors.visibility = if (appearance.highlightNext) View.VISIBLE else View.GONE
             }
-            highlightColors.apply {
-                visibility = if (appearance.highlightNext) View.VISIBLE else View.GONE
+            fun RadioGroup.fill(selected: CountdownRingColor, pick: (CountdownRingColor) -> CountdownAppearance) {
                 for (color in CountdownRingColor.entries) {
-                    val swatch = RadioButton(this@CountdownSettingsActivity).apply {
+                    addView(RadioButton(this@CountdownSettingsActivity).apply {
                         this.id = View.generateViewId()
                         isSaveEnabled = false
                         buttonDrawable = null
@@ -321,12 +316,32 @@ class CountdownSettingsActivity : Activity() {
                         showRing(label, color, 1f)
                         contentDescription = getString(color.label)
                         setBackgroundResource(R.drawable.countdown_ring_swatch_selection)
-                        isChecked = color == appearance.highlightColor
-                        setOnClickListener { changeAppearance(appearance.copy(highlightColor = color)) }
-                    }
-                    addView(swatch, RadioGroup.LayoutParams(0, RadioGroup.LayoutParams.MATCH_PARENT, 1f))
+                        isChecked = color == selected
+                        setOnClickListener { changeAppearance(pick(color)) }
+                    }, RadioGroup.LayoutParams(0, RadioGroup.LayoutParams.MATCH_PARENT, 1f))
                 }
             }
+            findViewById<Switch>(R.id.widget_timetable_highlight_current).apply {
+                visibility = View.VISIBLE
+                isChecked = appearance.highlightCurrent
+                setOnCheckedChangeListener { _, checked ->
+                    changeAppearance(appearance.copy(highlightCurrent = checked))
+                    animateOptions()
+                    showHighlightColors()
+                }
+            }
+            findViewById<Switch>(R.id.widget_timetable_highlight_next).apply {
+                visibility = View.VISIBLE
+                isChecked = appearance.highlightNext
+                setOnCheckedChangeListener { _, checked ->
+                    changeAppearance(appearance.copy(highlightNext = checked))
+                    animateOptions()
+                    showHighlightColors()
+                }
+            }
+            currentColors.fill(appearance.highlightCurrentColor) { appearance.copy(highlightCurrentColor = it) }
+            nextColors.fill(appearance.highlightNextColor) { appearance.copy(highlightNextColor = it) }
+            showHighlightColors()
             findViewById<View>(R.id.widget_timetable_night_times_info).visibility = View.VISIBLE
             findViewById<View>(R.id.widget_timetable_pictures_info).visibility = View.VISIBLE
             refreshPreview = object : Runnable {

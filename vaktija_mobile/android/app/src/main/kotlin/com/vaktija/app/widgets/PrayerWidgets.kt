@@ -224,7 +224,8 @@ internal object PrayerWidgetRenderer {
         context: Context, layout: PrayerWidgetLayout, settings: WidgetSettings?, data: SharedPreferences, now: Long,
     ) {
         val provider = if (layout == PrayerWidgetLayout.GRID) PrayerGridWidget::class.java else PrayerListWidget::class.java
-        val active = widgetIds(context, provider).map { PrayerCountdown.appearance(data, it) }.filter { it.highlightNext }
+        val active = widgetIds(context, provider).map { PrayerCountdown.appearance(data, it) }
+            .filter { it.highlightNext || it.highlightCurrent }
         val includeNight = active.any { it.includeNightTimes }
         val parser = PrayerCountdown.timestampParser()
         val midnight = Calendar.getInstance(zone).apply {
@@ -257,6 +258,13 @@ internal object PrayerWidgetRenderer {
         }.minByOrNull { it.second }?.first
     }
 
+    internal fun currentHighlightedPrayer(rows: List<WidgetPrayer>, now: Long): WidgetPrayer? {
+        val parser = PrayerCountdown.timestampParser()
+        return rows.filter { it.time != null }.mapNotNull { row ->
+            PrayerCountdown.parseTime(row.timestamp, parser)?.takeIf { it <= now }?.let { row to it }
+        }.maxByOrNull { it.second }?.first
+    }
+
     fun nextTimetablePreviewUpdate(data: SharedPreferences, appearance: CountdownAppearance): Long {
         val now = System.currentTimeMillis()
         val midnight = Calendar.getInstance(zone).apply {
@@ -267,7 +275,7 @@ internal object PrayerWidgetRenderer {
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
-        if (!appearance.highlightNext) return midnight
+        if (!appearance.highlightNext && !appearance.highlightCurrent) return midnight
         val settings = readSettings(data) ?: return midnight
         val rows = readDay(data, settings, dayKey(0, now))?.rows.orEmpty().filter {
             appearance.includeNightTimes || it.kind != "midnight" && it.kind != "lastthird"
@@ -470,23 +478,34 @@ internal object PrayerWidgetRenderer {
         views.removeAllViews(R.id.widget_rows)
 
         val (dense, showIcon, nameWidth, visible, nameLines) = body
-        val highlighted = if (appearance.highlightNext && day?.day == today) {
-            nextHighlightedPrayer(visible, System.currentTimeMillis())
+        val nowMillis = System.currentTimeMillis()
+        val highlightToday = day?.day == today
+        val currentPrayer = if (appearance.highlightCurrent && highlightToday) {
+            currentHighlightedPrayer(visible, nowMillis)
         } else null
-        val highlightLabel = localized.getString(R.string.widget_timetable_next_label)
+        val nextPrayer = if (appearance.highlightNext && highlightToday) {
+            nextHighlightedPrayer(visible, nowMillis)
+        } else null
+        fun highlight(prayer: WidgetPrayer) = when (prayer) {
+            currentPrayer -> localized.getString(R.string.widget_timetable_current_label) to appearance.highlightCurrentColor
+            nextPrayer -> localized.getString(R.string.widget_timetable_next_label) to appearance.highlightNextColor
+            else -> null to appearance.highlightNextColor
+        }
         views.setViewPadding(R.id.widget_rows, dp(context, 13f), dp(context, if (dense) 2f else 5f), dp(context, 13f), dp(context, if (dense) 6f else 11f))
         if (grid) {
             val pairs = visible.chunked(2)
             for ((index, pair) in pairs.withIndex()) {
                 val row = RemoteViews(context.packageName, R.layout.prayer_widget_grid_row)
+                val (leftLabel, leftColor) = highlight(pair[0])
                 row.addView(R.id.widget_grid_left, prayerView(
                     context, pair[0], true, nameWidth, dense, showIcon, nameLines, appearance.theme, preview,
-                    highlightLabel.takeIf { pair[0] == highlighted }, appearance.highlightColor,
+                    leftLabel, leftColor,
                 ))
                 pair.getOrNull(1)?.let { prayer ->
+                    val (label, color) = highlight(prayer)
                     row.addView(R.id.widget_grid_right, prayerView(
                         context, prayer, true, nameWidth, dense, showIcon, nameLines, appearance.theme, preview,
-                        highlightLabel.takeIf { prayer == highlighted }, appearance.highlightColor,
+                        label, color,
                     ))
                 }
                 for (viewId in listOf(R.id.widget_grid_divider, R.id.widget_grid_column_divider)) {
@@ -498,9 +517,10 @@ internal object PrayerWidgetRenderer {
             }
         } else {
             for ((index, prayer) in visible.withIndex()) {
+                val (label, color) = highlight(prayer)
                 val row = prayerView(context, prayer, false, nameWidth, dense, showIcon, nameLines,
-                    theme = appearance.theme, preview = preview, highlightLabel = highlightLabel.takeIf { prayer == highlighted },
-                    highlightColor = appearance.highlightColor)
+                    theme = appearance.theme, preview = preview, highlightLabel = label,
+                    highlightColor = color)
                 row.setViewVisibility(R.id.widget_list_divider, if (index == visible.lastIndex) View.GONE else View.VISIBLE)
                 views.addView(R.id.widget_rows, row)
             }

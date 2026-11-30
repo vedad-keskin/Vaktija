@@ -42,6 +42,36 @@ internal fun checkWidgetStates(context: Context) {
         )
         check(PrayerWidgetRenderer.nextHighlightedPrayer(highlightRows, now)?.kind == "sunrise")
         check(PrayerWidgetRenderer.nextHighlightedPrayer(highlightRows, now + 60_000)?.kind == "dhuhr")
+        check(PrayerWidgetRenderer.currentHighlightedPrayer(highlightRows, now)?.kind == "fajr")
+        check(PrayerWidgetRenderer.currentHighlightedPrayer(highlightRows, now + 60_000)?.kind == "sunrise")
+        check(PrayerWidgetRenderer.currentHighlightedPrayer(highlightRows, now - 120_000) == null)
+        val shown = listOf("fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha").mapIndexed { index, kind ->
+            prayer(kind, now - (6 - index) * 60_000L)
+        }
+        check(PrayerWidgetRenderer.currentHighlightedPrayer(shown, now)?.kind == "isha")
+        check(PrayerWidgetRenderer.nextHighlightedPrayer(shown, now) == null)
+        val blankNight = WidgetPrayer("midnight", "midnight", null, false, today, utc.format(Date(now - 1_000)))
+        check(PrayerWidgetRenderer.currentHighlightedPrayer(shown + blankNight, now)?.kind == "isha")
+        check(PrayerWidgetRenderer.nextHighlightedPrayer(shown + prayer("midnight", now + 60_000), now)?.kind == "midnight")
+        val highlightPreferences = context.getSharedPreferences("highlight_current_check", Context.MODE_PRIVATE)
+        highlightPreferences.edit().clear().commit()
+        try {
+            val base = PrayerCountdown.appearance(highlightPreferences, 1)
+            val editor = highlightPreferences.edit()
+            PrayerCountdown.writeAppearance(editor, 1, base.copy(highlightCurrent = true, highlightCurrentColor = CountdownRingColor.AMBER))
+            PrayerCountdown.writeAppearance(editor, 2, base.copy(highlightNext = true, highlightNextColor = CountdownRingColor.RED))
+            editor.commit()
+            val currentOnly = PrayerCountdown.appearance(highlightPreferences, 1)
+            val nextOnly = PrayerCountdown.appearance(highlightPreferences, 2)
+            check(currentOnly.highlightCurrent && !currentOnly.highlightNext &&
+                currentOnly.highlightCurrentColor == CountdownRingColor.AMBER &&
+                currentOnly.highlightNextColor == CountdownRingColor.GREEN)
+            check(!nextOnly.highlightCurrent && nextOnly.highlightNext &&
+                nextOnly.highlightNextColor == CountdownRingColor.RED &&
+                nextOnly.highlightCurrentColor == CountdownRingColor.BLUE)
+        } finally {
+            highlightPreferences.edit().clear().commit()
+        }
 
         for (language in listOf("bs", "en")) {
             val bosnian = language == "bs"

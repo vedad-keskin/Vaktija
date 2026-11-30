@@ -72,7 +72,9 @@ internal data class CountdownAppearance(
     val includeNightTimes: Boolean,
     val showAppLogo: Boolean,
     val highlightNext: Boolean,
-    val highlightColor: CountdownRingColor,
+    val highlightCurrent: Boolean,
+    val highlightNextColor: CountdownRingColor,
+    val highlightCurrentColor: CountdownRingColor,
     val ringThickness: RingThickness = RingThickness.STANDARD,
 ) : java.io.Serializable
 
@@ -126,7 +128,9 @@ internal object PrayerCountdown {
     private fun nightTimesKey(id: Int) = "vaktija.widgets.timetable.includeNightTimes.$id"
     private fun appLogoKey(id: Int) = "vaktija.widgets.timetable.showAppLogo.$id"
     private fun highlightKey(id: Int) = "vaktija.widgets.timetable.highlightNext.$id"
+    private fun highlightCurrentKey(id: Int) = "vaktija.widgets.timetable.highlightCurrent.$id"
     private fun highlightColorKey(id: Int) = "vaktija.widgets.timetable.highlightColor.$id"
+    private fun highlightCurrentColorKey(id: Int) = "vaktija.widgets.timetable.highlightCurrentColor.$id"
     private fun thicknessKey(id: Int) = "vaktija.widgets.countdown.thickness.$id"
 
     fun isWide(size: SizeF, hostScale: Float) = size.width * hostScale >= wideWidth
@@ -134,7 +138,8 @@ internal object PrayerCountdown {
     fun appearance(data: SharedPreferences, id: Int): CountdownAppearance {
         val color = data.getString(colorKey(id), null)
         val theme = data.getString(themeKey(id), null)
-        val highlightColor = data.getString(highlightColorKey(id), null)
+        val highlightNextColor = data.getString(highlightColorKey(id), null)
+        val highlightCurrentColor = data.getString(highlightCurrentColorKey(id), null)
         return CountdownAppearance(
             opacity = data.getInt(opacityKey(id), defaultOpacity).coerceIn(0, 255),
             color = CountdownRingColor.entries.firstOrNull { it.name == color } ?: CountdownRingColor.SYSTEM,
@@ -145,7 +150,9 @@ internal object PrayerCountdown {
             includeNightTimes = data.getBoolean(nightTimesKey(id), true),
             showAppLogo = data.getBoolean(appLogoKey(id), true),
             highlightNext = data.getBoolean(highlightKey(id), false),
-            highlightColor = CountdownRingColor.entries.firstOrNull { it.name == highlightColor } ?: CountdownRingColor.GREEN,
+            highlightCurrent = data.getBoolean(highlightCurrentKey(id), false),
+            highlightNextColor = CountdownRingColor.entries.firstOrNull { it.name == highlightNextColor } ?: CountdownRingColor.GREEN,
+            highlightCurrentColor = CountdownRingColor.entries.firstOrNull { it.name == highlightCurrentColor } ?: CountdownRingColor.BLUE,
             ringThickness = RingThickness.entries.firstOrNull { it.name == data.getString(thicknessKey(id), null) } ?: RingThickness.STANDARD,
         )
     }
@@ -160,7 +167,9 @@ internal object PrayerCountdown {
             .putBoolean(nightTimesKey(id), appearance.includeNightTimes)
             .putBoolean(appLogoKey(id), appearance.showAppLogo)
             .putBoolean(highlightKey(id), appearance.highlightNext)
-            .putString(highlightColorKey(id), appearance.highlightColor.name)
+            .putBoolean(highlightCurrentKey(id), appearance.highlightCurrent)
+            .putString(highlightColorKey(id), appearance.highlightNextColor.name)
+            .putString(highlightCurrentColorKey(id), appearance.highlightCurrentColor.name)
             .putString(thicknessKey(id), appearance.ringThickness.name)
     }
 
@@ -174,7 +183,9 @@ internal object PrayerCountdown {
             .remove(nightTimesKey(id))
             .remove(appLogoKey(id))
             .remove(highlightKey(id))
+            .remove(highlightCurrentKey(id))
             .remove(highlightColorKey(id))
+            .remove(highlightCurrentColorKey(id))
             .remove(thicknessKey(id))
     }
 

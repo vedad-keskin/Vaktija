@@ -277,6 +277,27 @@
                     android:visibility="gone" />
 
                 <Switch
+                    android:id="@+id/widget_timetable_highlight_current"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@null"
+                    android:gravity="center_vertical"
+                    android:minHeight="56dp"
+                    android:saveEnabled="false"
+                    android:text="@string/widget_timetable_highlight_current"
+                    android:textColor="@color/countdown_option_text"
+                    android:visibility="gone" />
+
+                <RadioGroup
+                    android:id="@+id/widget_timetable_highlight_current_colors"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="4dp"
+                    android:orientation="horizontal"
+                    android:saveEnabled="false"
+                    android:visibility="gone" />
+
+                <Switch
                     android:id="@+id/widget_timetable_highlight_next"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
