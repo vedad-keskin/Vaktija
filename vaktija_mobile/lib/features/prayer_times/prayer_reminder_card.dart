@@ -31,6 +31,7 @@ class PrayerReminderCard extends StatefulWidget {
     double shift,
     double bellX,
     double bellWidth,
+    double seamGap,
   ])
   front;
   final BoxDecoration decoration;
@@ -50,7 +51,7 @@ class _PrayerReminderCardState extends State<PrayerReminderCard>
     with SingleTickerProviderStateMixin {
   late final _slide = AnimationController(
     vsync: this,
-    lowerBound: -1,
+    lowerBound: 0,
     upperBound: 1,
     value: 0,
     duration: const Duration(milliseconds: 320),
@@ -101,7 +102,7 @@ class _PrayerReminderCardState extends State<PrayerReminderCard>
 
   void _dragUpdate(DragUpdateDetails details) {
     if (!_pressAllowed || !_canInteract || _travel <= 0) return;
-    _slide.value = (_slide.value - details.delta.dx / _travel).clamp(-1.0, 1.0);
+    _slide.value = (_slide.value - details.delta.dx / _travel).clamp(0.0, 1.0);
   }
 
   void _dragEnd(DragEndDetails details) {
@@ -110,7 +111,7 @@ class _PrayerReminderCardState extends State<PrayerReminderCard>
     final velocity = details.primaryVelocity ?? 0;
     final moved = (_origin - _slide.value) * _travel;
     if (velocity >= 700 || (velocity > -700 && moved >= 40)) {
-      _go(math.max(-1, _origin - 1));
+      _go(math.max(0, _origin - 1));
     } else if (velocity <= -700 || (velocity < 700 && moved <= -40)) {
       _go(math.min(1, _origin + 1));
     } else {
@@ -174,6 +175,15 @@ class _PrayerReminderCardState extends State<PrayerReminderCard>
               final slide = _slide.value;
               final settled = slide == 0 || slide.abs() == 1;
               final bell = math.min(18.0, (widget.minHeight - _bellPad * 2) / 3);
+              final seamOnRight = slide > 0;
+              final seam = Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: SizedBox(
+                  key: const ValueKey('prayer-reminder-seam'),
+                  width: 1,
+                  child: ColoredBox(color: VaktijaPalette.of(context).border),
+                ),
+              );
               final bells = Semantics(
                 button: slide == 0,
                 label: slide == 0 ? openLabel : null,
@@ -184,19 +194,35 @@ class _PrayerReminderCardState extends State<PrayerReminderCard>
                   behavior: HitTestBehavior.opaque,
                   excludeFromSemantics: true,
                   onTap: _tapBells,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: _bellPad),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        for (final reminder in PrayerReminder.values)
-                          PrayerReminderBell(
-                            reminder,
-                            enabled: widget.enabled.contains(reminder),
-                            size: bell,
-                          ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!seamOnRight) ...[
+                        seam,
+                        SizedBox(width: widget.bellInset / 2),
                       ],
-                    ),
+                      SizedBox(
+                        width: bell,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: _bellPad),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              for (final reminder in PrayerReminder.values)
+                                PrayerReminderBell(
+                                  reminder,
+                                  enabled: widget.enabled.contains(reminder),
+                                  size: bell,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (seamOnRight) ...[
+                        SizedBox(width: widget.bellInset / 2),
+                        seam,
+                      ],
+                    ],
                   ),
                 ),
               );
@@ -216,19 +242,16 @@ class _PrayerReminderCardState extends State<PrayerReminderCard>
                           final width = constraints.maxWidth;
                           final inset = widget.bellInset;
                           _travel = width;
-                          final leftX = inset;
-                          final closedX = math.max(leftX, width - inset - bell);
+                          final gap = inset / 2;
+                          final leftX = gap;
+                          final closedX = math.max(leftX, width - gap - bell);
                           final bellX = (closedX - slide * width).clamp(
                             leftX,
                             closedX,
                           );
                           final shift = -slide * width;
-                          final optionsLeft = slide > 0
-                              ? bellX + bell
-                              : closedX + slide * (closedX - inset);
-                          final optionsRight = slide > 0
-                              ? inset
-                              : width - closedX;
+                          final optionsLeft = bellX + bell + gap + 1;
+                          final optionsRight = inset;
                           return ClipRect(
                             child: GestureDetector(
                               behavior: HitTestBehavior.opaque,
@@ -239,7 +262,7 @@ class _PrayerReminderCardState extends State<PrayerReminderCard>
                               onHorizontalDragCancel: _dragCancel,
                               child: Stack(
                                 children: [
-                                  widget.front(bells, shift, bellX, bell),
+                                  widget.front(bells, shift, bellX, bell, gap),
                                   if (slide != 0 &&
                                       optionsLeft + optionsRight < width)
                                     Positioned(

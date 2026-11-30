@@ -344,6 +344,7 @@ class VaktijaMenu extends StatefulWidget {
     required this.onMethod,
     required this.onTheme,
     required this.onLanguage,
+    this.onDismiss,
   });
 
   final bool open;
@@ -353,6 +354,7 @@ class VaktijaMenu extends StatefulWidget {
   final ValueChanged<MobileSection> onSection;
   final ValueChanged<PrayerMethod> onMethod;
   final ValueChanged<bool> onTheme, onLanguage;
+  final VoidCallback? onDismiss;
 
   @override
   State<VaktijaMenu> createState() => _VaktijaMenuState();
@@ -360,7 +362,32 @@ class VaktijaMenu extends StatefulWidget {
 
 class _VaktijaMenuState extends State<VaktijaMenu> {
   final _helpPortal = OverlayPortalController();
+  final _panelScroll = ScrollController();
+  double? _panelDragStart;
+  var _panelDragAtTop = false;
   PrayerMethod? _help;
+
+  @override
+  void dispose() {
+    _panelScroll.dispose();
+    super.dispose();
+  }
+
+  void _rememberPanelDrag(PointerDownEvent event) {
+    _panelDragStart = event.position.dy;
+    _panelDragAtTop = !_panelScroll.hasClients || _panelScroll.offset <= 0;
+  }
+
+  void _dismissPanelDrag(PointerMoveEvent event) {
+    final start = _panelDragStart;
+    final dismiss = widget.onDismiss;
+    if (start == null || !_panelDragAtTop || dismiss == null || !widget.open) {
+      return;
+    }
+    if (event.position.dy - start <= 56) return;
+    _panelDragStart = null;
+    dismiss();
+  }
 
   @override
   void didUpdateWidget(VaktijaMenu oldWidget) {
@@ -452,188 +479,196 @@ class _VaktijaMenuState extends State<VaktijaMenu> {
       color: colors.panel,
       elevation: 10,
       shadowColor: colors.dark ? Colors.black54 : Colors.black26,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        labels.bosnian ? 'JEZIK' : 'LANGUAGE',
-                        style: labelStyle,
-                      ),
-                      const SizedBox(height: 4),
-                      _ToggleGroup(
-                        trailingSelected: !labels.bosnian,
-                        children: [
-                          _ToggleOption(
-                            label: 'Bosanski',
-                            code: 'BS',
-                            asset: 'bih.png',
-                            selected: labels.bosnian,
-                            onTap: () => widget.onLanguage(true),
-                          ),
-                          _ToggleOption(
-                            label: 'English',
-                            code: 'EN',
-                            asset: 'uk.png',
-                            selected: !labels.bosnian,
-                            onTap: () => widget.onLanguage(false),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        labels.bosnian ? 'TEMA' : 'THEME',
-                        style: labelStyle,
-                      ),
-                      const SizedBox(height: 4),
-                      _ToggleGroup(
-                        trailingSelected: colors.dark,
-                        children: [
-                          _ToggleOption(
-                            label: labels['themeDay'],
-                            asset: 'day.png',
-                            selected: !colors.dark,
-                            onTap: () => widget.onTheme(false),
-                          ),
-                          _ToggleOption(
-                            label: labels['themeNight'],
-                            asset: 'night.png',
-                            selected: colors.dark,
-                            onTap: () => widget.onTheme(true),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(labels['methodGroupLabel'].toUpperCase(), style: labelStyle),
-            const SizedBox(height: 4),
-            OverlayPortal.overlayChildLayoutBuilder(
-              key: const ValueKey('method-switcher'),
-              controller: _helpPortal,
-              overlayChildBuilder: _buildHelp,
-              child: TapRegion(
-                groupId: _helpPortal,
-                onTapOutside: _help == null ? null : (_) => _setHelp(null),
-                child: CallbackShortcuts(
-                  bindings: {
-                    if (_help != null)
-                      const SingleActivator(LogicalKeyboardKey.escape): () =>
-                          _setHelp(null),
-                  },
-                  child: _ControlFrame(
-                    color: colors.panel,
-                    border: colors.border,
-                    child: Padding(
-                      padding: const EdgeInsets.all(3),
-                      child: Row(
-                        children: [
-                          for (final option in PrayerMethod.values)
-                            Expanded(
-                              child: _MethodToggle(
-                                labels: labels,
-                                method: option,
-                                selected: option == widget.method,
-                                helpOpen: option == _help,
-                                onTap: () {
-                                  _setHelp(null);
-                                  widget.onMethod(option);
-                                },
-                                onHelp: () =>
-                                    _setHelp(option == _help ? null : option),
-                              ),
+      child: Listener(
+        onPointerDown: _rememberPanelDrag,
+        onPointerMove: _dismissPanelDrag,
+        child: SingleChildScrollView(
+          controller: _panelScroll,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          labels.bosnian ? 'JEZIK' : 'LANGUAGE',
+                          style: labelStyle,
+                        ),
+                        const SizedBox(height: 4),
+                        _ToggleGroup(
+                          trailingSelected: !labels.bosnian,
+                          children: [
+                            _ToggleOption(
+                              label: 'Bosanski',
+                              code: 'BS',
+                              asset: 'bih.png',
+                              selected: labels.bosnian,
+                              onTap: () => widget.onLanguage(true),
                             ),
-                        ],
+                            _ToggleOption(
+                              label: 'English',
+                              code: 'EN',
+                              asset: 'uk.png',
+                              selected: !labels.bosnian,
+                              onTap: () => widget.onLanguage(false),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          labels.bosnian ? 'TEMA' : 'THEME',
+                          style: labelStyle,
+                        ),
+                        const SizedBox(height: 4),
+                        _ToggleGroup(
+                          trailingSelected: colors.dark,
+                          children: [
+                            _ToggleOption(
+                              label: labels['themeDay'],
+                              asset: 'day.png',
+                              selected: !colors.dark,
+                              onTap: () => widget.onTheme(false),
+                            ),
+                            _ToggleOption(
+                              label: labels['themeNight'],
+                              asset: 'night.png',
+                              selected: colors.dark,
+                              onTap: () => widget.onTheme(true),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(labels['methodGroupLabel'].toUpperCase(), style: labelStyle),
+              const SizedBox(height: 4),
+              OverlayPortal.overlayChildLayoutBuilder(
+                key: const ValueKey('method-switcher'),
+                controller: _helpPortal,
+                overlayChildBuilder: _buildHelp,
+                child: TapRegion(
+                  groupId: _helpPortal,
+                  onTapOutside: _help == null ? null : (_) => _setHelp(null),
+                  child: CallbackShortcuts(
+                    bindings: {
+                      if (_help != null)
+                        const SingleActivator(LogicalKeyboardKey.escape): () =>
+                            _setHelp(null),
+                    },
+                    child: _ControlFrame(
+                      color: colors.panel,
+                      border: colors.border,
+                      child: Padding(
+                        padding: const EdgeInsets.all(3),
+                        child: Row(
+                          children: [
+                            for (final option in PrayerMethod.values)
+                              Expanded(
+                                child: _MethodToggle(
+                                  labels: labels,
+                                  method: option,
+                                  selected: option == widget.method,
+                                  helpOpen: option == _help,
+                                  onTap: () {
+                                    _setHelp(null);
+                                    widget.onMethod(option);
+                                  },
+                                  onHelp: () =>
+                                      _setHelp(option == _help ? null : option),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-            Divider(height: 20, thickness: 1, color: colors.border),
-            for (final destinations in const [
-              [MobileSection.duas, MobileSection.dhikr],
-              [
-                MobileSection.qibla,
-                MobileSection.notifications,
-                MobileSection.widgets,
-              ],
-            ]) ...[
-              if (destinations.first == MobileSection.qibla)
-                const SizedBox(height: 8),
-              Row(
-                children: [
-                  for (final destination in destinations) ...[
-                    if (destination != destinations.first)
-                      const SizedBox(width: 8),
-                    Expanded(
-                      child: _ControlFrame(
-                        color: widget.section == destination
-                            ? colors.selected
-                            : colors.panel,
-                        border: colors.border,
-                        child: InkWell(
-                          onTap: () => widget.onSection(destination),
-                          child: SizedBox(
-                            height: 44,
-                            child: Center(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (destination ==
-                                              MobileSection.notifications ||
-                                          destination == MobileSection.widgets)
-                                        Icon(
-                                          destination == MobileSection.widgets
-                                              ? Icons.widgets_outlined
-                                              : Icons
-                                                    .notifications_none_rounded,
-                                          size: 20,
-                                          color: colors.text,
-                                        )
-                                      else
-                                        Image.asset(
-                                          '$prayerAssets/menu-${destination.name}.png',
-                                          width: 18,
-                                          color: colors.text,
-                                          filterQuality: FilterQuality.low,
-                                          excludeFromSemantics: true,
+              Divider(height: 20, thickness: 1, color: colors.border),
+              for (final destinations in const [
+                [MobileSection.duas, MobileSection.dhikr],
+                [
+                  MobileSection.qibla,
+                  MobileSection.notifications,
+                  MobileSection.widgets,
+                ],
+              ]) ...[
+                if (destinations.first == MobileSection.qibla)
+                  const SizedBox(height: 8),
+                Row(
+                  children: [
+                    for (final destination in destinations) ...[
+                      if (destination != destinations.first)
+                        const SizedBox(width: 8),
+                      Expanded(
+                        child: _ControlFrame(
+                          color: widget.section == destination
+                              ? colors.selected
+                              : colors.panel,
+                          border: colors.border,
+                          child: InkWell(
+                            onTap: () => widget.onSection(destination),
+                            child: SizedBox(
+                              height: 44,
+                              child: Center(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (destination ==
+                                                MobileSection.notifications ||
+                                            destination ==
+                                                MobileSection.widgets)
+                                          Icon(
+                                            destination == MobileSection.widgets
+                                                ? Icons.widgets_outlined
+                                                : Icons
+                                                      .notifications_none_rounded,
+                                            size: 20,
+                                            color: colors.text,
+                                          )
+                                        else
+                                          Image.asset(
+                                            '$prayerAssets/menu-${destination.name}.png',
+                                            width: 18,
+                                            color: colors.text,
+                                            filterQuality: FilterQuality.low,
+                                            excludeFromSemantics: true,
+                                          ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          destination
+                                              .title(labels)
+                                              .toUpperCase(),
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            letterSpacing: .6,
+                                          ),
                                         ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        destination.title(labels).toUpperCase(),
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                          letterSpacing: .6,
-                                        ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -641,12 +676,12 @@ class _VaktijaMenuState extends State<VaktijaMenu> {
                           ),
                         ),
                       ),
-                    ),
+                    ],
                   ],
-                ],
-              ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

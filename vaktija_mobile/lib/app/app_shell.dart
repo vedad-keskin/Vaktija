@@ -276,6 +276,18 @@ class _AppShellState extends State<AppShell>
 
   void _closeOverlay() => setState(() => _setOverlay(_Overlay.none));
 
+  bool _closeMenuOnPageDrag(ScrollStartNotification notification) {
+    if (_overlay != _Overlay.menu || notification.dragDetails == null) {
+      return false;
+    }
+    if (notification.context?.findAncestorWidgetOfExactType<VaktijaMenu>() !=
+        null) {
+      return false;
+    }
+    _closeOverlay();
+    return false;
+  }
+
   void _setFullscreen(bool enabled) {
     setState(() {
       _fullscreen = enabled;
@@ -410,6 +422,7 @@ class _AppShellState extends State<AppShell>
             ),
           );
         },
+        onDismiss: _closeOverlay,
       ),
     );
     final sectionHeader = scrollingHeader
@@ -505,102 +518,114 @@ class _AppShellState extends State<AppShell>
                       child: mobileHeader,
                     ),
                   Expanded(
-                    child: Stack(
-                      children: [
-                        IndexedStack(
-                          index: _section.index,
-                          sizing: StackFit.expand,
-                          children: [
-                            PrayerPage(
-                              repository: widget.repository,
-                              reminderController: _reminderController,
-                              active: _section == MobileSection.prayerTimes,
-                              city: _city,
-                              method: _method,
-                              labels: labels,
-                              fullscreen: _fullscreen,
-                              fullscreenMotion: _fullscreenMotion,
-                              fullscreenRowsMotion: _fullscreenRowsMotion,
-                              onEnterFullscreen: () => _setFullscreen(true),
-                              onExitFullscreen: () => _setFullscreen(false),
-                            ),
-                            for (final section in MobileSection.values.skip(1))
-                              if (section == _section && collection != null)
-                                DuasPage(
-                                  key: ValueKey(collection),
-                                  collection: collection,
-                                  header: sectionHeader,
-                                  language: _bosnian ? 'bs' : 'en',
-                                  bookmarks: _bookmarksFor(collection),
-                                  onSaveBookmarks: (ids) =>
-                                      _saveBookmarks(collection, ids),
-                                  onBack: () =>
-                                      _selectSection(MobileSection.prayerTimes),
-                                )
-                              else if (section == _section &&
-                                  section == MobileSection.qibla)
-                                QiblaPage(
-                                  header: sectionHeader,
-                                  city: _city,
-                                  language: _bosnian ? 'bs' : 'en',
-                                  onBack: () =>
-                                      _selectSection(MobileSection.prayerTimes),
-                                )
-                              else if (section == _section &&
-                                  section == MobileSection.notifications)
-                                NotificationsPage(
-                                  header: sectionHeader,
-                                  controller: _reminderController,
-                                  onBack: () =>
-                                      _selectSection(MobileSection.prayerTimes),
-                                )
-                              else if (section == _section &&
-                                  section == MobileSection.widgets)
-                                WidgetsPage(
-                                  header: sectionHeader,
-                                  labels: labels,
-                                  prepare: () => _widgets.preparePreview(
-                                    _city,
-                                    _method,
-                                    labels,
-                                  ),
-                                  configuration: '${_city.id}.${_method?.name}',
-                                  onBack: () =>
-                                      _selectSection(MobileSection.prayerTimes),
-                                )
-                              else
-                                const SizedBox.shrink(),
-                          ],
-                        ),
-                        if (_overlay != _Overlay.none)
-                          Positioned.fill(
-                            child: GestureDetector(
-                              onTap: _closeOverlay,
-                              behavior: HitTestBehavior.opaque,
-                              excludeFromSemantics: true,
-                            ),
-                          ),
-                        Positioned.fill(
-                          child: scrollingHeader
-                              ? CompositedTransformFollower(
-                                  link: _readerMenuAnchor,
-                                  targetAnchor: Alignment.bottomLeft,
-                                  showWhenUnlinked: false,
-                                  // Constrain the menu inside the follower's full hit area.
-                                  child: Padding(
-                                    padding: EdgeInsets.only(
-                                      bottom:
-                                          _readerMenuAnchor
-                                              .leaderSize
-                                              ?.height ??
-                                          0,
+                    child: NotificationListener<ScrollStartNotification>(
+                      onNotification: _closeMenuOnPageDrag,
+                      child: Stack(
+                        children: [
+                          IndexedStack(
+                            index: _section.index,
+                            sizing: StackFit.expand,
+                            children: [
+                              PrayerPage(
+                                repository: widget.repository,
+                                reminderController: _reminderController,
+                                active: _section == MobileSection.prayerTimes,
+                                city: _city,
+                                method: _method,
+                                labels: labels,
+                                fullscreen: _fullscreen,
+                                fullscreenMotion: _fullscreenMotion,
+                                fullscreenRowsMotion: _fullscreenRowsMotion,
+                                onEnterFullscreen: () => _setFullscreen(true),
+                                onExitFullscreen: () => _setFullscreen(false),
+                              ),
+                              for (final section in MobileSection.values.skip(
+                                1,
+                              ))
+                                if (section == _section && collection != null)
+                                  DuasPage(
+                                    key: ValueKey(collection),
+                                    collection: collection,
+                                    header: sectionHeader,
+                                    language: _bosnian ? 'bs' : 'en',
+                                    bookmarks: _bookmarksFor(collection),
+                                    onSaveBookmarks: (ids) =>
+                                        _saveBookmarks(collection, ids),
+                                    onBack: () => _selectSection(
+                                      MobileSection.prayerTimes,
                                     ),
-                                    child: menu,
-                                  ),
-                                )
-                              : menu,
-                        ),
-                      ],
+                                  )
+                                else if (section == _section &&
+                                    section == MobileSection.qibla)
+                                  QiblaPage(
+                                    header: sectionHeader,
+                                    city: _city,
+                                    language: _bosnian ? 'bs' : 'en',
+                                    onBack: () => _selectSection(
+                                      MobileSection.prayerTimes,
+                                    ),
+                                  )
+                                else if (section == _section &&
+                                    section == MobileSection.notifications)
+                                  NotificationsPage(
+                                    header: sectionHeader,
+                                    controller: _reminderController,
+                                    onBack: () => _selectSection(
+                                      MobileSection.prayerTimes,
+                                    ),
+                                  )
+                                else if (section == _section &&
+                                    section == MobileSection.widgets)
+                                  WidgetsPage(
+                                    header: sectionHeader,
+                                    labels: labels,
+                                    prepare: () => _widgets.preparePreview(
+                                      _city,
+                                      _method,
+                                      labels,
+                                    ),
+                                    configuration:
+                                        '${_city.id}.${_method?.name}',
+                                    onBack: () => _selectSection(
+                                      MobileSection.prayerTimes,
+                                    ),
+                                  )
+                                else
+                                  const SizedBox.shrink(),
+                            ],
+                          ),
+                          if (_overlay != _Overlay.none)
+                            Positioned.fill(
+                              child: GestureDetector(
+                                onTap: _closeOverlay,
+                                behavior: _overlay == _Overlay.menu
+                                    ? HitTestBehavior.translucent
+                                    : HitTestBehavior.opaque,
+                                excludeFromSemantics: true,
+                              ),
+                            ),
+                          Positioned.fill(
+                            child: scrollingHeader
+                                ? CompositedTransformFollower(
+                                    link: _readerMenuAnchor,
+                                    targetAnchor: Alignment.bottomLeft,
+                                    showWhenUnlinked: false,
+                                    // Constrain the menu inside the follower's full hit area.
+                                    child: Padding(
+                                      padding: EdgeInsets.only(
+                                        bottom:
+                                            _readerMenuAnchor
+                                                .leaderSize
+                                                ?.height ??
+                                            0,
+                                      ),
+                                      child: menu,
+                                    ),
+                                  )
+                                : menu,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],

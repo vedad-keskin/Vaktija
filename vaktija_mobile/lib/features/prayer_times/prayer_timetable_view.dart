@@ -951,6 +951,7 @@ class _PrayerStop extends StatelessWidget {
       double shift = 0,
       double bellX = 0,
       double bellWidth = 0,
+      double seamGap = 0,
     ]) {
       final line = Padding(
         padding: EdgeInsets.symmetric(
@@ -985,10 +986,10 @@ class _PrayerStop extends StatelessWidget {
                 children: [
                   line,
                   Positioned(
-                    left: bellX,
+                    left: shift < 0 ? bellX : bellX - seamGap - 1,
                     top: 0,
                     bottom: 0,
-                    width: bellWidth,
+                    width: bellWidth + seamGap + 1,
                     child: _ReminderTransition(
                       motion: reminderMotion,
                       slide: 8,

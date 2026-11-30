@@ -583,6 +583,23 @@ void main() {
       tester.getRect(back).left,
       greaterThanOrEqualTo(tester.getRect(bells).right - 1),
     );
+    final seam = find.descendant(
+      of: card,
+      matching: find.byKey(const ValueKey('prayer-reminder-seam')),
+    );
+    final stackBell = find.descendant(
+      of: bells,
+      matching: find.byType(PrayerReminderBell),
+    );
+    expect(
+      tester.getRect(seam).left,
+      greaterThanOrEqualTo(tester.getRect(stackBell.first).right - .5),
+    );
+    final openBell = tester.getRect(stackBell.first);
+    expect(
+      tester.getRect(seam).left - openBell.right,
+      closeTo(openBell.left - bounds.left, 2),
+    );
     expect(
       tester.widget<Transform>(motion).transform.entry(0, 3),
       closeTo(-bounds.width, 2),
@@ -592,20 +609,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(back, findsNothing);
 
-    await tester.drag(card, const Offset(100, 0));
-    await tester.pumpAndSettle();
-    expect(back, findsOneWidget);
-    expect(tester.getRect(bells).right, greaterThan(bounds.center.dx));
-    expect(
-      tester.getRect(back).right,
-      lessThanOrEqualTo(tester.getRect(bells).left + 1),
-    );
+    final rightward = await tester.startGesture(tester.getCenter(card));
+    await rightward.moveBy(const Offset(80, 0));
+    await tester.pump();
     expect(
       tester.widget<Transform>(motion).transform.entry(0, 3),
-      closeTo(bounds.width, 2),
+      closeTo(0, 2),
     );
-
-    await tester.drag(card, const Offset(-100, 0));
+    await rightward.up();
     await tester.pumpAndSettle();
     expect(back, findsNothing);
 
@@ -777,6 +788,15 @@ void main() {
       expect(bell.overlaps(tester.getRect(prayerName)), isFalse);
       expect(bell.left, greaterThanOrEqualTo(clockRect.right));
     }
+    final seam = tester.getRect(
+      find.descendant(
+        of: card,
+        matching: find.byKey(const ValueKey('prayer-reminder-seam')),
+      ),
+    );
+    expect(seam.width, 1);
+    expect(seam.left, greaterThanOrEqualTo(clockRect.right));
+    expect(seam.right, lessThanOrEqualTo(bellRects.first.left));
     await tester.tapAt(tester.getBottomLeft(card) + const Offset(2, -2));
     await tester.pumpAndSettle();
     expect(find.text('10 min prije'), findsNothing);

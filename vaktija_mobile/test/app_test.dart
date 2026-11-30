@@ -777,6 +777,27 @@ void main() {
     await tester.tap(find.byTooltip('Meni'));
     await tester.pumpAndSettle();
 
+    final timetableScroll = tester
+        .state<ScrollableState>(regularScroll)
+        .position;
+    final timetableOffset = timetableScroll.pixels;
+    await tester.tap(find.byTooltip('Meni'));
+    await tester.pumpAndSettle();
+    await tester.dragFrom(
+      Offset(160, tester.getRect(find.byType(VaktijaMenu)).bottom + 24),
+      const Offset(0, -120),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('JEZIK'), findsNothing);
+    expect(timetableScroll.pixels, greaterThan(timetableOffset));
+    timetableScroll.jumpTo(timetableOffset);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Meni'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.text('JEZIK'), const Offset(0, 90));
+    await tester.pumpAndSettle();
+    expect(find.text('JEZIK'), findsNothing);
+
     final cityTrigger = tester.getRect(
       find.byKey(const ValueKey('city-trigger')),
     );
