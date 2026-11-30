@@ -23,6 +23,7 @@ class PrayerTimetableView extends StatelessWidget {
     required this.interval,
     required this.countdownFallback,
     required this.labels,
+    this.hour12 = false,
     this.fullscreen = false,
     this.headerMotion,
     this.rowMotion,
@@ -40,6 +41,7 @@ class PrayerTimetableView extends StatelessWidget {
   final PrayerInterval? interval;
   final Widget? countdownFallback;
   final PrayerLabels labels;
+  final bool hour12;
   final bool fullscreen;
   final Animation<double>? headerMotion, rowMotion;
   final ScrollController? regularScroll;
@@ -272,14 +274,114 @@ class PrayerTimetableView extends StatelessWidget {
 
     bool elapsed(PrayerTime time) => !time.at.isAfter(now);
 
+    final list = rows.toList(growable: false);
+    final direction = Directionality.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    final base = DefaultTextStyle.of(context).style;
+    final clockStyle = base.merge(
+      TextStyle(
+        fontSize: density.mix(18, 24),
+        fontWeight: FontWeight.w600,
+        fontFeatures: _tabular,
+        height: 1.15,
+      ),
+    );
+    final relativeStyle = base.merge(
+      TextStyle(fontSize: density.mix(10, 12), height: 1.15),
+    );
+    final nameStyle = base.merge(
+      TextStyle(
+        fontSize: density.mix(12, 14),
+        fontWeight: FontWeight.w500,
+        height: density.mix(1.15, 1.3),
+      ),
+    );
+    final badgeStyle = base.merge(
+      TextStyle(
+        fontSize: density.mix(8.5, 10),
+        height: 1.15,
+        fontWeight: FontWeight.w700,
+        letterSpacing: .8,
+      ),
+    );
+
+    double painted(String text, TextStyle style) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: direction,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      final width = painter.width;
+      painter.dispose();
+      return width;
+    }
+
+    double floorOf(String text, TextStyle style) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: direction,
+        textScaler: scaler,
+      )..layout();
+      final width = painter.minIntrinsicWidth;
+      painter.dispose();
+      return width;
+    }
+
+    final showRelative = !compact || density.height >= 52;
+    var timeColumnWidth = 0.0;
+    var clockColumnWidth = 0.0;
+    var nameFloor = 0.0;
+    var widestName = '';
+    var widestNameWidth = 0.0;
+    var widestBadge = '';
+    var widestBadgeWidth = 0.0;
+    for (final time in list) {
+      final clockText = hour12 ? formatClock(time.at, hour12: true) : time.time;
+      final clockWidth = painted(clockText, clockStyle);
+      clockColumnWidth = math.max(clockColumnWidth, clockWidth);
+      timeColumnWidth = math.max(timeColumnWidth, clockWidth);
+      final relative = labels.relative(
+        time.at.millisecondsSinceEpoch ~/ Duration.millisecondsPerMinute -
+            nowMinute,
+      );
+      if (showRelative) {
+        timeColumnWidth = math.max(
+          timeColumnWidth,
+          painted(relative, relativeStyle),
+        );
+      }
+      final name = labels.prayer(time);
+      final nameWidth = painted(name, nameStyle);
+      if (nameWidth >= widestNameWidth) {
+        widestName = name;
+        widestNameWidth = nameWidth;
+      }
+      nameFloor = math.max(nameFloor, floorOf(name, nameStyle));
+      final badge = time == current
+          ? labels['currentBadge']
+          : time == next
+          ? labels['nextBadge']
+          : null;
+      if (badge != null) {
+        final badgeWidth = painted(badge.toUpperCase(), badgeStyle);
+        if (badgeWidth >= widestBadgeWidth) {
+          widestBadge = badge;
+          widestBadgeWidth = badgeWidth;
+        }
+        nameFloor = math.max(nameFloor, floorOf(badge, badgeStyle));
+      }
+    }
+
     return _PrayerTrail(
       colors: VaktijaPalette.of(context),
       spacing: density.gap,
       stops: [
-        for (final time in rows)
+        for (final time in list)
           _PrayerStop(
             key: ValueKey(time.kind),
             time: time,
+            hour12: hour12,
             density: density,
             fullscreen: compact,
             name: labels.prayer(time),
@@ -300,6 +402,11 @@ class PrayerTimetableView extends StatelessWidget {
                 ? countdown!.progress
                 : (elapsed(time) ? 1 : 0),
             labels: labels,
+            timeColumnWidth: timeColumnWidth,
+            clockColumnWidth: clockColumnWidth,
+            nameFloor: nameFloor,
+            widestName: widestName,
+            widestBadge: widestBadge,
             reminderMotion:
                 headerMotion ?? AlwaysStoppedAnimation(fullscreen ? 1.0 : 0.0),
             reminderSelections: reminderSelections,
@@ -781,6 +888,7 @@ class _PrayerStop extends StatelessWidget {
   const _PrayerStop({
     super.key,
     required this.time,
+    required this.hour12,
     required this.density,
     required this.fullscreen,
     required this.name,
@@ -792,12 +900,18 @@ class _PrayerStop extends StatelessWidget {
     required this.dimmed,
     required this.progress,
     required this.labels,
+    required this.timeColumnWidth,
+    required this.clockColumnWidth,
+    required this.nameFloor,
+    required this.widestName,
+    required this.widestBadge,
     required this.reminderMotion,
     required this.reminderSelections,
     required this.onToggleReminder,
   });
 
   final PrayerTime time;
+  final bool hour12;
   final _PrayerDensity density;
   final bool fullscreen;
   final String name, relative;
@@ -805,6 +919,8 @@ class _PrayerStop extends StatelessWidget {
   final bool current, next, elapsed, dimmed;
   final double progress;
   final PrayerLabels labels;
+  final double timeColumnWidth, clockColumnWidth, nameFloor;
+  final String widestName, widestBadge;
   final Animation<double> reminderMotion;
   final Set<String> reminderSelections;
   final void Function(PrayerKind, PrayerReminder)? onToggleReminder;
@@ -821,7 +937,7 @@ class _PrayerStop extends StatelessWidget {
         ? colors.gold
         : (current ? colors.accent : colors.border);
     final clock = Text(
-      time.time,
+      hour12 ? formatClock(time.at, hour12: true) : time.time,
       textAlign: TextAlign.right,
       maxLines: fullscreen ? 1 : null,
       style: TextStyle(
@@ -925,23 +1041,6 @@ class _PrayerStop extends StatelessWidget {
       ],
     );
 
-    Widget row(Widget image, Widget name, Widget timing) => Row(
-      children: [
-        image,
-        SizedBox(width: illustrationGap),
-        Expanded(flex: fullscreen ? 6 : 1, child: name),
-        const SizedBox(width: 6),
-        // Home lets the relative label take its own width. Fullscreen keeps
-        // the split so the clock FittedBox still has a bound to scale into.
-        fullscreen
-            ? Flexible(
-                flex: 4,
-                child: Align(alignment: Alignment.centerRight, child: timing),
-              )
-            : timing,
-      ],
-    );
-
     Size measure(Text label, double width) {
       final painter = TextPainter(
         text: TextSpan(
@@ -956,6 +1055,53 @@ class _PrayerStop extends StatelessWidget {
       final size = painter.size;
       painter.dispose();
       return size;
+    }
+
+    double columnBox(double maxWidth) {
+      final room = math.max(
+        0.0,
+        maxWidth - imageSize - illustrationGap - 6.0 - nameFloor,
+      );
+      return room < timeColumnWidth ? room : timeColumnWidth;
+    }
+
+    Widget row(Widget image, Widget name, Widget timing) {
+      Widget lined(Widget timingSlot) => Row(
+        children: [
+          image,
+          SizedBox(width: illustrationGap),
+          Expanded(flex: fullscreen ? 6 : 1, child: name),
+          const SizedBox(width: 6),
+          timingSlot,
+        ],
+      );
+      // Fullscreen keeps the split so the clock FittedBox has a bound.
+      // 24-hour rows keep their own width. 12-hour clocks share one column.
+      if (fullscreen || !hour12) {
+        return lined(
+          fullscreen
+              ? Flexible(
+                  flex: 4,
+                  child: Align(alignment: Alignment.centerRight, child: timing),
+                )
+              : timing,
+        );
+      }
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final width = columnBox(constraints.maxWidth);
+          return lined(
+            SizedBox(
+              width: width,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: timing,
+              ),
+            ),
+          );
+        },
+      );
     }
 
     final selectedReminders = {
@@ -991,26 +1137,34 @@ class _PrayerStop extends StatelessWidget {
                 child: LayoutBuilder(
                   builder: (context, bounds) {
                     final titleStart = imageSize + illustrationGap;
-                    final clockWidth = measure(clock, double.infinity).width;
-                    final clockInset = clockWidth + 11;
-                    final columnWidth = math.max(
-                      clockWidth,
-                      showRelative
-                          ? measure(relativeTime, double.infinity).width
-                          : 0,
-                    );
+                    final clockInset = clockColumnWidth + 11;
+                    final columnWidth = columnBox(bounds.maxWidth);
                     final nameWidth = math.max(
                       0.0,
                       bounds.maxWidth - titleStart - 6 - columnWidth,
                     );
-                    final nameSize = measure(prayerName, nameWidth);
-                    final statusSize = status == null
+                    final nameSize = measure(
+                      Text(widestName, style: prayerName.style),
+                      nameWidth,
+                    );
+                    final statusSize = widestBadge.isEmpty
                         ? Size.zero
-                        : measure(status, nameWidth);
+                        : measure(
+                            Text(
+                              widestBadge.toUpperCase(),
+                              style: TextStyle(
+                                fontSize: density.mix(8.5, 10),
+                                height: 1.15,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: .8,
+                              ),
+                            ),
+                            nameWidth,
+                          );
                     final titleHeight =
                         nameSize.height +
                         statusSize.height +
-                        (status == null ? 0 : statusGap);
+                        (statusSize == Size.zero ? 0 : statusGap);
                     final roomAbove = math.max(
                       0.0,
                       (bounds.maxHeight - titleHeight) / 2,
@@ -1019,10 +1173,7 @@ class _PrayerStop extends StatelessWidget {
                         titleStart +
                         math.max(nameSize.width, statusSize.width) +
                         4;
-                    final roomBeside =
-                        bounds.maxWidth - titleEnd - clockInset;
-                    // A strip beside the name overlaps it once the title is taller
-                    // than the gap, so that case stays in the gap above the title.
+                    final roomBeside = bounds.maxWidth - titleEnd - clockInset;
                     final above =
                         roomAbove <
                             _reminderStripTop + prayerReminderStripHeight ||
@@ -1037,23 +1188,19 @@ class _PrayerStop extends StatelessWidget {
                         : _reminderStripTop;
                     final laneLeft = above ? titleStart : titleEnd;
                     final laneHeight = above
-                        ? math.min(
-                            prayerReminderStripHeight,
-                            roomAbove - top,
-                          )
+                        ? math.min(prayerReminderStripHeight, roomAbove - top)
                         : prayerReminderStripHeight;
                     final bellScale = math.min(
                       1.0,
                       math.min(
-                        math.max(0, bounds.maxWidth - laneLeft - clockInset) /
+                        math.max(0.0, bounds.maxWidth - laneLeft - clockInset) /
                             prayerReminderStripWidth,
-                        laneHeight / prayerReminderStripHeight,
+                        math.max(0.0, laneHeight) / prayerReminderStripHeight,
                       ),
                     );
                     final bellWidth = prayerReminderStripWidth * bellScale;
                     final bellHeight = prayerReminderStripHeight * bellScale;
-                    final bellLeft =
-                        bounds.maxWidth - clockInset - bellWidth;
+                    final bellLeft = bounds.maxWidth - clockInset - bellWidth;
                     final bellTop = top + (laneHeight - bellHeight) / 2;
                     return Stack(
                       children: [

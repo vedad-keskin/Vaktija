@@ -22,14 +22,23 @@ const _providers = [
 ];
 
 class PrayerWidgetConfiguration {
-  const PrayerWidgetConfiguration(this.city, this.method, this.bosnian);
+  const PrayerWidgetConfiguration(
+    this.city,
+    this.method,
+    this.bosnian, {
+    this.hour12 = false,
+  });
 
   final PrayerCity city;
   final PrayerMethod? method;
   final bool bosnian;
+  final bool hour12;
 
   String get key =>
       '${city.id}.${method?.name ?? 'setup'}.${bosnian ? 'bs' : 'en'}';
+
+  bool sameSelection(PrayerWidgetConfiguration? other) =>
+      other?.key == key && other?.hour12 == hour12;
 
   Map<String, Object?> toJson() => {
     'version': 1,
@@ -38,6 +47,7 @@ class PrayerWidgetConfiguration {
     'cityName': city.name,
     'method': method?.name,
     'language': bosnian ? 'bs' : 'en',
+    'hour12': hour12,
     'timezone': sarajevoZone,
   };
 
@@ -57,6 +67,7 @@ class PrayerWidgetConfiguration {
         city,
         method,
         language == 'bs',
+        hour12: json['hour12'] == true,
       );
       if (json['version'] != 1 ||
           json['timezone'] != sarajevoZone ||
@@ -95,12 +106,12 @@ Map<String, Object?> prayerWidgetDay(
     'shortDate': '${padTime(day.day)}.${padTime(day.month)}.${day.year}.',
     'rows': [
       for (final kind in PrayerKind.values)
-        _widgetPrayer(kind, lookup[kind], labels, day),
+        _widgetPrayer(kind, lookup[kind], labels, day, configuration.hour12),
     ],
     if (calendarTimes != null)
       'calendarRows': [
         for (final time in calendarTimes)
-          _widgetPrayer(time.kind, time, labels, day),
+          _widgetPrayer(time.kind, time, labels, day, configuration.hour12),
       ],
     if (calendarTimes != null) 'calendarComplete': calendarComplete,
   };
@@ -111,6 +122,7 @@ Map<String, Object?> _widgetPrayer(
   PrayerTime? time,
   PrayerLabels labels,
   DateTime day,
+  bool hour12,
 ) {
   final eventDate = time == null ? null : dayKey(time.at);
   final nextDate = dayKey(sarajevoDay(day, 1));
@@ -124,6 +136,8 @@ Map<String, Object?> _widgetPrayer(
     'name': labels.prayer(time ?? PrayerTime(kind, sarajevoAt(day, 720))),
     'time': time == null
         ? null
+        : hour12
+        ? formatClock(time.at, hour12: true)
         : '${padTime(time.at.hour)}:${padTime(time.at.minute)}',
     'at': time?.at.toUtc().toIso8601String(),
     'eventDate': time == null ? labels.date(day) : labels.date(time.at),
@@ -207,13 +221,15 @@ class PrayerWidgets {
   Future<void> configure(
     PrayerCity city,
     PrayerMethod? method,
-    PrayerLabels labels,
-  ) async {
+    PrayerLabels labels, {
+    bool hour12 = false,
+  }) async {
     if (!supported) return;
     final configuration = PrayerWidgetConfiguration(
       city,
       method,
       labels.bosnian,
+      hour12: hour12,
     );
     try {
       await initialize();
@@ -254,7 +270,7 @@ class PrayerWidgets {
     await _updateProviders();
     var complete = true;
     for (var offset = 0; offset <= 7; offset++) {
-      if ((await _readConfiguration())?.key != active.key) return false;
+      if (!active.sameSelection(await _readConfiguration())) return false;
       if ((await HomeWidget.getInstalledWidgets()).isEmpty) return true;
       try {
         final prepared = await _publishDay(active, sarajevoDay(day, offset));
@@ -274,20 +290,22 @@ class PrayerWidgets {
       }
     }
     await _updateProviders();
-    return complete && (await _readConfiguration())?.key == active.key;
+    return complete && active.sameSelection(await _readConfiguration());
   }
 
   Future<void> preparePreview(
     PrayerCity city,
     PrayerMethod? method,
-    PrayerLabels labels,
-  ) async {
+    PrayerLabels labels, {
+    bool hour12 = false,
+  }) async {
     if (!supported || method == null) return;
-    await configure(city, method, labels);
+    await configure(city, method, labels, hour12: hour12);
     final configuration = PrayerWidgetConfiguration(
       city,
       method,
       labels.bosnian,
+      hour12: hour12,
     );
     // The gallery also needs real data before the first widget is installed.
     final day = repository.now();

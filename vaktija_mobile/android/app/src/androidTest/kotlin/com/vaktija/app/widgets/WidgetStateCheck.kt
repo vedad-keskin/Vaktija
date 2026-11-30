@@ -113,9 +113,9 @@ internal fun checkWidgetStates(context: Context) {
                 "version" to 1, "key" to key, "timezone" to "Europe/Sarajevo", "method" to "iz",
                 "city" to 0, "cityName" to "Banovići", "language" to language,
             )).toString()
-            fun saveDay(day: String, complete: Boolean) {
+            fun saveDay(day: String, complete: Boolean, time: String = "12:00") {
                 val prayers = JSONArray(listOf("fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha").map { kind ->
-                    mapOf("kind" to kind, "name" to kind, "time" to "12:00", "nextDay" to false)
+                    mapOf("kind" to kind, "name" to kind, "time" to time, "nextDay" to false)
                 })
                 val payload = JSONObject(mapOf(
                     "version" to 1, "configuration" to key, "day" to day, "weekday" to "Petak",
@@ -152,6 +152,10 @@ internal fun checkWidgetStates(context: Context) {
             checkPanel(timetable(short, true), partial, badge = false, inline = true)
             saveDay(today, complete = true)
             checkPanel(timetable(short, true), if (bosnian) "Povećajte widget" else "Enlarge the widget", badge = false, inline = true)
+            saveDay(today, complete = true, time = "1:05 PM")
+            val twelveHour = timetable(tall, false)
+            check(twelveHour.findViewById<View>(R.id.widget_state).visibility == View.GONE)
+            check(twelveHour.findViewById<ViewGroup>(R.id.widget_rows).childCount == 6)
 
             val countdownSize = SizeF(275.33334f, 97.333336f)
             for ((ready, expected) in listOf(false to setup, true to unavailable)) {

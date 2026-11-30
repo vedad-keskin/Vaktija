@@ -307,12 +307,14 @@ class PrayerReminders {
     final labels = repository.catalog.labels(config.bosnian);
     await initialize(labels);
     final now = repository.now();
+    final hour12 = repository.preferences.getString('clock') == '12';
+    final identity = hour12 ? '${config.identity}.12' : config.identity;
     for (final request in await _notifications.pendingNotificationRequests()) {
       final parts = request.payload?.split('|');
       if (paused ||
           parts == null ||
           parts.length != 3 ||
-          parts[0] != config.identity ||
+          parts[0] != identity ||
           !config.enabled.contains(parts[1]) ||
           (int.tryParse(parts[2]) ?? 0) <= now.millisecondsSinceEpoch) {
         await _notifications.cancel(id: request.id);
@@ -347,18 +349,20 @@ class PrayerReminders {
       }
       await repository.preferences.reload();
       if (_read(repository.preferences)?.encode() != config.encode() ||
+          (repository.preferences.getString('clock') == '12') != hour12 ||
           repository.preferences.getString(_optionsKey) != options) {
         return true;
       }
       for (final time in times) {
-        final clock = '${padTime(time.at.hour)}:${padTime(time.at.minute)}';
+        final clock = hour12
+            ? formatClock(time.at, hour12: true)
+            : '${padTime(time.at.hour)}:${padTime(time.at.minute)}';
         for (final reminder in PrayerReminder.values) {
           final key = reminder.key(time.kind);
           if (!config.enabled.contains(key)) continue;
           final trigger = reminder.triggersAt(time);
           if (!trigger.isAfter(repository.now())) continue;
-          final payload =
-              '${config.identity}|$key|${trigger.millisecondsSinceEpoch}';
+          final payload = '$identity|$key|${trigger.millisecondsSinceEpoch}';
           final id = dayNumber * 100 + time.kind.index * 10 + reminder.index;
           await _notifications.zonedSchedule(
             id: id,

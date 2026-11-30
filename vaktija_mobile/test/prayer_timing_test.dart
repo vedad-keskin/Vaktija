@@ -700,4 +700,16 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  test('12-hour clocks leave the 24-hour text unchanged', () {
+    final morning = sarajevoAt(DateTime(2026, 3, 29), 5 * 60 + 15);
+    final midnight = sarajevoAt(DateTime(2026, 1, 1), 54);
+    final noon = sarajevoAt(DateTime(2026, 1, 1), 12 * 60);
+    final afternoon = sarajevoAt(DateTime(2026, 1, 1), 13 * 60 + 5);
+    expect(formatClock(morning, hour12: false), '05:15');
+    expect(formatClock(morning, hour12: true), '5:15 AM');
+    expect(formatClock(midnight, hour12: true), '12:54 AM');
+    expect(formatClock(noon, hour12: true), '12:00 PM');
+    expect(formatClock(afternoon, hour12: true), '1:05 PM');
+  });
 }

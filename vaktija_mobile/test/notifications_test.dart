@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vaktija/app/app_shell.dart';
 import 'package:vaktija/app/mobile_header.dart';
 import 'package:vaktija/features/notifications/notifications_page.dart';
+import 'package:vaktija/features/settings/settings_page.dart';
 import 'package:vaktija/features/widgets/widgets_page.dart';
 import 'package:vaktija/features/prayer_times/prayer_page.dart';
 import 'package:vaktija/features/prayer_times/prayer_reminder_controller.dart';
@@ -58,11 +59,15 @@ void main() {
       final qibla = tester.getCenter(find.text('QIBLA'));
       final notifications = tester.getCenter(find.text('NOTIFICATIONS'));
       final widgets = tester.getCenter(find.text('WIDGETS'));
+      final settings = tester.getCenter(find.text('SETTINGS'));
       expect(dua.dy, dhikr.dy);
-      expect(qibla.dy, closeTo(notifications.dy, .01));
-      expect(qibla.dy, greaterThan(dua.dy));
-      expect(widgets.dy, closeTo(notifications.dy, .01));
+      expect(dua.dy, closeTo(qibla.dy, .01));
+      expect(qibla.dx, greaterThan(dhikr.dx));
+      expect(notifications.dy, greaterThan(dua.dy));
+      expect(notifications.dy, closeTo(widgets.dy, .01));
+      expect(widgets.dy, closeTo(settings.dy, .01));
       expect(widgets.dx, greaterThan(notifications.dx));
+      expect(settings.dx, greaterThan(widgets.dx));
       await tester.tap(find.text('NOTIFICATIONS'));
       await tester.pumpAndSettle();
       expect(find.byType(NotificationsPage), findsOneWidget);
@@ -80,6 +85,22 @@ void main() {
       await tester.tap(find.byTooltip('Back to prayer times'));
       await tester.pumpAndSettle();
       expect(find.byType(WidgetsPage), findsNothing);
+      await tester.tap(find.byTooltip('Menu'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('SETTINGS'));
+      await tester.tap(find.text('SETTINGS'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsPage), findsOneWidget);
+      expect(find.text('Settings'), findsOneWidget);
+      expect(find.text('Adjust Vaktija.'), findsOneWidget);
+      expect(find.text('Clock format'), findsOneWidget);
+      expect(find.text('Pause all reminders'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('clock-12')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Back to prayer times'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsPage), findsNothing);
+      expect(find.textContaining(RegExp(r'\d{1,2}:\d{2} [AP]M')), findsWidgets);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
@@ -198,6 +219,44 @@ void main() {
     expect(find.text('Send test now'), findsNothing);
     expect(tester.takeException(), isNull);
     semantics.dispose();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('settings pause uses the reminder controller', (tester) async {
+    final repository = (await tester.runAsync(() async {
+      SharedPreferences.setMockInitialValues({});
+      return PrayerRepository(
+        await PrayerCatalog.load(),
+        await SharedPreferences.getInstance(),
+      );
+    }))!;
+    final backend = _MemoryReminders(repository.preferences);
+    final controller = PrayerReminderController(
+      repository,
+      city: repository.catalog.city(77),
+      method: PrayerMethod.iz,
+      labels: repository.catalog.labels(false),
+      reminders: backend,
+    );
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SettingsPage(
+          header: const SizedBox.shrink(),
+          labels: controller.labels,
+          hour12: false,
+          onClock: (_) {},
+          reminders: controller,
+          onBack: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('pause-reminders')));
+    await tester.pumpAndSettle();
+    expect(backend.paused, isTrue);
+    expect(controller.paused, isTrue);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

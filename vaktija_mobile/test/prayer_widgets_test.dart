@@ -122,6 +122,31 @@ void main() {
           everyElement(matches(RegExp(r'^\d{2}:\d{2}$'))),
         );
         expect(payload['day'], dayKey(day));
+        final twelveHour = prayerWidgetDay(
+          PrayerWidgetConfiguration(city, PrayerMethod.iz, true, hour12: true),
+          catalog.labels(true),
+          day,
+          times,
+        );
+        expect(
+          (twelveHour['rows'] as List<Map<String, Object?>>).map(
+            (row) => row['time'],
+          ),
+          everyElement(matches(RegExp(r'^\d{1,2}:\d{2} [AP]M$'))),
+        );
+        final stored = PrayerWidgetConfiguration.parse(
+          jsonEncode(
+            PrayerWidgetConfiguration(
+              city,
+              PrayerMethod.iz,
+              true,
+              hour12: true,
+            ).toJson(),
+          ),
+          catalog,
+        );
+        expect(stored?.hour12, isTrue);
+        expect(stored?.key, configuration.key);
         for (final row in rows) {
           final event = times.singleWhere(
             (time) => time.kind.name == row['kind'],

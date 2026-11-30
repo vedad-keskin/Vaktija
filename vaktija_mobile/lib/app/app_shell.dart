@@ -14,6 +14,7 @@ import '../features/prayer_times/prayer_repository.dart';
 import '../features/prayer_times/prayer_widgets.dart';
 import '../features/prayer_times/timetable.dart';
 import '../features/qibla/qibla_page.dart';
+import '../features/settings/settings_page.dart';
 import '../features/widgets/widgets_page.dart';
 import 'mobile_header.dart';
 import 'method_choice.dart';
@@ -58,6 +59,7 @@ class _AppShellState extends State<AppShell>
   late PrayerCity _city;
   PrayerMethod? _method;
   late bool _bosnian;
+  late bool _hour12;
   late final PrayerReminderController _reminderController;
   bool _fullscreen = false;
   bool _systemFullscreen = false;
@@ -130,6 +132,7 @@ class _AppShellState extends State<AppShell>
                 'RO',
                 'TR',
               }.contains(locale.countryCode);
+    _hour12 = preferences.getString('clock') == '12';
     _reminderController = PrayerReminderController(
       widget.repository,
       city: _city,
@@ -175,10 +178,15 @@ class _AppShellState extends State<AppShell>
     }
   }
 
-  void _syncWidgets() {
+  void _syncWidgets({bool refreshReminders = false}) {
     final labels = _catalog.labels(_bosnian);
-    _reminderController.updateConfiguration(_city, _method, labels);
-    unawaited(_widgets.configure(_city, _method, labels));
+    _reminderController.updateConfiguration(
+      _city,
+      _method,
+      labels,
+      refresh: refreshReminders,
+    );
+    unawaited(_widgets.configure(_city, _method, labels, hour12: _hour12));
   }
 
   void _onWidgetTap(Uri? uri) {
@@ -225,11 +233,12 @@ class _AppShellState extends State<AppShell>
   Future<void> _persist(
     Future<bool> operation, {
     bool syncWidgets = false,
+    bool refreshReminders = false,
   }) async {
     try {
       await operation;
       if (syncWidgets && mounted) {
-        _syncWidgets();
+        _syncWidgets(refreshReminders: refreshReminders);
         _consumeWidgetTap();
       }
     } catch (error) {
@@ -533,6 +542,7 @@ class _AppShellState extends State<AppShell>
                                 city: _city,
                                 method: _method,
                                 labels: labels,
+                                hour12: _hour12,
                                 fullscreen: _fullscreen,
                                 fullscreenMotion: _fullscreenMotion,
                                 fullscreenRowsMotion: _fullscreenRowsMotion,
@@ -583,9 +593,35 @@ class _AppShellState extends State<AppShell>
                                       _city,
                                       _method,
                                       labels,
+                                      hour12: _hour12,
                                     ),
                                     configuration:
-                                        '${_city.id}.${_method?.name}',
+                                        '${_city.id}.${_method?.name}.${_hour12 ? '12' : '24'}',
+                                    onBack: () => _selectSection(
+                                      MobileSection.prayerTimes,
+                                    ),
+                                  )
+                                else if (section == _section &&
+                                    section == MobileSection.settings)
+                                  SettingsPage(
+                                    header: sectionHeader,
+                                    labels: labels,
+                                    hour12: _hour12,
+                                    reminders: _reminderController,
+                                    onClock: (hour12) {
+                                      if (hour12 == _hour12) return;
+                                      setState(() => _hour12 = hour12);
+                                      unawaited(
+                                        _persist(
+                                          preferences.setString(
+                                            'clock',
+                                            hour12 ? '12' : '24',
+                                          ),
+                                          syncWidgets: true,
+                                          refreshReminders: true,
+                                        ),
+                                      );
+                                    },
                                     onBack: () => _selectSection(
                                       MobileSection.prayerTimes,
                                     ),

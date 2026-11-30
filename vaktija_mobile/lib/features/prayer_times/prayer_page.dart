@@ -17,6 +17,7 @@ class PrayerPage extends StatefulWidget {
     required this.city,
     required this.method,
     required this.labels,
+    this.hour12 = false,
     this.reminders,
     this.reminderController,
     this.active = true,
@@ -31,6 +32,7 @@ class PrayerPage extends StatefulWidget {
   final PrayerCity city;
   final PrayerMethod? method;
   final PrayerLabels labels;
+  final bool hour12;
   final PrayerReminders? reminders;
   final PrayerReminderController? reminderController;
   final bool active;
@@ -307,6 +309,7 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
       interval: interval,
       countdownFallback: fallback,
       labels: labels,
+      hour12: widget.hour12,
       fullscreen: widget.fullscreen,
       headerMotion: widget.fullscreenMotion,
       rowMotion: widget.fullscreenRowsMotion,

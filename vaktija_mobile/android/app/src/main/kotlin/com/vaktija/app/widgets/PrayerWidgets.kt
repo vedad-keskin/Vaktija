@@ -173,6 +173,7 @@ internal object PrayerWidgetRenderer {
     private val zone = TimeZone.getTimeZone("Europe/Sarajevo")
     private val datePattern = Regex("\\d{4}-\\d{2}-\\d{2}")
     private val timePattern = Regex("(?:[01]\\d|2[0-3]):[0-5]\\d")
+    private val twelveHourPattern = Regex("(?:1[0-2]|[1-9]):[0-5]\\d [AP]M")
     private val kinds = listOf("fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha", "midnight", "lastthird")
     private val icons = listOf(R.drawable.widget_fajr, R.drawable.widget_sunrise, R.drawable.widget_dhuhr,
         R.drawable.widget_asr, R.drawable.widget_maghrib, R.drawable.widget_isha,
@@ -185,7 +186,7 @@ internal object PrayerWidgetRenderer {
 
     private data class Body(
         val dense: Boolean, val showIcon: Boolean, val nameWidth: Float, val rows: List<WidgetPrayer>,
-        val nameLines: Int = Int.MAX_VALUE,
+        val nameLines: Int = Int.MAX_VALUE, val timeWidth: Float = 0f,
     )
 
     fun refreshInstalled(context: Context) {
@@ -498,13 +499,13 @@ internal object PrayerWidgetRenderer {
                 val row = RemoteViews(context.packageName, R.layout.prayer_widget_grid_row)
                 val (leftLabel, leftColor) = highlight(pair[0])
                 row.addView(R.id.widget_grid_left, prayerView(
-                    context, pair[0], true, nameWidth, dense, showIcon, nameLines, appearance.theme, preview,
+                    context, pair[0], true, nameWidth, body.timeWidth, dense, showIcon, nameLines, appearance.theme, preview,
                     leftLabel, leftColor,
                 ))
                 pair.getOrNull(1)?.let { prayer ->
                     val (label, color) = highlight(prayer)
                     row.addView(R.id.widget_grid_right, prayerView(
-                        context, prayer, true, nameWidth, dense, showIcon, nameLines, appearance.theme, preview,
+                        context, prayer, true, nameWidth, body.timeWidth, dense, showIcon, nameLines, appearance.theme, preview,
                         label, color,
                     ))
                 }
@@ -518,7 +519,7 @@ internal object PrayerWidgetRenderer {
         } else {
             for ((index, prayer) in visible.withIndex()) {
                 val (label, color) = highlight(prayer)
-                val row = prayerView(context, prayer, false, nameWidth, dense, showIcon, nameLines,
+                val row = prayerView(context, prayer, false, nameWidth, body.timeWidth, dense, showIcon, nameLines,
                     theme = appearance.theme, preview = preview, highlightLabel = label,
                     highlightColor = color)
                 row.setViewVisibility(R.id.widget_list_divider, if (index == visible.lastIndex) View.GONE else View.VISIBLE)
@@ -587,10 +588,14 @@ internal object PrayerWidgetRenderer {
         val showIcon = showPictures && (if (grid) width >= 300f else !dense)
         val nameSize = if (grid) { if (dense) 12f else 13f } else if (dense) 14f else 16f
         val timeSize = if (dense) 16f else 21f
-        val minimumTimeWidth = measure(context, "23:59", timeSize, 700) + 2f
+        // 24-hour clocks stay on the 23:59 column. Only a wider string grows it.
+        val baseline = measure(context, "23:59", timeSize, 700)
+        val wider = rows.mapNotNull { it.time }.filterNot { timePattern.matches(it) }
+            .maxOfOrNull { measure(context, it, timeSize, 700) }
+        val minimumTimeWidth = max(baseline, wider ?: baseline) + 2f
         val nameWidth = if (grid) (width - 27f) / 2f - 16f - (if (showIcon) 33f else 0f)
             else width - 39f - (if (showIcon) 36f else 0f) - minimumTimeWidth
-        val blank = Body(dense, showIcon, nameWidth, emptyList())
+        val blank = Body(dense, showIcon, nameWidth, emptyList(), timeWidth = minimumTimeWidth)
         if (rows.isEmpty() || nameWidth < 30f || (grid && nameWidth < minimumTimeWidth)) return blank
 
         val timeHeight = textHeight(context, "23:59", timeSize, minimumTimeWidth, 700, includePad = true)
@@ -617,8 +622,8 @@ internal object PrayerWidgetRenderer {
     }
 
     private fun prayerView(
-        context: Context, prayer: WidgetPrayer, grid: Boolean, nameWidth: Float, dense: Boolean,
-        showIcon: Boolean, nameLines: Int, theme: CountdownTheme, preview: Boolean,
+        context: Context, prayer: WidgetPrayer, grid: Boolean, nameWidth: Float, timeWidth: Float,
+        dense: Boolean, showIcon: Boolean, nameLines: Int, theme: CountdownTheme, preview: Boolean,
         highlightLabel: String?, highlightColor: CountdownRingColor,
     ): RemoteViews {
         val views = RemoteViews(context.packageName, if (grid) R.layout.prayer_widget_tile else R.layout.prayer_widget_list_row)
@@ -650,8 +655,7 @@ internal object PrayerWidgetRenderer {
         views.setImageViewBitmap(R.id.widget_prayer_name, textBitmap(context, prayer.name, nameSize, nameWidth,
             maxLines = nameLines, weight = 400))
         views.setImageViewBitmap(R.id.widget_prayer_time, textBitmap(context, prayer.time ?: "—", timeSize,
-            measure(context, "23:59", timeSize, 700) + 2f,
-            end = !grid, fill = false, weight = 700))
+            timeWidth, end = !grid, fill = false, weight = 700))
         views.setContentDescription(R.id.widget_prayer_row,
             listOfNotNull(prayer.name, prayer.time ?: "—", prayer.eventDate, highlightLabel).joinToString(", "))
         for (viewId in listOf(R.id.widget_prayer_name, R.id.widget_prayer_time)) {
@@ -760,7 +764,7 @@ internal object PrayerWidgetRenderer {
                 val time = if (row.isNull("time")) null else row.getString("time")
                 val nextDay = row.getBoolean("nextDay")
                 require(kind in kinds && name.isNotBlank() && name.length <= 80)
-                require(time == null || timePattern.matches(time))
+                require(time == null || timePattern.matches(time) || twelveHourPattern.matches(time))
                 require(!nextDay)
                 WidgetPrayer(kind, name, time, nextDay, row.optString("eventDate", day), row.optString("at", ""))
             }

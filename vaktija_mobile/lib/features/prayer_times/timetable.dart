@@ -32,6 +32,13 @@ DateTime sarajevoAt(DateTime day, int minutes) => tz.TZDateTime(
 
 String padTime(int value) => value.toString().padLeft(2, '0');
 
+String formatClock(DateTime at, {required bool hour12}) {
+  final minute = padTime(at.minute);
+  if (!hour12) return '${padTime(at.hour)}:$minute';
+  final hour = at.hour % 12;
+  return '${hour == 0 ? 12 : hour}:$minute ${at.hour < 12 ? 'AM' : 'PM'}';
+}
+
 String dayKey(DateTime day) =>
     '${day.year}-${padTime(day.month)}-${padTime(day.day)}';
 

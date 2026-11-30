@@ -569,10 +569,7 @@ void main() {
     await tester.drag(card, const Offset(-100, 0));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 80));
-    expect(
-      tester.widget<Transform>(motion).transform.entry(0, 3),
-      lessThan(0),
-    );
+    expect(tester.widget<Transform>(motion).transform.entry(0, 3), lessThan(0));
     expect(tester.getRect(card), bounds);
     expect(tester.takeException(), isNull);
     await tester.pumpAndSettle();
@@ -831,6 +828,64 @@ void main() {
     await mouse.removePointer();
     expect(tester.takeException(), isNull);
     semantics.dispose();
+  });
+
+  testWidgets('reminder bells share one time column', (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(360, 900);
+    addTearDown(tester.view.reset);
+    final catalog = (await tester.runAsync(PrayerCatalog.load))!;
+    final now = sarajevoTime(DateTime.utc(2026, 11, 28, 10));
+    final times = catalog.izTimes(catalog.city(77), now);
+
+    Future<void> pump(bool hour12) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PrayerTimetableView(
+              times: times,
+              city: 'Sarajevo',
+              now: now,
+              interval: PrayerInterval.find(
+                now,
+                yesterday: null,
+                today: times,
+                tomorrow: null,
+              ),
+              countdownFallback: null,
+              labels: catalog.labels(false),
+              hour12: hour12,
+              onToggleFullscreen: () {},
+              onToggleReminder: (kind, reminder) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    void expectAligned() {
+      final lefts = [
+        for (final element
+            in find.byKey(const ValueKey('prayer-reminder-bells')).evaluate())
+          tester.getTopLeft(find.byWidget(element.widget)).dx,
+      ];
+      expect(lefts.length, greaterThan(1));
+      expect(lefts.every((left) => (left - lefts.first).abs() < 0.5), isTrue);
+    }
+
+    await pump(true);
+    expect(find.textContaining(RegExp(r'[AP]M')), findsWidgets);
+    expectAligned();
+    final card = find.byType(PrayerReminderCard).first;
+    await tester.tapAt(tester.getTopLeft(card) + const Offset(3, 3));
+    await tester.pumpAndSettle();
+    expect(find.text('At prayer time'), findsNothing);
+    await pump(false);
+    expect(find.textContaining(RegExp(r'[AP]M')), findsNothing);
+    expectAligned();
+    expect(tester.takeException(), isNull);
   });
 }
 

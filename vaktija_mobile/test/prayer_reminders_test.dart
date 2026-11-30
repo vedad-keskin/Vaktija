@@ -184,6 +184,82 @@ void main() {
   );
 
   test(
+    '12-hour clock rewrites reminder text and replaces 24-hour alarms',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      AndroidFlutterLocalNotificationsPlugin.registerWith();
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final catalog = await PrayerCatalog.load();
+      final city = catalog.cities.singleWhere(
+        (city) => city.name == 'Jablanica',
+      );
+      final now = sarajevoAt(DateTime(2030, 1, 2), 5);
+      final dhuhr = catalog
+          .izTimes(city, now)
+          .singleWhere((time) => time.kind == PrayerKind.dhuhr);
+      SharedPreferences.setMockInitialValues({
+        'clock': '12',
+        'prayerReminders': jsonEncode({
+          'city': city.id,
+          'method': 'iz',
+          'bosnian': true,
+          'enabled': [PrayerReminder.onTime.key(PrayerKind.dhuhr)],
+        }),
+      });
+      final calls = <Map<String, dynamic>>[];
+      final cancelled = <int>[];
+      const channel = MethodChannel(
+        'dexterous.com/flutter/local_notifications',
+      );
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'pendingNotificationRequests':
+            return [
+              {
+                'id': 1,
+                'title': 'Podne',
+                'body': 'Jablanica · 12:30',
+                'payload':
+                    '${city.id}.iz.bs|dhuhr.0|${dhuhr.at.millisecondsSinceEpoch}',
+              },
+            ];
+          case 'cancel':
+            cancelled.add((call.arguments as Map)['id'] as int);
+            return null;
+          case 'zonedSchedule':
+            calls.add(Map<String, dynamic>.from(call.arguments as Map));
+            return null;
+          default:
+            return true;
+        }
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final repository = PrayerRepository(
+        catalog,
+        await SharedPreferences.getInstance(),
+        clock: () => now,
+      );
+      expect(await PrayerReminders.refresh(repository), isTrue);
+      expect(cancelled, contains(1));
+      final scheduled = calls.singleWhere(
+        (call) =>
+            call['payload'] ==
+            '${city.id}.iz.bs.12|dhuhr.0|${dhuhr.at.millisecondsSinceEpoch}',
+      );
+      expect(
+        scheduled['body'],
+        'Jablanica · ${formatClock(dhuhr.at, hour12: true)}',
+      );
+      expect(
+        calls.every((call) => (call['payload'] as String).contains('.12|')),
+        isTrue,
+      );
+    },
+  );
+
+  test(
     'sound requests notification access without enabling reminders or exact alarms',
     () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;

@@ -20,7 +20,8 @@ enum MobileSection {
   dhikr('dhikrTitle'),
   qibla('qiblaNavTitle'),
   notifications(''),
-  widgets('');
+  widgets(''),
+  settings('');
 
   const MobileSection(this.label);
   final String label;
@@ -28,6 +29,7 @@ enum MobileSection {
   String title(PrayerLabels labels) => switch (this) {
     notifications => labels.bosnian ? 'Obavijesti' : 'Notifications',
     widgets => labels.bosnian ? 'Vidžeti' : 'Widgets',
+    settings => labels.bosnian ? 'Postavke' : 'Settings',
     _ => labels[label],
   };
 }
@@ -602,14 +604,14 @@ class _VaktijaMenuState extends State<VaktijaMenu> {
               ),
               Divider(height: 20, thickness: 1, color: colors.border),
               for (final destinations in const [
-                [MobileSection.duas, MobileSection.dhikr],
+                [MobileSection.duas, MobileSection.dhikr, MobileSection.qibla],
                 [
-                  MobileSection.qibla,
                   MobileSection.notifications,
                   MobileSection.widgets,
+                  MobileSection.settings,
                 ],
               ]) ...[
-                if (destinations.first == MobileSection.qibla)
+                if (destinations.first != MobileSection.duas)
                   const SizedBox(height: 8),
                 Row(
                   children: [
@@ -639,12 +641,19 @@ class _VaktijaMenuState extends State<VaktijaMenu> {
                                         if (destination ==
                                                 MobileSection.notifications ||
                                             destination ==
-                                                MobileSection.widgets)
+                                                MobileSection.widgets ||
+                                            destination ==
+                                                MobileSection.settings)
                                           Icon(
-                                            destination == MobileSection.widgets
-                                                ? Icons.widgets_outlined
-                                                : Icons
-                                                      .notifications_none_rounded,
+                                            switch (destination) {
+                                              MobileSection.widgets =>
+                                                Icons.widgets_outlined,
+                                              MobileSection.settings =>
+                                                Icons.settings_outlined,
+                                              _ =>
+                                                Icons
+                                                    .notifications_none_rounded,
+                                            },
                                             size: 20,
                                             color: colors.text,
                                           )
