@@ -21,8 +21,6 @@ dependencies:
   unorm_dart: ^0.3.3
   url_launcher: ^6.3.3
   home_widget: 0.10.0
-  prayer_alarm:
-    path: packages/prayer_alarm
   workmanager: 0.10.10
 
 dev_dependencies:

@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:prayer_alarm/prayer_alarm.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:workmanager/workmanager.dart';
@@ -21,8 +20,7 @@ enum PrayerReminder {
 
   final int minutes;
 
-  String key(PrayerKind kind, {bool alarm = false}) =>
-      '${alarm ? 'alarm.' : ''}${kind.name}.$minutes';
+  String key(PrayerKind kind) => '${kind.name}.$minutes';
 
   String label(PrayerLabels labels) => this == onTime
       ? (labels.bosnian ? 'U vrijeme' : 'At prayer time')
@@ -75,7 +73,6 @@ class PrayerReminders {
   static const dailyTask = 'vaktija.reminders.daily';
   static const _icon = 'ic_prayer_notification';
   static const _channelId = 'prayer_reminders';
-  static const _ringChannelId = 'prayer_alarm_ring';
   static const _optionsKey = 'prayerReminderOptions';
   static final _notifications = FlutterLocalNotificationsPlugin();
 
@@ -119,24 +116,18 @@ class PrayerReminders {
         AndroidFlutterLocalNotificationsPlugin
       >()!;
 
-  Future<ReminderPermission> checkPermission({bool alarm = false}) =>
-      _permission(prompt: false, alarm: alarm);
+  Future<ReminderPermission> checkPermission() => _permission(prompt: false);
 
-  Future<ReminderPermission> requestPermission({bool alarm = false}) =>
-      _permission(prompt: true, alarm: alarm);
+  Future<ReminderPermission> requestPermission() => _permission(prompt: true);
 
-  Future<ReminderPermission> _permission({
-    required bool prompt,
-    required bool alarm,
-  }) async {
+  Future<ReminderPermission> _permission({required bool prompt}) async {
     if (!await _notificationAccess(prompt: prompt)) {
       return ReminderPermission.notifications;
     }
     final channels = await _android.getNotificationChannels();
     if (channels?.any(
           (channel) =>
-              channel.id == (alarm ? _ringChannelId : _channelId) &&
-              channel.importance == Importance.none,
+              channel.id == _channelId && channel.importance == Importance.none,
         ) ==
         true) {
       return ReminderPermission.notifications;
@@ -166,12 +157,12 @@ class PrayerReminders {
     final raw = jsonEncode({'paused': paused});
     final previous = preferences.getString(_optionsKey);
     if (raw == previous) return;
-    final wasActive = _hasActive(enabled, this.paused);
+    final wasActive = enabled.isNotEmpty && !this.paused;
     try {
       if (!await preferences.setString(_optionsKey, raw)) {
         throw StateError('Could not save notification settings');
       }
-      await _setDailyRefresh(_hasActive(enabled, paused));
+      await _setDailyRefresh(enabled.isNotEmpty && !paused);
       if (paused) await _cancelReminderRequests();
       await enqueueRefresh();
     } catch (_) {
@@ -202,29 +193,22 @@ class PrayerReminders {
     return true;
   }
 
-  static NotificationDetails _details(PrayerLabels labels) => NotificationDetails(
-    android: AndroidNotificationDetails(
-      _channelId,
-      labels.bosnian ? 'Namaska vremena' : 'Prayer reminders',
-      icon: _icon,
-      importance: Importance.high,
-      priority: Priority.high,
-      color: const Color(0xff256047),
-      category: AndroidNotificationCategory.reminder,
-      audioAttributesUsage: AudioAttributesUsage.notification,
-      channelShowBadge: false,
-    ),
-  );
+  static NotificationDetails _details(PrayerLabels labels) =>
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          _channelId,
+          labels.bosnian ? 'Namaska vremena' : 'Prayer reminders',
+          icon: _icon,
+          importance: Importance.high,
+          priority: Priority.high,
+          color: const Color(0xff256047),
+          category: AndroidNotificationCategory.reminder,
+          channelShowBadge: false,
+        ),
+      );
 
   static Future<void> _cancelReminderRequests() async {
     for (final request in await _notifications.pendingNotificationRequests()) {
-      if (request.payload
-              ?.split('|')
-              .elementAtOrNull(1)
-              ?.startsWith('alarm.') ==
-          true) {
-        continue;
-      }
       await _notifications.cancel(id: request.id);
     }
   }
@@ -251,8 +235,8 @@ class PrayerReminders {
       if (changed && !await preferences.setString(_key, raw)) {
         throw StateError('Could not save prayer reminders');
       }
-      if (_hasActive(selection, paused) != _hasActive(enabled, paused)) {
-        await _setDailyRefresh(_hasActive(selection, paused));
+      if (selection.isNotEmpty != enabled.isNotEmpty) {
+        await _setDailyRefresh(selection.isNotEmpty && !paused);
         dailyRefreshChanged = true;
       }
       await enqueueRefresh();
@@ -260,7 +244,7 @@ class PrayerReminders {
       if (changed) await _restore(previous);
       if (dailyRefreshChanged) {
         try {
-          await _setDailyRefresh(_hasActive(enabled, paused));
+          await _setDailyRefresh(enabled.isNotEmpty && !paused);
         } catch (error) {
           debugPrint('Could not restore the reminder refresh: $error');
         }
@@ -279,9 +263,6 @@ class PrayerReminders {
           existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
         )
       : Workmanager().cancelByUniqueName(dailyTask);
-
-  static bool _hasActive(Set<String> selection, bool paused) =>
-      selection.any((key) => !paused || key.startsWith('alarm.'));
 
   Future<void> _restore(String? raw) async {
     if (raw == null) {
@@ -328,9 +309,7 @@ class PrayerReminders {
     final now = repository.now();
     for (final request in await _notifications.pendingNotificationRequests()) {
       final parts = request.payload?.split('|');
-      final isAlarm = parts?.elementAtOrNull(1)?.startsWith('alarm.') == true;
-      if (isAlarm ||
-          (paused && !isAlarm) ||
+      if (paused ||
           parts == null ||
           parts.length != 3 ||
           parts[0] != config.identity ||
@@ -339,19 +318,16 @@ class PrayerReminders {
         await _notifications.cancel(id: request.id);
       }
     }
-    final active = _hasActive(config.enabled, paused);
-    if (!active) {
-      await syncPrayerAlarms(const []);
-      return true;
-    }
     final alerts =
+        !paused &&
+        config.enabled.isNotEmpty &&
         await _android.areNotificationsEnabled() == true &&
         await _android.canScheduleExactNotifications() == true;
     if (!alerts) return true;
 
     final city = repository.catalog.city(config.city);
     final zone = tz.getLocation(sarajevoZone);
-    final nativeAlarms = <Map<String, Object?>>[];
+    final details = _details(labels);
     // ponytail: A week of dated alarms covers normal background refresh delays.
     // If Android postpones refresh longer, opening the app replenishes the schedule.
     // Yesterday's times can contain tonight's upcoming night markers.
@@ -377,46 +353,25 @@ class PrayerReminders {
       for (final time in times) {
         final clock = '${padTime(time.at.hour)}:${padTime(time.at.minute)}';
         for (final reminder in PrayerReminder.values) {
-          for (final alarm in [false, true]) {
-            if (paused && !alarm) continue;
-            final key = reminder.key(time.kind, alarm: alarm);
-            if (!config.enabled.contains(key)) continue;
-            final trigger = reminder.triggersAt(time);
-            if (!trigger.isAfter(repository.now())) continue;
-            final id =
-                dayNumber * 100 +
-                time.kind.index * 10 +
-                reminder.index +
-                (alarm ? 3 : 0);
-            final title = reminder.notificationTitle(time, labels);
-            final body = '${city.name} · $clock';
-            if (alarm) {
-              nativeAlarms.add({
-                'id': id,
-                'at': trigger.millisecondsSinceEpoch,
-                'title': 'Alarm · $title',
-                'body': body,
-                'stop': labels.bosnian ? 'Zaustavi' : 'Stop',
-                'snooze': labels.bosnian ? 'Odgodi' : 'Snooze',
-                'channel': labels.bosnian ? 'Namaski alarmi' : 'Prayer alarms',
-              });
-              continue;
-            }
-            await _notifications.zonedSchedule(
-              id: id,
-              title: title,
-              body: body,
-              scheduledDate: tz.TZDateTime.from(trigger, zone),
-              notificationDetails: _details(labels),
-              androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-              payload:
-                  '${config.identity}|$key|${trigger.millisecondsSinceEpoch}',
-            );
-          }
+          final key = reminder.key(time.kind);
+          if (!config.enabled.contains(key)) continue;
+          final trigger = reminder.triggersAt(time);
+          if (!trigger.isAfter(repository.now())) continue;
+          final payload =
+              '${config.identity}|$key|${trigger.millisecondsSinceEpoch}';
+          final id = dayNumber * 100 + time.kind.index * 10 + reminder.index;
+          await _notifications.zonedSchedule(
+            id: id,
+            title: reminder.notificationTitle(time, labels),
+            body: '${city.name} · $clock',
+            scheduledDate: tz.TZDateTime.from(trigger, zone),
+            notificationDetails: details,
+            androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+            payload: payload,
+          );
         }
       }
     }
-    await syncPrayerAlarms(nativeAlarms);
     return true;
   }
 }

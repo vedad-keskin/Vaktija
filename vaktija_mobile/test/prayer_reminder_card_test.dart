@@ -14,140 +14,6 @@ import 'package:vaktija/features/prayer_times/timetable.dart';
 
 void main() {
   testWidgets(
-    'alarm controls share state across header, card and swipe at mobile widths',
-    (tester) async {
-      final semantics = tester.ensureSemantics();
-      addTearDown(tester.view.reset);
-      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      final catalog = (await tester.runAsync(() async {
-        await (FontLoader('Vaktija Sans')
-              ..addFont(rootBundle.load('assets/fonts/vaktija-sans-400.ttf'))
-              ..addFont(rootBundle.load('assets/fonts/vaktija-sans-600.ttf')))
-            .load();
-        await (FontLoader('Cormorant Garamond')..addFont(
-              rootBundle.load('assets/fonts/cormorant-garamond-600.ttf'),
-            ))
-            .load();
-        return PrayerCatalog.load();
-      }))!;
-      final labels = catalog.labels(false);
-      final day = sarajevoTime(DateTime.utc(2030, 1, 2));
-      final times = catalog.izTimes(catalog.city(77), day);
-      final now = times.first.at.subtract(const Duration(hours: 1));
-      final interval = PrayerInterval.find(
-        now,
-        yesterday: catalog.izTimes(catalog.city(77), sarajevoDay(day, -1)),
-        today: times,
-        tomorrow: null,
-      )!;
-      for (final width in [320.0, 384.0]) {
-        tester.view
-          ..devicePixelRatio = 1
-          ..physicalSize = Size(width, 850);
-        tester.platformDispatcher.textScaleFactorTestValue = width == 320
-            ? 1.5
-            : 1;
-        final selection = <String>{};
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: ThemeData(
-              brightness: width == 320 ? Brightness.light : Brightness.dark,
-              fontFamily: 'Vaktija Sans',
-            ),
-            home: Scaffold(
-              body: StatefulBuilder(
-                builder: (context, setState) {
-                  void toggle(
-                    PrayerKind kind,
-                    PrayerReminder reminder, {
-                    bool alarm = false,
-                  }) => setState(() {
-                    final key = reminder.key(kind, alarm: alarm);
-                    if (!selection.remove(key)) selection.add(key);
-                  });
-                  return PrayerTimetableView(
-                    times: times,
-                    city: 'Sarajevo',
-                    now: now,
-                    interval: interval,
-                    countdownFallback: null,
-                    labels: labels,
-                    reminderSelections: selection,
-                    onToggleReminder: toggle,
-                    onToggleAlarm: (kind, reminder) =>
-                        toggle(kind, reminder, alarm: true),
-                    onToggleFullscreen: () {},
-                  );
-                },
-              ),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        final header = find.byKey(const ValueKey('prayer-countdown'));
-        final name = labels.prayer(interval.next);
-        final headerAlarm = find.bySemanticsLabel(
-          '$name · Alarm · 10 min before',
-        );
-        await tester.tap(headerAlarm);
-        await tester.pumpAndSettle();
-        expect(selection, {'alarm.fajr.10'});
-        final card = find.byType(PrayerReminderCard).first;
-        final front = find.descendant(
-          of: card,
-          matching: find.byKey(const ValueKey('prayer-reminder-bells')),
-        );
-        expect(
-          find.descendant(of: front, matching: find.byType(PrayerReminderBell)),
-          findsNWidgets(6),
-        );
-        expect(tester.widget<PrayerReminderCard>(card).alarmEnabled, {
-          PrayerReminder.tenBefore,
-        });
-        expect(tester.widget<PrayerReminderCard>(card).enabled, isEmpty);
-        expect(tester.widget<PrayerReminderCard>(card).minHeight, 76);
-        expect(
-          tester.getSize(card).height,
-          closeTo(width == 384 ? 76 : 85, 1),
-        );
-        final bounds = tester.getRect(card);
-        await tester.drag(card, const Offset(-120, 0));
-        await tester.pumpAndSettle();
-        expect(tester.getRect(card), bounds);
-        final alarmOption = find.bySemanticsLabel('Alarm, 10 min before');
-        final reminderOption = find.bySemanticsLabel('Reminder, 10 min before');
-        expect(find.text('10 min before'), findsOneWidget);
-        expect(find.text('At prayer time'), findsOneWidget);
-        expect(find.text('30 min before'), findsOneWidget);
-        await tester.tap(reminderOption);
-        await tester.pumpAndSettle();
-        expect(selection, {'fajr.10', 'alarm.fajr.10'});
-        await tester.tap(alarmOption);
-        await tester.pumpAndSettle();
-        expect(selection, {'fajr.10'});
-        expect(
-          tester
-              .getSemantics(headerAlarm)
-              .getSemanticsData()
-              .flagsCollection
-              .isToggled,
-          Tristate.isFalse,
-        );
-        expect(
-          find.descendant(
-            of: header,
-            matching: find.byType(PrayerReminderBell),
-          ),
-          findsNWidgets(6),
-        );
-        expect(tester.takeException(), isNull);
-        await tester.pumpWidget(const SizedBox.shrink());
-      }
-      semantics.dispose();
-    },
-  );
-
-  testWidgets(
     'header bells stay active in fullscreen while card bells fade away',
     (tester) async {
       tester.view
@@ -246,14 +112,12 @@ void main() {
       await tester.tap(find.bySemanticsLabel('10 min prije'));
       await tester.pumpAndSettle();
       expect(toggled(controls[1]), Tristate.isTrue);
-      await tester.tap(
-        find.descendant(
-          of: find.ancestor(
-            of: find.text('U vrijeme'),
-            matching: find.byType(PrayerReminderCard),
-          ),
-          matching: find.byKey(const ValueKey('prayer-reminder-bells')),
+      await tester.drag(
+        find.ancestor(
+          of: find.text('U vrijeme'),
+          matching: find.byType(PrayerReminderCard),
         ),
+        const Offset(120, 0),
       );
       await tester.pumpAndSettle();
 
@@ -514,14 +378,12 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byType(PrayerReminderCard), findsNWidgets(8));
-    await tester.tap(
-      find.bySemanticsLabel('Zora (sabah) · Obavijesti i alarmi'),
-    );
+    await tester.tap(find.bySemanticsLabel('Zora (sabah) · Obavijesti'));
     await tester.pumpAndSettle();
 
-    final atTime = find.bySemanticsLabel('Obavijest, U vrijeme');
-    final tenBefore = find.bySemanticsLabel('Obavijest, 10 min prije');
-    final thirtyBefore = find.bySemanticsLabel('Obavijest, 30 min prije');
+    final atTime = find.bySemanticsLabel('U vrijeme');
+    final tenBefore = find.bySemanticsLabel('10 min prije');
+    final thirtyBefore = find.bySemanticsLabel('30 min prije');
     Tristate? toggled(Finder finder) => tester
         .getSemantics(finder)
         .getSemanticsData()
@@ -700,7 +562,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(back, findsOneWidget);
     expect(tester.getRect(card), bounds);
-    await tester.tap(bells);
+    await tester.drag(card, const Offset(120, 0));
     await tester.pumpAndSettle();
     expect(back, findsNothing);
 
@@ -712,30 +574,11 @@ void main() {
       lessThan(0),
     );
     expect(tester.getRect(card), bounds);
+    expect(tester.takeException(), isNull);
     await tester.pumpAndSettle();
     expect(back, findsOneWidget);
-    expect(tester.getRect(bells).left, lessThan(bounds.center.dx));
-    expect(
-      tester.getRect(back).left,
-      greaterThanOrEqualTo(tester.getRect(bells).right - 1),
-    );
-    final seam = find.descendant(
-      of: card,
-      matching: find.byKey(const ValueKey('prayer-reminder-seam')),
-    );
-    final stackBell = find.descendant(
-      of: bells,
-      matching: find.byType(PrayerReminderBell),
-    );
-    expect(
-      tester.getRect(seam).left,
-      greaterThanOrEqualTo(tester.getRect(stackBell.first).right - .5),
-    );
-    final openBell = tester.getRect(stackBell.first);
-    expect(
-      tester.getRect(seam).left - openBell.right,
-      closeTo(openBell.left - bounds.left, 2),
-    );
+    expect(tester.getRect(bells).right, lessThanOrEqualTo(bounds.left + 2));
+    expect(tester.getRect(back).left, greaterThanOrEqualTo(bounds.left));
     expect(
       tester.widget<Transform>(motion).transform.entry(0, 3),
       closeTo(-bounds.width, 2),
@@ -784,7 +627,7 @@ void main() {
     await tester.tap(option);
     await tester.pumpAndSettle();
     expect(enabled, {'fajr.0'});
-    await tester.drag(bells, const Offset(100, 0));
+    await tester.drag(card, const Offset(120, 0));
     await tester.pumpAndSettle();
     expect(enabled, {'fajr.0'});
     expect(back, findsNothing);
@@ -825,7 +668,7 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('reminder card flips in place on a narrow timetable', (
+  testWidgets('reminder card slides in place on a narrow timetable', (
     tester,
   ) async {
     tester.view
@@ -900,39 +743,24 @@ void main() {
     final prayerName = find.text('Zora (sabah)');
     final clockRect = tester.getRect(clock);
     expect(tester.getRect(card), originalBounds);
-    expect(clockRect.right, lessThan(originalClock.right));
+    expect(clockRect, originalClock);
     expect(tester.getTopLeft(sunrise), sunrisePosition);
     final frontBells = find.descendant(
       of: open,
       matching: find.byType(PrayerReminderBell),
     );
     expect(frontBells, findsNWidgets(3));
-    final slot = tester.getRect(
-      find.descendant(
-        of: card,
-        matching: find.byKey(const ValueKey('prayer-reminder-bells')),
-      ),
-    );
-    expect(slot.height, greaterThan(slot.width));
     final bellRects = [
       for (final image in frontBells.evaluate())
         tester.getRect(find.byWidget(image.widget)),
-    ]..sort((a, b) => a.top.compareTo(b.top));
-    expect(bellRects[1].top, greaterThan(bellRects[0].bottom));
-    expect(bellRects[2].top, greaterThan(bellRects[1].bottom));
+    ]..sort((a, b) => a.left.compareTo(b.left));
+    expect(bellRects[1].left, greaterThan(bellRects[0].right - 1));
+    expect(bellRects[2].left, greaterThan(bellRects[1].right - 1));
+    final nameRect = tester.getRect(prayerName);
     for (final bell in bellRects) {
-      expect(bell.overlaps(tester.getRect(prayerName)), isFalse);
-      expect(bell.left, greaterThanOrEqualTo(clockRect.right));
+      expect(bell.overlaps(nameRect), isFalse);
+      expect(bell.right, lessThan(clockRect.left));
     }
-    final seam = tester.getRect(
-      find.descendant(
-        of: card,
-        matching: find.byKey(const ValueKey('prayer-reminder-seam')),
-      ),
-    );
-    expect(seam.width, 1);
-    expect(seam.left, greaterThanOrEqualTo(clockRect.right));
-    expect(seam.right, lessThanOrEqualTo(bellRects.first.left));
     await tester.tapAt(tester.getBottomLeft(card) + const Offset(2, -2));
     await tester.pumpAndSettle();
     expect(find.text('10 min prije'), findsNothing);
@@ -945,6 +773,7 @@ void main() {
     expect(tester.getRect(card), originalBounds);
     expect(tester.getTopLeft(sunrise), sunrisePosition);
     expect(find.text('10 min prije'), findsOneWidget);
+    expect(find.text('Zora (sabah) · Obavijesti'), findsOneWidget);
 
     final option = find.bySemanticsLabel('10 min prije');
     final bellMotion = find.descendant(
@@ -979,12 +808,7 @@ void main() {
       tester.widget<Transform>(bellMotion).transform.entry(1, 0),
       closeTo(0, .0001),
     );
-    await tester.tap(
-      find.descendant(
-        of: card,
-        matching: find.byKey(const ValueKey('prayer-reminder-bells')),
-      ),
-    );
+    await tester.drag(card, const Offset(120, 0));
     await tester.pumpAndSettle();
     expect(tester.getSemantics(open).getSemanticsData().value, '1/3');
     expect(tester.getRect(card), originalBounds);
@@ -1018,12 +842,11 @@ class _SlowReminders extends PrayerReminders {
   final pending = <Completer<void>>[];
 
   @override
-  Future<ReminderPermission> checkPermission({bool alarm = false}) async =>
+  Future<ReminderPermission> checkPermission() async =>
       ReminderPermission.notifications;
 
   @override
-  Future<ReminderPermission> requestPermission({bool alarm = false}) =>
-      permission.future;
+  Future<ReminderPermission> requestPermission() => permission.future;
 
   @override
   Future<void> save(
