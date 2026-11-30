@@ -83,14 +83,21 @@ internal object WidgetLayoutCheck {
             }
             val context = targetContext
             val now = System.currentTimeMillis()
-            val countdownRows = listOf("fajr", "dhuhr", "asr", "maghrib", "isha").mapIndexed { index, kind ->
-                val at = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT).apply {
-                    timeZone = TimeZone.getTimeZone("UTC")
-                }.format(Date(now + (index + 1) * 3600000L))
-                WidgetPrayer(kind, kind, "12:34", false, day, at)
+            val stamp = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
             }
+            val dhuhrAt = now + 2 * 3_600_000L
+            val countdownRows = listOf(
+                "fajr" to now - 3_600_000L,
+                "sunrise" to now + 1_800_000L,
+                "dhuhr" to dhuhrAt,
+                "asr" to now + 3 * 3_600_000L,
+                "maghrib" to now + 4 * 3_600_000L,
+                "isha" to now + 5 * 3_600_000L,
+            ).map { (kind, at) -> WidgetPrayer(kind, kind, "12:34", false, day, stamp.format(Date(at))) }
             val render = PrayerCountdown.prepare(context, WidgetSettings(key, "Sarajevo", true, true), now,
                 null, countdownRows, null, null, { R.drawable.widget_fajr })
+            check(render.nextPrayer == dhuhrAt) { "Countdown must skip sunrise" }
             val pin = PrayerWidgetGallery.preview(context, PrayerWidgetLayout.COUNTDOWN, original, pin = true)
             for (height in listOf(50, 97, 150)) {
                 val image = pin.apply(context, FrameLayout(context)) as ImageView

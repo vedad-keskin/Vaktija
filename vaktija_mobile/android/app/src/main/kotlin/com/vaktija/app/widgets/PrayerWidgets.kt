@@ -240,7 +240,7 @@ internal object PrayerWidgetRenderer {
             for (offset in 0..7) {
                 val rows = readDay(data, settings, dayKey(offset, now))?.rows.orEmpty()
                 for (row in rows) {
-                    if (row.time == null || row.kind == "sunrise" ||
+                    if (row.time == null ||
                         !includeNight && row.kind in listOf("midnight", "lastthird")) continue
                     PrayerCountdown.parseTime(row.timestamp, parser)?.takeIf { it > now }?.let(updates::add)
                 }
@@ -251,7 +251,7 @@ internal object PrayerWidgetRenderer {
 
     internal fun nextHighlightedPrayer(rows: List<WidgetPrayer>, now: Long): WidgetPrayer? {
         val parser = PrayerCountdown.timestampParser()
-        return rows.filter { it.time != null && it.kind != "sunrise" }.mapNotNull { row ->
+        return rows.filter { it.time != null }.mapNotNull { row ->
             PrayerCountdown.parseTime(row.timestamp, parser)?.takeIf { it > now }?.let { row to it }
         }.minByOrNull { it.second }?.first
     }

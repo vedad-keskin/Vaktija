@@ -12,6 +12,7 @@ import android.widget.TextView
 import com.vaktija.app.R
 import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.roundToInt
@@ -31,6 +32,17 @@ internal fun checkWidgetStates(context: Context) {
     val grid = SizeF(375f, 218.33333f)
     val short = SizeF(176f, 110f)
     try {
+        val utc = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        val now = System.currentTimeMillis()
+        fun prayer(kind: String, at: Long) = WidgetPrayer(kind, kind, "05:38", false, today, utc.format(Date(at)))
+        val highlightRows = listOf(
+            prayer("fajr", now - 60_000), prayer("sunrise", now + 60_000), prayer("dhuhr", now + 120_000),
+        )
+        check(PrayerWidgetRenderer.nextHighlightedPrayer(highlightRows, now)?.kind == "sunrise")
+        check(PrayerWidgetRenderer.nextHighlightedPrayer(highlightRows, now + 60_000)?.kind == "dhuhr")
+
         for (language in listOf("bs", "en")) {
             val bosnian = language == "bs"
             val localized = context.createConfigurationContext(Configuration(context.resources.configuration).apply {
