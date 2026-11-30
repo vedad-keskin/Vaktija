@@ -117,7 +117,7 @@ class CountdownLabelsCheck : Instrumentation() {
             runOnMainSync(checks)
             checks.get()
             finish(Activity.RESULT_OK, Bundle().apply {
-                putString("stream", "\nWidget states passed. Timetable gear passed (4 cases). Countdown labels passed (32 cases). Highlight color persistence passed (5 colors).\n")
+                putString("stream", "\nWidget states passed. Timetable gear passed (5 cases). Countdown labels passed (32 cases). Highlight color persistence passed (5 colors).\n")
             })
         } catch (error: Throwable) {
             finish(Activity.RESULT_CANCELED, Bundle().apply { putString("stream", error.stackTraceToString()) })

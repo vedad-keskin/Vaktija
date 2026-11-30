@@ -37,7 +37,9 @@ internal fun checkTimetableGear(targetContext: Context) {
         val appearance = PrayerCountdown.appearance(data, -1)
         val scale = 0.8333333f
         val density = context.resources.displayMetrics.density
-        fun checkSize(size: SizeF, grid: Boolean, city: String, expectedRows: Int, showGear: Boolean) {
+        fun checkSize(
+            size: SizeF, grid: Boolean, city: String, expectedRows: Int, showGear: Boolean, clamped: Boolean = false,
+        ) {
             val configuration = JSONObject(mapOf(
                 "version" to 1, "key" to "0.iz.bs", "timezone" to "Europe/Sarajevo", "method" to "iz",
                 "city" to 0, "cityName" to city, "language" to "bs",
@@ -54,14 +56,25 @@ internal fun checkTimetableGear(targetContext: Context) {
             check(rowCount == expectedRows) { "$size: expected $expectedRows rows, got $rowCount" }
             check((gear.visibility == View.VISIBLE) == showGear) { "$size: expected gear visibility $showGear" }
             if (showGear) {
-                val target = (48f * density / scale).roundToInt()
-                check(gear.measuredWidth == target && gear.measuredHeight == target) { "$size: gear touch target shrank" }
+                val full = (48f * density / scale).roundToInt()
+                if (clamped) {
+                    val header = view.findViewById<View>(R.id.widget_list_header)
+                    val inner = header.measuredHeight - header.paddingTop - header.paddingBottom
+                    check(gear.measuredWidth == gear.measuredHeight && gear.measuredWidth == inner) {
+                        "$size: gear ${gear.measuredWidth}x${gear.measuredHeight} did not fill the header ($inner)"
+                    }
+                    check(gear.measuredWidth < full) { "$size: gear stayed at the full target" }
+                } else {
+                    check(gear.measuredWidth == full && gear.measuredHeight == full) { "$size: gear touch target shrank" }
+                }
             }
         }
         checkSize(SizeF(275.33334f, 339f), false, "Banovići", 6, true)
         checkSize(SizeF(375f, 218.33333f), true, "Jablanica", 4, true)
         checkSize(SizeF(176f, 218.33333f), true, "Jablanica", 3, false)
         checkSize(SizeF(375f, 339f), false, "Banovići", 6, true)
+        // Wide grid, header shorter than 48/scale: gear fills the header instead of disappearing.
+        checkSize(SizeF(360f, 208f), true, "Konjic", 4, true, clamped = true)
     } finally {
         data.edit().clear().commit()
     }

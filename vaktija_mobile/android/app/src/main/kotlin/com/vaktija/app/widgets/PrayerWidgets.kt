@@ -43,6 +43,7 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.ceil
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import org.json.JSONObject
 
@@ -179,7 +180,7 @@ internal object PrayerWidgetRenderer {
     private data class Header(
         val city: Bitmap, val date: Bitmap, val height: Float, val logo: Bitmap? = null,
         val weekday: Bitmap? = null, val month: Bitmap? = null, val year: Bitmap? = null,
-        val settings: Boolean = false,
+        val settings: Boolean = false, val gear: Float = 0f,
     )
 
     private data class Body(
@@ -387,31 +388,49 @@ internal object PrayerWidgetRenderer {
         } ?: (compact to compactBody)
 
         val settingsWidth = 48f / hostScale
-        val withSettings = calendarHeader(context, width - settingsWidth, city, weekday, calendar, locale, appearance.showAppLogo)?.let { calendarHeader ->
-            // Let the gear use the header's padding if keeping it would cost prayer rows.
-            val paddedHeight = max(calendarHeader.height, settingsWidth + headerVerticalInsets)
-            val minimumHeight = max(calendarHeader.height, settingsWidth + headerDividerHeight)
-            listOf(paddedHeight, minimumHeight).distinct().firstNotNullOfOrNull { height ->
-                val header = calendarHeader.copy(height = height, settings = true)
-                val body = fitBody(context, width, size.height - header.height, statusHeight, grid, rows, appearance.showPrayerIcon)
-                (header to body).takeIf {
-                    if (body.rows.isEmpty()) originalBody.rows.isEmpty() && size.height - header.height >= 32f
-                    else body.rows.size >= originalBody.rows.size && body.nameLines >= originalBody.nameLines
+        // Full target first. A short header keeps a smaller gear instead of dropping the button.
+        fun withGear(gear: Float, grow: Boolean): Pair<Header, Body>? {
+            val fitted = calendarHeader(context, width - gear, city, weekday, calendar, locale, appearance.showAppLogo)
+                ?: return null
+            val heights = if (grow) {
+                listOf(
+                    max(fitted.height, gear + headerVerticalInsets),
+                    max(fitted.height, gear + headerDividerHeight),
+                ).distinct()
+            } else if (fitted.height <= originalHeader.height && gear <= originalHeader.height - headerDividerHeight) {
+                listOf(originalHeader.height)
+            } else {
+                emptyList()
+            }
+            return heights.firstNotNullOfOrNull { height ->
+                val candidate = fitted.copy(height = height, settings = true, gear = gear)
+                val fittedBody = fitBody(
+                    context, width, size.height - candidate.height, statusHeight, grid, rows, appearance.showPrayerIcon,
+                )
+                (candidate to fittedBody).takeIf {
+                    if (fittedBody.rows.isEmpty()) originalBody.rows.isEmpty() && size.height - candidate.height >= 32f
+                    else fittedBody.rows.size >= originalBody.rows.size && fittedBody.nameLines >= originalBody.nameLines
                 }
             }
         }
+        val clampedGear = min(settingsWidth, originalHeader.height - headerDividerHeight)
+        val withSettings = withGear(settingsWidth, grow = true)
+            ?: clampedGear.takeIf { it > 0f && it < settingsWidth }?.let { withGear(it, grow = false) }
         val (header, body) = withSettings ?: (originalHeader to originalBody)
+        val gear = if (header.settings) header.gear else settingsWidth
         views.setViewVisibility(R.id.widget_settings, if (header.settings) View.VISIBLE else View.GONE)
         if (header.settings) {
-            val padding = ((header.height - settingsWidth - headerDividerHeight) / 2).coerceIn(0f, headerVerticalPadding)
+            val padding = ((header.height - gear - headerDividerHeight) / 2).coerceIn(0f, headerVerticalPadding)
             views.setViewPadding(R.id.widget_list_header, dp(context, 13f), dp(context, padding), dp(context, 13f), dp(context, padding))
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            views.setViewLayoutWidth(R.id.widget_settings, settingsWidth, TypedValue.COMPLEX_UNIT_DIP)
-            views.setViewLayoutHeight(R.id.widget_settings, settingsWidth, TypedValue.COMPLEX_UNIT_DIP)
-            views.setViewLayoutWidth(R.id.widget_settings_gear, 26f / hostScale, TypedValue.COMPLEX_UNIT_DIP)
-            views.setViewLayoutHeight(R.id.widget_settings_gear, 26f / hostScale, TypedValue.COMPLEX_UNIT_DIP)
-            val gearPadding = dp(context, 5f / hostScale)
+            val inset = min(5f / hostScale, gear / 2f)
+            val icon = min(26f / hostScale, (gear - 2f * inset).coerceAtLeast(0f))
+            views.setViewLayoutWidth(R.id.widget_settings, gear, TypedValue.COMPLEX_UNIT_DIP)
+            views.setViewLayoutHeight(R.id.widget_settings, gear, TypedValue.COMPLEX_UNIT_DIP)
+            views.setViewLayoutWidth(R.id.widget_settings_gear, icon, TypedValue.COMPLEX_UNIT_DIP)
+            views.setViewLayoutHeight(R.id.widget_settings_gear, icon, TypedValue.COMPLEX_UNIT_DIP)
+            val gearPadding = dp(context, inset)
             views.setViewPadding(R.id.widget_settings_gear, gearPadding, gearPadding, gearPadding, gearPadding)
         }
         val night = appearance.theme == CountdownTheme.DARK ||
