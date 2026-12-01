@@ -12,7 +12,6 @@ const _ringingBell = AssetImage('$prayerAssets/ringing-bell-on.png');
 const _outlineBell = AssetImage('$prayerAssets/ringing-bell-off.png');
 const prayerReminderStripHeight = 21.0;
 const prayerReminderStripWidth = 60.0;
-const prayerReminderHitPad = 28.0;
 
 class PrayerReminderCard extends StatefulWidget {
   const PrayerReminderCard({
@@ -167,34 +166,29 @@ class _PrayerReminderCardState extends State<PrayerReminderCard>
             builder: (context, _) {
               final slide = _slide.value;
               final settled = slide == 0 || slide.abs() == 1;
-              final bells = Semantics(
-                button: slide == 0,
-                label: slide == 0 ? openLabel : null,
-                value: slide == 0 ? '${widget.enabled.length}/3' : null,
-                onTap: slide == 0 && _canInteract ? () => _go(1) : null,
-                child: GestureDetector(
-                  key: const ValueKey('prayer-reminder-bells'),
-                  behavior: HitTestBehavior.opaque,
-                  excludeFromSemantics: true,
-                  onTap: _tapBells,
-                  child: Padding(
-                    padding: const EdgeInsets.all(prayerReminderHitPad),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: SizedBox(
-                        width: prayerReminderStripWidth,
-                        height: prayerReminderStripHeight,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            for (final reminder in PrayerReminder.values)
-                              PrayerReminderBell(
-                                reminder,
-                                enabled: widget.enabled.contains(reminder),
-                                size: 18,
-                              ),
-                          ],
-                        ),
+              final bells = PrayerReminderLaunch(
+                onOpen: _tapBells,
+                child: Semantics(
+                  button: slide == 0,
+                  label: slide == 0 ? openLabel : null,
+                  value: slide == 0 ? '${widget.enabled.length}/3' : null,
+                  onTap: slide == 0 && _canInteract ? () => _go(1) : null,
+                  child: FittedBox(
+                    key: const ValueKey('prayer-reminder-bells'),
+                    fit: BoxFit.scaleDown,
+                    child: SizedBox(
+                      width: prayerReminderStripWidth,
+                      height: prayerReminderStripHeight,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          for (final reminder in PrayerReminder.values)
+                            PrayerReminderBell(
+                              reminder,
+                              enabled: widget.enabled.contains(reminder),
+                              size: 18,
+                            ),
+                        ],
                       ),
                     ),
                   ),
@@ -340,6 +334,20 @@ class _PrayerReminderCardState extends State<PrayerReminderCard>
       ),
     );
   }
+}
+
+class PrayerReminderLaunch extends StatelessWidget {
+  const PrayerReminderLaunch({
+    super.key,
+    required this.onOpen,
+    required this.child,
+  });
+
+  final VoidCallback onOpen;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
 }
 
 class PrayerReminderBell extends StatelessWidget {

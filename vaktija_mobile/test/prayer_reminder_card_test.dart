@@ -492,7 +492,15 @@ void main() {
     await showTimetable(reminders: false);
     final originalBadges = badgeBounds();
     await showTimetable(reminders: true);
-    expect(badgeBounds(), originalBadges);
+    final movedBadges = badgeBounds();
+    for (var index = 0; index < originalBadges.length; index++) {
+      expect(movedBadges[index].left, originalBadges[index].left);
+      expect(
+        movedBadges[index].width,
+        closeTo(originalBadges[index].width, .5),
+      );
+      expect(movedBadges[index].top, greaterThan(originalBadges[index].top));
+    }
   });
 
   testWidgets('whole-card taps and directional swipes leave scrolling safe', (
@@ -548,7 +556,6 @@ void main() {
     for (final location in <Offset Function()>[
       () => tester.getTopLeft(card) + const Offset(3, 3),
       () => tester.getCenter(find.text(labels.prayer(times.first))),
-      () => tester.getCenter(find.text(times.first.time)),
       () => tester.getCenter(
         find.descendant(of: card, matching: find.byType(Image)).first,
       ),
@@ -558,6 +565,26 @@ void main() {
       expect(back, findsNothing);
       expect(tester.getRect(card), bounds);
     }
+    Future<void> opens(Offset Function() at) async {
+      await tester.tapAt(at());
+      await tester.pumpAndSettle();
+      expect(back, findsOneWidget);
+      expect(tester.getRect(card), bounds);
+      await tester.drag(card, const Offset(120, 0));
+      await tester.pumpAndSettle();
+      expect(back, findsNothing);
+    }
+
+    final time = find.text(times.first.time);
+    await opens(() => tester.getCenter(time));
+    await opens(
+      () => tester.getCenter(
+        find.descendant(
+          of: card,
+          matching: find.textContaining(RegExp(r'^(za|prije|sada)')),
+        ),
+      ),
+    );
     await tester.tap(bells);
     await tester.pumpAndSettle();
     expect(back, findsOneWidget);
@@ -738,10 +765,17 @@ void main() {
     final card = find.byType(PrayerReminderCard).first;
     final open = find.bySemanticsLabel('Zora (sabah) · Obavijesti');
     final prayerName = find.text('Zora (sabah)');
+    final placed = tester.getRect(card);
     final clockRect = tester.getRect(clock);
-    expect(tester.getRect(card), originalBounds);
-    expect(clockRect, originalClock);
-    expect(tester.getTopLeft(sunrise), sunrisePosition);
+    expect(placed.left, originalBounds.left);
+    expect(placed.top, originalBounds.top);
+    expect(placed.right, originalBounds.right);
+    expect(placed.height, greaterThan(originalBounds.height));
+    final sunriseAfter = tester.getTopLeft(sunrise);
+    expect(sunriseAfter.dx, sunrisePosition.dx);
+    expect(sunriseAfter.dy, greaterThan(sunrisePosition.dy));
+    expect(clockRect.right, closeTo(originalClock.right, .5));
+    expect(clockRect.top, greaterThan(originalClock.top));
     final frontBells = find.descendant(
       of: open,
       matching: find.byType(PrayerReminderBell),
@@ -756,19 +790,21 @@ void main() {
     final nameRect = tester.getRect(prayerName);
     for (final bell in bellRects) {
       expect(bell.overlaps(nameRect), isFalse);
-      expect(bell.right, lessThan(clockRect.left));
+      expect(bell.overlaps(clockRect), isFalse);
+      expect(bell.bottom, lessThanOrEqualTo(clockRect.top + 1));
     }
+    expect(bellRects.last.right, closeTo(clockRect.right, 2));
     await tester.tapAt(tester.getBottomLeft(card) + const Offset(2, -2));
     await tester.pumpAndSettle();
     expect(find.text('10 min prije'), findsNothing);
     await tester.tap(open);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 150));
-    expect(tester.getRect(card), originalBounds);
-    expect(tester.getTopLeft(sunrise), sunrisePosition);
+    expect(tester.getRect(card), placed);
+    expect(tester.getTopLeft(sunrise), sunriseAfter);
     await tester.pumpAndSettle();
-    expect(tester.getRect(card), originalBounds);
-    expect(tester.getTopLeft(sunrise), sunrisePosition);
+    expect(tester.getRect(card), placed);
+    expect(tester.getTopLeft(sunrise), sunriseAfter);
     expect(find.text('10 min prije'), findsOneWidget);
     expect(find.text('Zora (sabah) · Obavijesti'), findsOneWidget);
 
@@ -799,7 +835,7 @@ void main() {
       (tester.widget<Image>(artwork).image as AssetImage).assetName,
       endsWith('ringing-bell-on.png'),
     );
-    expect(tester.getRect(card), originalBounds);
+    expect(tester.getRect(card), placed);
     await tester.pump(const Duration(milliseconds: 125));
     expect(
       tester.widget<Transform>(bellMotion).transform.entry(1, 0),
@@ -808,7 +844,7 @@ void main() {
     await tester.drag(card, const Offset(120, 0));
     await tester.pumpAndSettle();
     expect(tester.getSemantics(open).getSemanticsData().value, '1/3');
-    expect(tester.getRect(card), originalBounds);
+    expect(tester.getRect(card), placed);
 
     await tester.tap(open);
     await tester.pumpAndSettle();
@@ -872,7 +908,10 @@ void main() {
           tester.getTopLeft(find.byWidget(element.widget)).dx,
       ];
       expect(lefts.length, greaterThan(1));
-      expect(lefts.every((left) => (left - lefts.first).abs() < 0.5), isTrue);
+      expect(
+        lefts.every((left) => (left - lefts.first).abs() < 0.5),
+        isTrue,
+      );
     }
 
     await pump(true);
