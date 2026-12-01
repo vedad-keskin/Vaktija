@@ -318,15 +318,16 @@ class _WidgetsPageState extends State<WidgetsPage> with WidgetsBindingObserver {
                     style: TextStyle(color: colors.secondary, fontSize: 14),
                   ),
                   const SizedBox(height: 14),
-                  OutlinedButton.icon(
+                  FilledButton.icon(
                     key: ValueKey('customize-$layout'),
                     onPressed: _opening || loading
                         ? null
                         : () => _customize(layout),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: colors.accent,
-                      side: BorderSide(color: colors.border),
-                      minimumSize: const Size(0, 48),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: colors.heroGold,
+                      foregroundColor: colors.sky,
+                      minimumSize: const Size.fromHeight(48),
+                      textStyle: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                     icon: const Icon(Icons.tune_rounded, size: 18),
                     label: Text(

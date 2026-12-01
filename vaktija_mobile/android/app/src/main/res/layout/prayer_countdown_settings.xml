@@ -421,11 +421,10 @@
     </ScrollView>
     <Button
         android:id="@+id/widget_add_to_home"
+        style="@style/WidgetGoldButton"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_margin="16dp"
-        android:minHeight="48dp"
         android:text="@string/widget_add_to_home"
-        android:textAllCaps="false"
         android:visibility="gone" />
 </LinearLayout>

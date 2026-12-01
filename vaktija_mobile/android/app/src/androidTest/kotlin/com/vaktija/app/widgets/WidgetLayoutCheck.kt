@@ -122,6 +122,38 @@ internal object WidgetLayoutCheck {
             }
             check(counts.zipWithNext().all { (a, b) -> a < b }) { "Ring cache reused wrong thickness: $counts" }
             check(cases == 24)
+            val stripAppearance = original.copy(showPrayerIcon = true, includeNightTimes = true)
+            fun place(size: SizeF): View {
+                val root = PrayerWidgetRenderer.timetablePreview(context, preferences, -1, size, 1f, true, stripAppearance)
+                    .apply(context, FrameLayout(context))
+                val density = context.resources.displayMetrics.density
+                val w = (size.width * density).roundToInt()
+                val h = (size.height * density).roundToInt()
+                root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+                root.layout(0, 0, w, h)
+                return root
+            }
+            val strip = place(SizeF(360f, 100f))
+            val stripTiles = collect(strip, R.id.widget_prayer_row)
+            check(stripTiles.size == 6) { "4×1 grid must keep the six daily prayers" }
+            check(collect(strip, R.id.widget_grid_left).size == 3) { "4×1 grid must stay three rows" }
+            for (tile in stripTiles) {
+                val name = tile.findViewById<View>(R.id.widget_prayer_name)
+                val time = tile.findViewById<View>(R.id.widget_prayer_time)
+                check(name.width > 0 && time.width > 0 && time.left >= name.right - 1 && name.top < time.bottom && time.top < name.bottom) {
+                    "4×1 prayer must be name and time on one line"
+                }
+                check(tile.findViewById<View>(R.id.widget_prayer_icon) == null) { "4×1 grid hides prayer pictures" }
+            }
+            val city = strip.findViewById<ImageView>(R.id.widget_city)
+            val dateView = strip.findViewById<ImageView>(R.id.widget_date)
+            check(city.visibility == View.VISIBLE && city.drawable != null) { "4×1 header must show the city" }
+            check(dateView.visibility == View.VISIBLE && dateView.drawable != null) { "4×1 header must show the date" }
+            check(strip.findViewById<View>(R.id.widget_weekday).visibility != View.VISIBLE) { "4×1 header is one line" }
+            val cramped = place(SizeF(360f, 48f))
+            check(cramped.findViewById<View>(R.id.widget_state).visibility == View.VISIBLE) { "Shorter than the strip shows resize" }
+            check(collect(cramped, R.id.widget_prayer_row).isEmpty()) { "Shorter than the strip must not clip prayers" }
         } finally {
             preferences.edit().clear().commit()
         }

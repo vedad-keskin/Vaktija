@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="widget_gold_button">#F4D38C</color>
+    <color name="widget_gold_button_text">#032C28</color>
     <color name="countdown_settings_card">#0C2D28</color>
     <color name="countdown_settings_border">#2C4840</color>
     <item type="drawable" name="countdown_settings_horizon">@drawable/widget_horizon</item>

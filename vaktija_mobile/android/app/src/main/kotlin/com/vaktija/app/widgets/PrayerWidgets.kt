@@ -186,7 +186,7 @@ internal object PrayerWidgetRenderer {
 
     private data class Body(
         val dense: Boolean, val showIcon: Boolean, val nameWidth: Float, val rows: List<WidgetPrayer>,
-        val nameLines: Int = Int.MAX_VALUE, val timeWidth: Float = 0f,
+        val nameLines: Int = Int.MAX_VALUE, val timeWidth: Float = 0f, val inline: Boolean = false,
     )
 
     fun refreshInstalled(context: Context) {
@@ -492,7 +492,9 @@ internal object PrayerWidgetRenderer {
             nextPrayer -> localized.getString(R.string.widget_timetable_next_label) to appearance.highlightNextColor
             else -> null to appearance.highlightNextColor
         }
-        views.setViewPadding(R.id.widget_rows, dp(context, 13f), dp(context, if (dense) 2f else 5f), dp(context, 13f), dp(context, if (dense) 6f else 11f))
+        views.setViewPadding(R.id.widget_rows, dp(context, 13f),
+            dp(context, if (body.inline) 0f else if (dense) 2f else 5f), dp(context, 13f),
+            dp(context, if (body.inline) 0f else if (dense) 6f else 11f))
         if (grid) {
             val pairs = visible.chunked(2)
             for ((index, pair) in pairs.withIndex()) {
@@ -500,13 +502,13 @@ internal object PrayerWidgetRenderer {
                 val (leftLabel, leftColor) = highlight(pair[0])
                 row.addView(R.id.widget_grid_left, prayerView(
                     context, pair[0], true, nameWidth, body.timeWidth, dense, showIcon, nameLines, appearance.theme, preview,
-                    leftLabel, leftColor,
+                    leftLabel, leftColor, body.inline,
                 ))
                 pair.getOrNull(1)?.let { prayer ->
                     val (label, color) = highlight(prayer)
                     row.addView(R.id.widget_grid_right, prayerView(
                         context, prayer, true, nameWidth, body.timeWidth, dense, showIcon, nameLines, appearance.theme, preview,
-                        label, color,
+                        label, color, body.inline,
                     ))
                 }
                 for (viewId in listOf(R.id.widget_grid_divider, R.id.widget_grid_column_divider)) {
@@ -521,7 +523,7 @@ internal object PrayerWidgetRenderer {
                 val (label, color) = highlight(prayer)
                 val row = prayerView(context, prayer, false, nameWidth, body.timeWidth, dense, showIcon, nameLines,
                     theme = appearance.theme, preview = preview, highlightLabel = label,
-                    highlightColor = color)
+                    highlightColor = color, inline = false)
                 row.setViewVisibility(R.id.widget_list_divider, if (index == visible.lastIndex) View.GONE else View.VISIBLE)
                 views.addView(R.id.widget_rows, row)
             }
@@ -596,37 +598,59 @@ internal object PrayerWidgetRenderer {
         val nameWidth = if (grid) (width - 27f) / 2f - 16f - (if (showIcon) 33f else 0f)
             else width - 39f - (if (showIcon) 36f else 0f) - minimumTimeWidth
         val blank = Body(dense, showIcon, nameWidth, emptyList(), timeWidth = minimumTimeWidth)
-        if (rows.isEmpty() || nameWidth < 30f || (grid && nameWidth < minimumTimeWidth)) return blank
-
-        val timeHeight = textHeight(context, "23:59", timeSize, minimumTimeWidth, 700, includePad = true)
-        fun rowHeight(nameHeight: Float): Float = when {
-            grid && dense -> max(36f, nameHeight + timeHeight)
-            grid -> max(40f, nameHeight + timeHeight + 8f)
-            dense -> max(26f, max(nameHeight, timeHeight) + 1f)
-            else -> max(39f, max(nameHeight, timeHeight) + 11f)
-        }
-        val heights = rows.associateWith { rowHeight(textHeight(context, it.name, nameSize, nameWidth, 400, includePad = true)) }
-        val availableHeight = height - statusHeight - if (dense) 8f else 16f
-        fun fits(entries: List<WidgetPrayer>, rowHeight: Float): Boolean {
-            val rowCount = if (grid) ceil(entries.size / 2f) else entries.size.toFloat()
-            return entries.isNotEmpty() && availableHeight >= rowCount * (rowHeight + if (grid) 1f else 0f)
-        }
-
-        if (fits(rows, heights.values.max())) return blank.copy(rows = rows)
         val primaryRows = rows.filter { it.kind != "midnight" && it.kind != "lastthird" }
-        if (fits(primaryRows, primaryRows.maxOfOrNull { heights.getValue(it) } ?: 0f)) return blank.copy(rows = primaryRows)
+        if (rows.isNotEmpty() && nameWidth >= 30f && (!grid || nameWidth >= minimumTimeWidth)) {
+            val timeHeight = textHeight(context, "23:59", timeSize, minimumTimeWidth, 700, includePad = true)
+            fun rowHeight(nameHeight: Float): Float = when {
+                grid && dense -> max(36f, nameHeight + timeHeight)
+                grid -> max(40f, nameHeight + timeHeight + 8f)
+                dense -> max(26f, max(nameHeight, timeHeight) + 1f)
+                else -> max(39f, max(nameHeight, timeHeight) + 11f)
+            }
+            val heights = rows.associateWith { rowHeight(textHeight(context, it.name, nameSize, nameWidth, 400, includePad = true)) }
+            val availableHeight = height - statusHeight - if (dense) 8f else 16f
+            fun fits(entries: List<WidgetPrayer>, rowHeight: Float): Boolean {
+                val rowCount = if (grid) ceil(entries.size / 2f) else entries.size.toFloat()
+                return entries.isNotEmpty() && availableHeight >= rowCount * (rowHeight + if (grid) 1f else 0f)
+            }
 
-        // A narrow tile can give the time a full line even when its name has to be ellipsized.
-        val oneLineHeight = textHeight(context, "Ag", nameSize, nameWidth, 400, includePad = true)
-        return if (dense && fits(primaryRows, rowHeight(oneLineHeight))) blank.copy(rows = primaryRows, nameLines = 1) else blank
+            if (fits(rows, heights.values.max())) return blank.copy(rows = rows)
+            if (fits(primaryRows, primaryRows.maxOfOrNull { heights.getValue(it) } ?: 0f)) return blank.copy(rows = primaryRows)
+
+            // A narrow tile can give the time a full line even when its name has to be ellipsized.
+            val oneLineHeight = textHeight(context, "Ag", nameSize, nameWidth, 400, includePad = true)
+            if (dense && fits(primaryRows, rowHeight(oneLineHeight))) return blank.copy(rows = primaryRows, nameLines = 1)
+        }
+        if (!grid || primaryRows.isEmpty()) return blank
+        // One home-screen row: name and time share a line, so the stacked 36dp floor can go.
+        val inlineTimeSize = 13f
+        val inlineNameSize = 12f
+        val inlineBaseline = measure(context, "23:59", inlineTimeSize, 700)
+        val inlineWider = primaryRows.mapNotNull { it.time }.filterNot { timePattern.matches(it) }
+            .maxOfOrNull { measure(context, it, inlineTimeSize, 700) }
+        val inlineTimeWidth = max(inlineBaseline, inlineWider ?: inlineBaseline) + 2f
+        val inlineNameWidth = (width - 27f) / 2f - 20f - inlineTimeWidth
+        if (inlineNameWidth < 24f) return blank
+        val line = max(
+            textHeight(context, "Ag", inlineNameSize, inlineNameWidth, 400, includePad = true),
+            textHeight(context, "23:59", inlineTimeSize, inlineTimeWidth, 700, includePad = true),
+        )
+        val rowCount = ceil(primaryRows.size / 2f)
+        return if (height - statusHeight >= rowCount * (line + 1f))
+            Body(true, false, inlineNameWidth, primaryRows, nameLines = 1, timeWidth = inlineTimeWidth, inline = true)
+        else blank
     }
 
     private fun prayerView(
         context: Context, prayer: WidgetPrayer, grid: Boolean, nameWidth: Float, timeWidth: Float,
         dense: Boolean, showIcon: Boolean, nameLines: Int, theme: CountdownTheme, preview: Boolean,
-        highlightLabel: String?, highlightColor: CountdownRingColor,
+        highlightLabel: String?, highlightColor: CountdownRingColor, inline: Boolean,
     ): RemoteViews {
-        val views = RemoteViews(context.packageName, if (grid) R.layout.prayer_widget_tile else R.layout.prayer_widget_list_row)
+        val views = RemoteViews(context.packageName, when {
+            inline -> R.layout.prayer_widget_tile_inline
+            grid -> R.layout.prayer_widget_tile
+            else -> R.layout.prayer_widget_list_row
+        })
         val panelId = if (grid) R.id.widget_prayer_row else R.id.widget_prayer_content
         views.setInt(panelId, "setBackgroundResource", if (highlightLabel != null) R.drawable.widget_next_prayer_highlight else 0)
         if (highlightLabel != null) {
@@ -642,16 +666,26 @@ internal object PrayerWidgetRenderer {
             }
         }
         val index = kinds.indexOf(prayer.kind)
-        views.setViewVisibility(R.id.widget_prayer_icon, if (showIcon) View.VISIBLE else View.GONE)
-        if (dense) {
+        if (!inline) {
+            views.setViewVisibility(R.id.widget_prayer_icon, if (showIcon) View.VISIBLE else View.GONE)
+            if (showIcon) views.setImageViewBitmap(R.id.widget_prayer_icon, image(context, icons[index], 26f, 27f))
+        }
+        if (inline) views.setViewPadding(R.id.widget_prayer_row, dp(context, 8f), 0, dp(context, 8f), 0)
+        else if (dense) {
             if (grid) views.setViewPadding(R.id.widget_prayer_row, dp(context, 8f), 0, dp(context, 8f), 0)
             else views.setViewPadding(R.id.widget_prayer_content, 0, 0, 0, 0)
         }
-        if (showIcon) {
-            views.setImageViewBitmap(R.id.widget_prayer_icon, image(context, icons[index], 26f, 27f))
+        val nameSize = when {
+            inline || grid && dense -> 12f
+            grid -> 13f
+            dense -> 14f
+            else -> 16f
         }
-        val nameSize = if (grid) { if (dense) 12f else 13f } else if (dense) 14f else 16f
-        val timeSize = if (dense) 16f else 21f
+        val timeSize = when {
+            inline -> 13f
+            dense -> 16f
+            else -> 21f
+        }
         views.setImageViewBitmap(R.id.widget_prayer_name, textBitmap(context, prayer.name, nameSize, nameWidth,
             maxLines = nameLines, weight = 400))
         views.setImageViewBitmap(R.id.widget_prayer_time, textBitmap(context, prayer.time ?: "—", timeSize,
