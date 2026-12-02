@@ -177,6 +177,9 @@ class PrayerLabels {
 
   String operator [](String key) => _values[key] as String;
 
+  String month(int number) => _values['monthNames'][number - 1] as String;
+  String weekday(int number) => _values['dayNames'][number % 7] as String;
+
   String get enterFullscreen => bosnian ? 'Cijeli ekran' : 'Fullscreen';
 
   String get exitFullscreen =>

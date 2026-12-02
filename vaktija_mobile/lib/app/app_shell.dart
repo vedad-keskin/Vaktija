@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
 
+import '../features/calendar/calendar_page.dart';
 import '../features/duas/dua_catalog.dart';
 import '../features/duas/duas_page.dart';
 import '../features/notifications/notifications_page.dart';
@@ -563,6 +564,19 @@ class _AppShellState extends State<AppShell>
                                     bookmarks: _bookmarksFor(collection),
                                     onSaveBookmarks: (ids) =>
                                         _saveBookmarks(collection, ids),
+                                    onBack: () => _selectSection(
+                                      MobileSection.prayerTimes,
+                                    ),
+                                  )
+                                else if (section == _section &&
+                                    section == MobileSection.calendar)
+                                  CalendarPage(
+                                    header: sectionHeader,
+                                    repository: widget.repository,
+                                    city: _city,
+                                    method: _method,
+                                    labels: labels,
+                                    hour12: _hour12,
                                     onBack: () => _selectSection(
                                       MobileSection.prayerTimes,
                                     ),

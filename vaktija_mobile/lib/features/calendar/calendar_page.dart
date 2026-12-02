@@ -1,0 +1,994 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../../app/method_choice.dart';
+import '../../app/vaktija_dialog.dart';
+import '../../app/vaktija_ornaments.dart';
+import '../../app/vaktija_palette.dart';
+import '../prayer_times/prayer_repository.dart';
+import '../prayer_times/timetable.dart';
+import 'occasions.dart';
+
+class CalendarPage extends StatefulWidget {
+  const CalendarPage({
+    super.key,
+    required this.header,
+    required this.repository,
+    required this.city,
+    required this.method,
+    required this.labels,
+    required this.onBack,
+    this.hour12 = false,
+    this.occasions,
+  });
+  final Widget header;
+  final PrayerRepository repository;
+  final PrayerCity city;
+  final PrayerMethod? method;
+  final PrayerLabels labels;
+  final VoidCallback onBack;
+  final bool hour12;
+  final OccasionRepository? occasions;
+
+  @override
+  State<CalendarPage> createState() => _CalendarPageState();
+}
+
+class _CalendarPageState extends State<CalendarPage>
+    with WidgetsBindingObserver {
+  late final OccasionRepository _occasions =
+      widget.occasions ?? OccasionRepository(widget.repository.preferences);
+  final _scroll = ScrollController();
+  late DateTime _now, _selected, _month;
+  late Future<List<PrayerTime>> _times;
+  List<PrayerTime> _todayTimes = [];
+  Timer? _clock;
+  bool _ready = false;
+  bool _openingError = false;
+  String _copy(String bs, String en) => widget.labels.bosnian ? bs : en;
+  DateTime get _today => calendarDate(_now);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _now = widget.repository.now();
+    _selected = _today;
+    _month = DateTime.utc(_selected.year, _selected.month);
+    _loadTimes();
+    _occasions.addListener(_changed);
+    unawaited(_open());
+    _clock = Timer.periodic(const Duration(minutes: 1), (_) => _tick());
+  }
+
+  Future<void> _open() async {
+    try {
+      await _occasions.open();
+      if (!mounted) return;
+      setState(() {
+        _ready = true;
+        _openingError = false;
+      });
+      _refreshYears();
+    } catch (_) {
+      if (mounted) setState(() => _openingError = true);
+    }
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  void _tick() {
+    final now = widget.repository.now();
+    final newDay = dayKey(now) != dayKey(_now);
+    if (!mounted) return;
+    setState(() => _now = now);
+    if (newDay) {
+      _loadToday();
+      _refreshYears();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _clock?.cancel();
+    if (state == AppLifecycleState.resumed) {
+      _tick();
+      _refreshYears();
+      _clock = Timer.periodic(const Duration(minutes: 1), (_) => _tick());
+    }
+  }
+
+  @override
+  void didUpdateWidget(CalendarPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.city != widget.city ||
+        oldWidget.method != widget.method ||
+        oldWidget.repository != widget.repository) {
+      _loadTimes();
+    }
+  }
+
+  Future<void> _loadToday() async {
+    final method = widget.method;
+    if (method == null) return;
+    final city = widget.city;
+    final day = _today;
+    try {
+      final times = await widget.repository.load(city, method, day);
+      if (mounted &&
+          city == widget.city &&
+          method == widget.method &&
+          day == _today) {
+        setState(() => _todayTimes = times);
+      }
+    } catch (_) {
+      /* The selected-day timetable has its own retry action. */
+    }
+  }
+
+  void _loadTimes() {
+    _todayTimes = [];
+    unawaited(_loadToday());
+    _times = _dayTimes(_selected);
+  }
+
+  Future<List<PrayerTime>> _dayTimes(DateTime day) async {
+    final method = widget.method;
+    if (method == null) return [];
+    final (yesterday, today) = await (
+      widget.repository.load(
+        widget.city,
+        method,
+        day.subtract(const Duration(days: 1)),
+      ),
+      widget.repository.load(widget.city, method, day),
+    ).wait;
+    return calendarTimetable(day, yesterday: yesterday, today: today);
+  }
+
+  void _refreshYears({bool force = false}) {
+    if (!_ready) return;
+    for (final year in {
+      _today.year,
+      _today.year + 1,
+      _month.year - 1,
+      _month.year,
+      _month.year + 1,
+    }) {
+      unawaited(_occasions.refresh(year, _now, force: force));
+    }
+  }
+
+  void _select(DateTime day, {bool reveal = false}) {
+    setState(() {
+      _selected = calendarDate(day);
+      _month = DateTime.utc(day.year, day.month);
+      _times = _dayTimes(_selected);
+    });
+    _refreshYears();
+    if (reveal && _scroll.hasClients) {
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _scroll.jumpTo(0);
+      } else {
+        unawaited(
+          _scroll.animateTo(
+            0,
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOut,
+          ),
+        );
+      }
+    }
+  }
+
+  void _move(int offset) {
+    final month = DateTime.utc(_month.year, _month.month + offset);
+    if (month.year < 1900 || month.year > 2100) return;
+    final last = DateTime.utc(month.year, month.month + 1, 0).day;
+    _select(
+      DateTime.utc(month.year, month.month, math.min(_selected.day, last)),
+    );
+  }
+
+  void _selectKind(OccasionKind kind, List<Occasion> events) {
+    final matches = events.where((event) => event.kind == kind);
+    final event =
+        matches.where((event) => event.contains(_selected)).firstOrNull ??
+        matches.where(_upcoming).firstOrNull ??
+        matches.lastOrNull;
+    if (event != null) _select(event.start, reveal: true);
+  }
+
+  Future<void> _chooseMonth() async {
+    var year = _month.year;
+    final chosen = await showDialog<DateTime>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => VaktijaDialog(
+          title: _copy('Odaberi mjesec', 'Choose month'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<int>(
+                key: ValueKey(year),
+                initialValue: year,
+                decoration: InputDecoration(labelText: _copy('Godina', 'Year')),
+                items: [
+                  for (var value = 1900; value <= 2100; value++)
+                    DropdownMenuItem(value: value, child: Text('$value')),
+                ],
+                onChanged: (value) {
+                  if (value != null) update(() => year = value);
+                },
+              ),
+              const SizedBox(height: 16),
+              for (var row = 0; row < 4; row++)
+                Row(
+                  children: [
+                    for (var col = 1; col <= 3; col++)
+                      Expanded(
+                        child: TextButton(
+                          onPressed: () => Navigator.pop(
+                            context,
+                            DateTime.utc(year, row * 3 + col),
+                          ),
+                          child: Text(
+                            widget.labels.month(row * 3 + col),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(_copy('Odustani', 'Cancel')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (mounted && chosen != null) _select(chosen);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _clock?.cancel();
+    _scroll.dispose();
+    _occasions.removeListener(_changed);
+    if (widget.occasions == null) _occasions.dispose();
+    super.dispose();
+  }
+
+  Color _color(OccasionKind kind) {
+    final palette = VaktijaPalette.of(context);
+    return switch (kind) {
+      OccasionKind.ramadan => Color(palette.dark ? 0xff71d99f : 0xff146c43),
+      OccasionKind.qadr => Color(palette.dark ? 0xfff7ce53 : 0xff997000),
+      OccasionKind.fitr => Color(palette.dark ? 0xff7cafff : 0xff165fce),
+      OccasionKind.arafah => Color(palette.dark ? 0xffffad66 : 0xffba4c00),
+      OccasionKind.adha => Color(palette.dark ? 0xffc59aff : 0xff7936c1),
+      OccasionKind.ashura => Color(palette.dark ? 0xffff858b : 0xffbd3038),
+      OccasionKind.rajab => Color(palette.dark ? 0xff4dd4e3 : 0xff007a89),
+    };
+  }
+
+  String _date(DateTime day) => widget.labels.bosnian
+      ? '${day.day}. ${widget.labels.month(day.month)} ${day.year}.'
+      : '${day.day} ${widget.labels.month(day.month)} ${day.year}';
+
+  String _eventDate(Occasion event) {
+    if (event.evening) {
+      return '${_date(event.start)} · ${_copy('uvečer', 'evening')}';
+    }
+    if (event.end == null) {
+      return '${_date(event.start)} · ${_copy('početak; kraj još nije objavljen', 'start; end not yet published')}';
+    }
+    if (event.start == event.end) return _date(event.start);
+    if (event.start.year == event.end!.year &&
+        event.start.month == event.end!.month) {
+      return '${event.start.day}–${_date(event.end!)}';
+    }
+    return '${_date(event.start)} – ${_date(event.end!)}';
+  }
+
+  DateTime? _todayPrayer(PrayerKind kind) {
+    for (final time in _todayTimes) {
+      if (time.kind == kind) return time.at;
+    }
+    return null;
+  }
+
+  bool _upcoming(Occasion event) {
+    final horizon = DateTime.utc(_today.year + 1, _today.month, _today.day);
+    if (event.start.isAfter(horizon)) return false;
+    if (!(event.end ?? event.start).isBefore(_today)) return true;
+    return event.evening &&
+        event.start.add(const Duration(days: 1)) == _today &&
+        (_todayPrayer(PrayerKind.fajr)?.isAfter(_now) ?? false);
+  }
+
+  bool _ongoing(Occasion event) {
+    if (event.evening) {
+      if (event.start == _today) {
+        return _todayPrayer(PrayerKind.maghrib)?.isBefore(_now) ?? false;
+      }
+      return event.start.add(const Duration(days: 1)) == _today &&
+          (_todayPrayer(PrayerKind.fajr)?.isAfter(_now) ?? false);
+    }
+    return event.contains(_today);
+  }
+
+  Widget _panel(Widget child, {Key? key}) {
+    final colors = VaktijaPalette.of(context);
+    return Material(
+      key: key,
+      color: colors.panel,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: colors.border),
+      ),
+      child: Padding(padding: const EdgeInsets.all(14), child: child),
+    );
+  }
+
+  Widget _heading(String title) => Text(
+    title,
+    style: TextStyle(
+      fontFamily: 'Cormorant Garamond',
+      fontSize: 26,
+      height: 1.15,
+      fontWeight: FontWeight.w600,
+      color: VaktijaPalette.of(context).heroText,
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = VaktijaPalette.of(context);
+    final events = _occasions.occasions;
+    final selectedEvents = events
+        .where((event) => event.contains(_selected))
+        .toList();
+    final upcoming = events.where(_upcoming).toList()
+      ..sort((a, b) {
+        final active = (_ongoing(a) ? 0 : 1).compareTo(_ongoing(b) ? 0 : 1);
+        return active != 0 ? active : a.start.compareTo(b.start);
+      });
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final gutter = math.max(12.0, (bounds.maxWidth - 700) / 2);
+        return CustomScrollView(
+          controller: _scroll,
+          slivers: [
+            SliverToBoxAdapter(child: widget.header),
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(gutter, 22, gutter, 32),
+              sliver: SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 48),
+                          child: Semantics(
+                            header: true,
+                            child: Text(
+                              _copy('Kalendar', 'Calendar'),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontFamily: 'Cormorant Garamond',
+                                fontSize: 36,
+                                fontWeight: FontWeight.w600,
+                                height: 1.1,
+                                color: colors.heroText,
+                              ),
+                            ),
+                          ),
+                        ),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: IconButton(
+                            tooltip: _copy(
+                              'Nazad na vaktiju',
+                              'Back to prayer times',
+                            ),
+                            onPressed: widget.onBack,
+                            color: colors.secondary,
+                            icon: const Icon(
+                              Icons.arrow_back_rounded,
+                              size: 22,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: VaktijaDivider(width: 140),
+                    ),
+                    Text(
+                      _copy(
+                        'Namaska vremena i odabrani datumi',
+                        'Prayer times and selected occasions',
+                      ),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: colors.secondary, fontSize: 14),
+                    ),
+                    const SizedBox(height: 20),
+                    _calendar(events),
+                    const SizedBox(height: 20),
+                    _panel(
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _heading(widget.labels.date(_selected)),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${widget.city.name}${widget.method == null ? '' : ' · ${methodTitle(widget.labels, widget.method!)}'}',
+                            style: TextStyle(
+                              color: colors.secondary,
+                              fontSize: 13,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          FutureBuilder<List<PrayerTime>>(
+                            future: _times,
+                            builder: (context, snapshot) {
+                              if (snapshot.connectionState !=
+                                  ConnectionState.done) {
+                                return const Padding(
+                                  padding: EdgeInsets.all(16),
+                                  child: Center(
+                                    child: CircularProgressIndicator(),
+                                  ),
+                                );
+                              }
+                              if (snapshot.hasError) {
+                                return Column(
+                                  children: [
+                                    Text(
+                                      _copy(
+                                        'Namaska vremena nisu dostupna.',
+                                        'Prayer times are unavailable.',
+                                      ),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => setState(
+                                        () => _times = _dayTimes(_selected),
+                                      ),
+                                      child: Text(
+                                        _copy('Pokušaj ponovo', 'Try again'),
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              }
+                              if (snapshot.data!.isEmpty) {
+                                return Text(
+                                  _copy(
+                                    'Odaberite metodu u meniju.',
+                                    'Choose a method in the menu.',
+                                  ),
+                                );
+                              }
+                              return Column(
+                                children: [
+                                  for (final time in snapshot.data!) ...[
+                                    Divider(
+                                      height: 1,
+                                      thickness: 1,
+                                      color: colors.border,
+                                    ),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 2,
+                                      ),
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          minHeight: 48,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                widget.labels.prayer(time),
+                                                style: TextStyle(
+                                                  color: colors.text,
+                                                  fontSize: 15,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Flexible(
+                                              child: Text(
+                                                formatClock(
+                                                  time.at,
+                                                  hour12: widget.hour12,
+                                                ),
+                                                textAlign: TextAlign.right,
+                                                style: TextStyle(
+                                                  color: colors.text,
+                                                  fontSize: 15,
+                                                  fontWeight: FontWeight.w600,
+                                                  fontFeatures: const [
+                                                    FontFeature.tabularFigures(),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              );
+                            },
+                          ),
+                          if (selectedEvents.isNotEmpty) ...[
+                            Divider(
+                              height: 24,
+                              thickness: 1,
+                              color: colors.border,
+                            ),
+                            for (final event in selectedEvents)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: _occasionRow(event, highlighted: true),
+                              ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    _heading(_copy('Predstojeći datumi', 'Upcoming occasions')),
+                    const SizedBox(height: 4),
+                    Text(
+                      _copy('U narednih 12 mjeseci', 'Over the next 12 months'),
+                      style: TextStyle(color: colors.secondary, fontSize: 13),
+                    ),
+                    const SizedBox(height: 8),
+                    _sourceNote(),
+                    const SizedBox(height: 12),
+                    if (upcoming.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Text(
+                          _copy(
+                            'Datumi za ovaj period još nisu dostupni.',
+                            'Dates for this period are not yet available.',
+                          ),
+                          style: TextStyle(color: colors.secondary),
+                        ),
+                      )
+                    else
+                      _panel(
+                        Column(
+                          children: [
+                            for (final (index, event) in upcoming.indexed) ...[
+                              if (index > 0)
+                                Divider(color: colors.border, height: 20),
+                              InkWell(
+                                key: ValueKey('upcoming.${event.id}'),
+                                borderRadius: BorderRadius.circular(10),
+                                onTap: () => _select(event.start, reveal: true),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 6,
+                                  ),
+                                  child: _occasionRow(
+                                    event,
+                                    upcoming: true,
+                                    highlighted: event.contains(_selected),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _calendar(List<Occasion> events) {
+    final colors = VaktijaPalette.of(context);
+    final first = DateTime.utc(_month.year, _month.month);
+    final count = DateTime.utc(_month.year, _month.month + 1, 0).day;
+    final offset = first.weekday - 1;
+    final rows = (offset + count + 6) ~/ 7;
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    return _panel(
+      key: const ValueKey('calendar-grid'),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              IconButton(
+                tooltip: _copy('Prethodni mjesec', 'Previous month'),
+                onPressed: () => _move(-1),
+                color: colors.secondary,
+                icon: const Icon(Icons.chevron_left_rounded),
+              ),
+              Expanded(
+                child: TextButton(
+                  key: const ValueKey('calendar-month-picker'),
+                  onPressed: _chooseMonth,
+                  child: Text(
+                    '${widget.labels.month(_month.month)} ${_month.year}',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'Cormorant Garamond',
+                      fontSize: 25,
+                      fontWeight: FontWeight.w600,
+                      color: colors.heroText,
+                    ),
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: _copy('Sljedeći mjesec', 'Next month'),
+                onPressed: () => _move(1),
+                color: colors.secondary,
+                icon: const Icon(Icons.chevron_right_rounded),
+              ),
+            ],
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () => _select(_today),
+              icon: const Icon(Icons.today_outlined, size: 16),
+              label: Text(_copy('Danas', 'Today')),
+            ),
+          ),
+          Row(
+            children: [
+              for (var day = 1; day <= 7; day++)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      widget.labels.weekday(day).substring(0, 2).toUpperCase(),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: colors.muted,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          for (var row = 0; row < rows; row++)
+            Row(
+              children: [
+                for (var col = 0; col < 7; col++)
+                  Expanded(
+                    child: SizedBox(
+                      height: 52 * math.max(1.0, math.min(scale, 1.6)),
+                      child:
+                          row * 7 + col < offset ||
+                              row * 7 + col >= offset + count
+                          ? null
+                          : _dayCell(
+                              DateTime.utc(
+                                first.year,
+                                first.month,
+                                row * 7 + col - offset + 1,
+                              ),
+                              events,
+                            ),
+                    ),
+                  ),
+              ],
+            ),
+          Divider(height: 26, color: colors.border),
+          Wrap(
+            spacing: 12,
+            runSpacing: 9,
+            children: [
+              for (final kind in OccasionKind.values)
+                InkWell(
+                  key: ValueKey('calendar-legend.${kind.name}'),
+                  onTap: events.any((event) => event.kind == kind)
+                      ? () => _selectKind(kind, events)
+                      : null,
+                  borderRadius: BorderRadius.circular(6),
+                  child: Container(
+                    key: ValueKey('calendar-legend-highlight.${kind.name}'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 8,
+                    ),
+                    decoration:
+                        events.any(
+                          (event) =>
+                              event.kind == kind && event.contains(_selected),
+                        )
+                        ? BoxDecoration(
+                            color: _color(kind).withValues(alpha: .15),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: _color(kind).withValues(alpha: .6),
+                            ),
+                          )
+                        : null,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _dot(_color(kind)),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            kind.title(widget.labels.bosnian),
+                            style: TextStyle(
+                              color: colors.secondary,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _dayCell(DateTime day, List<Occasion> events) {
+    final colors = VaktijaPalette.of(context);
+    final onDay = events.where((event) => event.contains(day)).toList();
+    final selected = day == _selected;
+    final today = day == _today;
+    final primary = onDay.isEmpty ? null : _color(onDay.first.kind);
+    return Padding(
+      padding: const EdgeInsets.all(2),
+      child: Semantics(
+        button: true,
+        selected: selected,
+        onTap: () => _select(day),
+        label:
+            '${widget.labels.date(day)}${today ? ', ${_copy('danas', 'today')}' : ''}'
+            '${onDay.isEmpty ? '' : ', ${onDay.map((event) => event.kind.title(widget.labels.bosnian)).join(', ')}'}',
+        child: Material(
+          color:
+              primary?.withValues(alpha: colors.dark ? .18 : .10) ??
+              Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(9),
+            side: selected
+                ? BorderSide(color: colors.gold, width: 2)
+                : BorderSide.none,
+          ),
+          child: InkWell(
+            key: ValueKey('calendar-day.${dayKey(day)}'),
+            borderRadius: BorderRadius.circular(9),
+            onTap: () => _select(day),
+            excludeFromSemantics: true,
+            child: ExcludeSemantics(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    '${day.day}',
+                    style: TextStyle(
+                      color: colors.text,
+                      fontSize: 14,
+                      fontWeight: selected || today
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                      decoration: today ? TextDecoration.underline : null,
+                      decorationColor: colors.gold,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  SizedBox(
+                    height: 9,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      spacing: 3,
+                      children: [
+                        for (final event in onDay) _dot(_color(event.kind)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _dot(Color color, {double size = 9}) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  );
+
+  Widget _occasionRow(
+    Occasion event, {
+    bool upcoming = false,
+    bool highlighted = false,
+  }) {
+    final colors = VaktijaPalette.of(context);
+    final color = _color(event.kind);
+    return Semantics(
+      selected: highlighted,
+      child: Container(
+        key: ValueKey('occasion.${event.id}.${upcoming ? 'list' : 'day'}'),
+        padding: EdgeInsets.all(highlighted ? 10 : 0),
+        decoration: highlighted
+            ? BoxDecoration(
+                color: color.withValues(alpha: .12),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: color.withValues(alpha: .6)),
+              )
+            : null,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 5),
+              child: _dot(color, size: 10),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    event.kind.title(widget.labels.bosnian),
+                    style: TextStyle(
+                      color: colors.text,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    _eventDate(event),
+                    style: TextStyle(
+                      color: colors.secondary,
+                      fontSize: 12,
+                      height: 1.4,
+                    ),
+                  ),
+                  if (event.evening)
+                    Text(
+                      _copy('Počinje nakon akšama', 'Begins after Maghrib'),
+                      style: TextStyle(color: colors.secondary, fontSize: 12),
+                    ),
+                  if (event.projected || (upcoming && _ongoing(event)))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 3),
+                      child: Text(
+                        [
+                          if (upcoming && _ongoing(event))
+                            _copy('U toku', 'Ongoing'),
+                          if (event.projected)
+                            _copy('Očekivani datum', 'Expected date'),
+                        ].join(' · '),
+                        style: TextStyle(
+                          color: _color(event.kind),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (upcoming)
+              Padding(
+                padding: const EdgeInsets.only(top: 8, left: 6),
+                child: Icon(
+                  Icons.chevron_right_rounded,
+                  color: colors.muted,
+                  size: 20,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _sourceNote() {
+    final colors = VaktijaPalette.of(context);
+    final year = _month.year;
+    final available = _occasions.years.containsKey(year);
+    final failed = _openingError || _occasions.errors.contains(year);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          _copy(
+            'Datumi odabranih dana prate Diyanetov kalendar, prema kojem se ravna i IZ u BiH. Moguća su blaga odstupanja.',
+            'Occasion dates follow the Diyanet calendar, also used as a reference by IZ BiH. Slight differences are possible.',
+          ),
+          style: TextStyle(color: colors.muted, fontSize: 11, height: 1.5),
+        ),
+        if (_occasions.years[year]?.projected == true)
+          Text(
+            _copy(
+              'Datumi za ovu godinu su očekivani i podložni izmjenama.',
+              'Dates for this year are projected and subject to change.',
+            ),
+            style: TextStyle(color: colors.muted, fontSize: 11),
+          ),
+        if (!OccasionRepository.supports(year))
+          Text(
+            _copy(
+              'Datumi odabranih dana nisu objavljeni za ovu godinu. Namaska vremena su dostupna.',
+              'Occasion dates are not published for this year. Prayer times are available.',
+            ),
+            style: TextStyle(color: colors.muted, fontSize: 12),
+          ),
+        if (_occasions.loading(year))
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              _copy('Provjera novijih datuma…', 'Checking for updated dates…'),
+              style: TextStyle(color: colors.muted, fontSize: 11),
+            ),
+          ),
+        if (failed)
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  available
+                      ? _copy(
+                          'Provjera nije uspjela. Prikazani su sačuvani datumi.',
+                          'Could not refresh. Showing saved dates.',
+                        )
+                      : _copy(
+                          'Datumi trenutno nisu dostupni.',
+                          'Occasion dates are currently unavailable.',
+                        ),
+                  style: TextStyle(color: colors.secondary, fontSize: 11),
+                ),
+              ),
+              TextButton(
+                onPressed: () {
+                  if (_openingError) {
+                    unawaited(_open());
+                  } else {
+                    _refreshYears(force: true);
+                  }
+                },
+                child: Text(_copy('Ponovo', 'Retry')),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+}

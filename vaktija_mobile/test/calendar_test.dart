@@ -1,0 +1,461 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vaktija/app/vaktija_palette.dart';
+import 'package:vaktija/features/calendar/calendar_page.dart';
+import 'package:vaktija/features/calendar/occasions.dart';
+import 'package:vaktija/features/prayer_times/prayer_repository.dart';
+import 'package:vaktija/features/prayer_times/timetable.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Map<String, dynamic> bundled;
+  setUp(() async {
+    bundled =
+        jsonDecode(
+              await rootBundle.loadString('assets/calendar/occasions.json'),
+            )
+            as Map<String, dynamic>;
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  test(
+    'only the seven selected occasions, inclusive ranges and overlapping Qadr',
+    () {
+      final raw = bundled['2027'] as Map<String, dynamic>;
+      (raw['events'] as List).addAll([
+        {'key': 'mawlid', 'date': '2027-08-13'},
+        {'key': 'hijri', 'date': '2027-06-06'},
+      ]);
+      final events = calendarOccasions([OccasionYear.parse(raw, 2027)]);
+      expect(
+        events.map((event) => event.kind).toSet(),
+        OccasionKind.values.toSet(),
+      );
+      expect(events.length, 7);
+      final ramadan = events.firstWhere(
+        (event) => event.kind == OccasionKind.ramadan,
+      );
+      expect(ramadan.start, DateTime.utc(2027, 2, 8));
+      expect(ramadan.end, DateTime.utc(2027, 3, 8));
+      expect(ramadan.contains(DateTime.utc(2027, 2, 7)), isFalse);
+      expect(ramadan.contains(DateTime.utc(2027, 3, 8)), isTrue);
+      expect(ramadan.contains(DateTime.utc(2027, 3, 9)), isFalse);
+      expect(
+        events
+            .where((event) => event.contains(DateTime.utc(2027, 3, 5)))
+            .map((event) => event.kind),
+        containsAll([OccasionKind.ramadan, OccasionKind.qadr]),
+      );
+      final fitr = events.firstWhere(
+        (event) => event.kind == OccasionKind.fitr,
+      );
+      expect(fitr.end, DateTime.utc(2027, 3, 11));
+      final adha = events.firstWhere(
+        (event) => event.kind == OccasionKind.adha,
+      );
+      expect(adha.end, DateTime.utc(2027, 5, 19));
+      expect(
+        events.firstWhere((event) => event.kind == OccasionKind.qadr).start,
+        DateTime.utc(2027, 3, 5),
+      );
+      expect(
+        events.firstWhere((event) => event.kind == OccasionKind.arafah).start,
+        DateTime.utc(2027, 5, 15),
+      );
+      expect(
+        events.firstWhere((event) => event.kind == OccasionKind.ashura).start,
+        DateTime.utc(2027, 6, 15),
+      );
+      expect(
+        events.firstWhere((event) => event.kind == OccasionKind.rajab).start,
+        DateTime.utc(2027, 11, 29),
+      );
+      final invalid = jsonDecode(jsonEncode(raw)) as Map<String, dynamic>;
+      invalid['events'][0]['date'] = '2027-02-30';
+      expect(() => OccasionYear.parse(invalid, 2027), throwsFormatException);
+      expect(() => OccasionYear.parse(raw, 2028), throwsFormatException);
+    },
+  );
+
+  test(
+    'two Ramadan starts and a range spanning the Gregorian year boundary',
+    () {
+      Map<String, dynamic> year(int number) {
+        final raw =
+            jsonDecode(
+                  jsonEncode(bundled['2027']).replaceAll('2027', '$number'),
+                )
+                as Map<String, dynamic>;
+        raw['year'] = number;
+        raw['projected'] = true;
+        return raw;
+      }
+
+      void replace(Map<String, dynamic> raw, String key, String date) {
+        (raw['events'] as List).firstWhere(
+          (entry) => entry['key'] == key,
+        )['date'] = date;
+      }
+
+      final first = year(2030);
+      first['ramadan'] = {'from': '2030-01-05', 'to': '2030-02-03'};
+      replace(first, 'ramadanStart', '2030-01-05');
+      replace(first, 'rb1', '2030-02-04');
+      replace(first, 'rb2', '2030-02-05');
+      replace(first, 'rb3', '2030-02-06');
+      (first['events'] as List).add({
+        'key': 'ramadanStart',
+        'date': '2030-12-26',
+      });
+      final next = year(2031);
+      next['ramadan'] = {'from': '2031-12-15', 'to': null};
+      replace(next, 'ramadanStart', '2031-12-15');
+      replace(next, 'rb1', '2031-01-24');
+      replace(next, 'rb2', '2031-01-25');
+      replace(next, 'rb3', '2031-01-26');
+      final events = calendarOccasions([
+        OccasionYear.parse(first, 2030),
+        OccasionYear.parse(next, 2031),
+      ]);
+      final ramadans = events
+          .where((event) => event.kind == OccasionKind.ramadan)
+          .toList();
+      expect(ramadans.length, 3);
+      expect(ramadans[1].end, DateTime.utc(2031, 1, 23));
+      expect(ramadans[1].contains(DateTime.utc(2031, 1, 1)), isTrue);
+      expect(ramadans[1].projected, isTrue);
+      expect(
+        ramadans[2].end,
+        isNull,
+        reason: 'Never invent an unpublished end',
+      );
+    },
+  );
+
+  test(
+    'daily refresh coalesces requests and preserves saved dates on invalid responses',
+    () async {
+      final preferences = await SharedPreferences.getInstance();
+      final response = Completer<String>();
+      var requests = 0;
+      var invalid = false;
+      final repository = OccasionRepository(
+        preferences,
+        get: (uri) {
+          requests++;
+          expect(uri.path, '/api/v1/holidays/2027.json');
+          return invalid ? Future.value('{"year":2027}') : response.future;
+        },
+      );
+      await repository.open();
+      final now = DateTime.utc(2026, 12, 3, 12);
+      final first = repository.refresh(2027, now);
+      final duplicate = repository.refresh(2027, now);
+      response.complete(jsonEncode(bundled['2027']));
+      await Future.wait([first, duplicate]);
+      expect(requests, 1);
+      final saved = preferences.getString('calendar.v1.2027');
+      final previous = repository.years[2027];
+      await repository.refresh(2027, now.add(const Duration(hours: 23)));
+      expect(requests, 1);
+      invalid = true;
+      await repository.refresh(2027, now.add(const Duration(days: 1)));
+      expect(requests, 2);
+      expect(repository.years[2027], same(previous));
+      expect(repository.errors, contains(2027));
+      expect(preferences.getString('calendar.v1.2027'), saved);
+      final offline = OccasionRepository(
+        preferences,
+        get: (_) => Future.error(StateError('offline')),
+      );
+      await offline.open();
+      expect(offline.checkedAt[2027], now);
+      await offline.refresh(2027, now.add(const Duration(days: 2)));
+      expect(
+        offline.occasions.where((event) => event.start.year == 2027).length,
+        7,
+      );
+      await repository.refresh(2032, now);
+      expect(requests, 2);
+      repository.dispose();
+      offline.dispose();
+    },
+  );
+
+  testWidgets(
+    'calendar selects days, shows overlapping occasions and works in both themes/languages',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 800);
+      addTearDown(tester.view.reset);
+      final catalog = (await tester.runAsync(PrayerCatalog.load))!;
+      final preferences = await SharedPreferences.getInstance();
+      for (final bs in [false, true]) {
+        final occasions = OccasionRepository(
+          preferences,
+          get: (uri) async {
+            return jsonEncode(
+              bundled[RegExp(r'(\d{4})\.json$').firstMatch(uri.path)![1]],
+            );
+          },
+        );
+        final prayers = PrayerRepository(
+          catalog,
+          preferences,
+          clock: () => DateTime.utc(2027, 3, 5, 12),
+        );
+        final labels = catalog.labels(bs);
+        final palette = VaktijaPalette(bs);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(
+              brightness: bs ? Brightness.dark : Brightness.light,
+              colorScheme: ColorScheme.fromSeed(
+                seedColor: palette.accent,
+                brightness: bs ? Brightness.dark : Brightness.light,
+              ),
+            ),
+            home: MediaQuery(
+              data: MediaQueryData(
+                size: const Size(320, 800),
+                textScaler: TextScaler.linear(bs ? 1.5 : 1),
+              ),
+              child: Scaffold(
+                body: CalendarPage(
+                  key: ValueKey(bs),
+                  header: const SizedBox.shrink(),
+                  repository: prayers,
+                  city: catalog.city(77),
+                  method: PrayerMethod.iz,
+                  labels: labels,
+                  hour12: bs,
+                  occasions: occasions,
+                  onBack: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.textContaining('Lejletul-kadr'), findsNothing);
+        expect(find.textContaining('Laylat al-Qadr'), findsNothing);
+        expect(find.textContaining('Last checked'), findsNothing);
+        expect(find.textContaining('Posljednja provjera'), findsNothing);
+        expect(find.textContaining('Saat Tarih'), findsNothing);
+        expect(
+          find.text(bs ? '27. noć ramazana' : '27th night of Ramadan'),
+          findsWidgets,
+        );
+        final nightDetails = find.byKey(
+          const ValueKey('occasion.qadr.2027-03-05.day'),
+        );
+        final firstDayTimes = calendarTimetable(
+          DateTime.utc(2027, 3, 5),
+          yesterday: catalog.izTimes(
+            catalog.city(77),
+            DateTime.utc(2027, 3, 4),
+          ),
+          today: catalog.izTimes(catalog.city(77), DateTime.utc(2027, 3, 5)),
+        );
+        expect(
+          tester.getTopLeft(nightDetails).dy,
+          greaterThan(
+            tester
+                .getTopLeft(
+                  find.text(formatClock(firstDayTimes.last.at, hour12: bs)),
+                )
+                .dy,
+          ),
+        );
+        final semantics = tester.ensureSemantics();
+        expect(
+          tester
+              .getSemantics(
+                find.byKey(const ValueKey('calendar-day.2027-03-05')),
+              )
+              .getSemanticsData()
+              .hasAction(SemanticsAction.tap),
+          isTrue,
+        );
+        semantics.dispose();
+        final qadrCell = tester.widget<InkWell>(
+          find.byKey(const ValueKey('calendar-day.2027-03-05')),
+        );
+        expect(
+          find.descendant(
+            of: find.byWidget(qadrCell),
+            matching: find.byType(Container),
+          ),
+          findsNWidgets(2),
+        );
+        final dots = tester.widgetList<Container>(
+          find.descendant(
+            of: find.byWidget(qadrCell),
+            matching: find.byType(Container),
+          ),
+        );
+        expect(dots.every((dot) => dot.constraints!.maxWidth == 9), isTrue);
+        expect(
+          dots
+              .map((dot) => (dot.decoration as BoxDecoration).color)
+              .toSet()
+              .length,
+          2,
+        );
+        final tomorrow = find.byKey(const ValueKey('calendar-day.2027-03-06'));
+        final positionBeforeTap = tester
+            .getTopLeft(find.byKey(const ValueKey('calendar-month-picker')))
+            .dy;
+        await tester.tap(tomorrow);
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .getTopLeft(find.byKey(const ValueKey('calendar-month-picker')))
+              .dy,
+          positionBeforeTap,
+          reason: 'Selecting a day must not scroll away from the calendar',
+        );
+        expect(
+          tester
+              .widget<Container>(
+                find.byKey(const ValueKey('calendar-legend-highlight.ramadan')),
+              )
+              .decoration,
+          isNotNull,
+        );
+        expect(
+          tester
+              .widget<Container>(
+                find.byKey(const ValueKey('calendar-legend-highlight.qadr')),
+              )
+              .decoration,
+          isNull,
+        );
+        final selectedHeading = find.text(
+          labels.date(DateTime.utc(2027, 3, 6)),
+        );
+        await tester.scrollUntilVisible(
+          selectedHeading,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.ensureVisible(selectedHeading);
+        await tester.pumpAndSettle();
+        expect(selectedHeading, findsOneWidget);
+        expect(tester.getTopLeft(selectedHeading).dy, inInclusiveRange(0, 800));
+        expect(
+          tester
+              .widget<Container>(
+                find.byKey(const ValueKey('occasion.ramadan.2027-02-08.list')),
+              )
+              .decoration,
+          isNotNull,
+        );
+        expect(
+          tester
+              .widget<Container>(
+                find.byKey(const ValueKey('occasion.qadr.2027-03-05.list')),
+              )
+              .decoration,
+          isNull,
+        );
+        expect(tester.takeException(), isNull);
+        final times = calendarTimetable(
+          DateTime.utc(2027, 3, 6),
+          yesterday: catalog.izTimes(
+            catalog.city(77),
+            DateTime.utc(2027, 3, 5),
+          ),
+          today: catalog.izTimes(catalog.city(77), DateTime.utc(2027, 3, 6)),
+        );
+        final fajr = times.firstWhere((time) => time.kind == PrayerKind.fajr);
+        expect(find.text(formatClock(fajr.at, hour12: bs)), findsOneWidget);
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('calendar-month-picker')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('calendar-month-picker')));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(bs ? 'Odaberi mjesec' : 'Choose month'),
+          findsOneWidget,
+        );
+        await tester.tap(find.text(bs ? 'Odustani' : 'Cancel'));
+        await tester.pumpAndSettle();
+        final upcoming = find.byKey(const ValueKey('upcoming.fitr.2027-03-09'));
+        await tester.scrollUntilVisible(
+          upcoming,
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.ensureVisible(upcoming);
+        await tester.pumpAndSettle();
+        await tester.tap(upcoming);
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .getTopLeft(find.byKey(const ValueKey('calendar-month-picker')))
+              .dy,
+          inInclusiveRange(0, 800),
+        );
+        expect(
+          tester
+              .widget<Container>(
+                find.byKey(const ValueKey('calendar-legend-highlight.fitr')),
+              )
+              .decoration,
+          isNotNull,
+        );
+        expect(
+          tester
+              .widget<Container>(
+                find.byKey(const ValueKey('occasion.fitr.2027-03-09.list')),
+              )
+              .decoration,
+          isNotNull,
+        );
+        expect(tester.takeException(), isNull);
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('calendar-legend.qadr')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('calendar-legend.qadr')));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .getTopLeft(find.byKey(const ValueKey('calendar-month-picker')))
+              .dy,
+          inInclusiveRange(0, 800),
+        );
+        expect(
+          tester
+              .widget<Container>(
+                find.byKey(const ValueKey('calendar-legend-highlight.qadr')),
+              )
+              .decoration,
+          isNotNull,
+        );
+        expect(
+          tester
+              .widget<Container>(
+                find.byKey(const ValueKey('occasion.qadr.2027-03-05.list')),
+              )
+              .decoration,
+          isNotNull,
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+        occasions.dispose();
+      }
+    },
+  );
+}

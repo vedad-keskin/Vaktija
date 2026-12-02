@@ -1,0 +1,270 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../prayer_times/timetable.dart';
+
+DateTime calendarDate(DateTime date) =>
+    DateTime.utc(date.year, date.month, date.day);
+
+enum OccasionKind {
+  ramadan('Ramazan', 'Ramadan'),
+  qadr('27. noć ramazana', '27th night of Ramadan'),
+  fitr('Ramazanski bajram', 'Eid al-Fitr'),
+  arafah('Dan Arefata', 'Day of Arafah'),
+  adha('Kurban-bajram', 'Eid al-Adha'),
+  ashura('Ašura', 'Ashura'),
+  rajab('Početak redžeba', 'Beginning of Rajab');
+
+  const OccasionKind(this.bosnian, this.english);
+  final String bosnian, english;
+  String title(bool bs) => bs ? bosnian : english;
+}
+
+class Occasion {
+  const Occasion(this.kind, this.start, this.end, {required this.projected});
+  final OccasionKind kind;
+  final DateTime start;
+  final DateTime? end;
+  final bool projected;
+  bool get evening => kind == OccasionKind.qadr;
+  String get id => '${kind.name}.${dayKey(start)}';
+  bool contains(DateTime day) {
+    final date = calendarDate(day);
+    return !date.isBefore(start) && !date.isAfter(end ?? start);
+  }
+}
+
+const _allowedKeys = {
+  'ramadanStart',
+  'kadir',
+  'rb1',
+  'rb2',
+  'rb3',
+  'kbEve',
+  'kb1',
+  'kb2',
+  'kb3',
+  'kb4',
+  'ashura',
+  'ucAylar',
+};
+
+DateTime _parseDate(Object? value) {
+  if (value is! String || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) {
+    throw const FormatException('Invalid occasion date');
+  }
+  final date = DateTime.parse(value);
+  if (dayKey(date) != value) throw const FormatException('Invalid civil date');
+  return calendarDate(date);
+}
+
+class OccasionYear {
+  OccasionYear._(this.year, this.projected, this.dates, this.ramadanEnd);
+
+  factory OccasionYear.parse(Object? raw, int year) {
+    if (raw is! Map<String, dynamic> ||
+        raw['year'] != year ||
+        raw['projected'] is! bool ||
+        raw['events'] is! List) {
+      throw const FormatException('Invalid occasions response');
+    }
+    final dates = <String, List<DateTime>>{};
+    for (final entry in raw['events'] as List) {
+      if (entry is! Map || !_allowedKeys.contains(entry['key'])) continue;
+      final key = entry['key'] as String;
+      final day = _parseDate(entry['date']);
+      if (day.year != year) throw const FormatException('Wrong occasion year');
+      final list = dates.putIfAbsent(key, () => []);
+      if (list.contains(day)) throw const FormatException('Duplicate occasion');
+      list.add(day);
+    }
+    if (!_allowedKeys.every(dates.containsKey)) {
+      throw const FormatException('Incomplete occasions response');
+    }
+    for (final (prefix, count) in [('rb', 3), ('kb', 4)]) {
+      for (final first in dates['${prefix}1']!) {
+        for (var index = 2; index <= count; index++) {
+          final day = first.add(Duration(days: index - 1));
+          if (day.year == year && !dates['$prefix$index']!.contains(day)) {
+            throw const FormatException('Invalid Eid range');
+          }
+        }
+      }
+    }
+    final range = raw['ramadan'];
+    final ramadanEnd = <DateTime, DateTime>{};
+    if (range is! Map) throw const FormatException('Missing Ramadan range');
+    final start = _parseDate(range['from']);
+    if (!dates['ramadanStart']!.contains(start)) {
+      throw const FormatException('Inconsistent Ramadan start');
+    }
+    if (range['to'] != null) {
+      final end = _parseDate(range['to']);
+      final length = end.difference(start).inDays + 1;
+      if (length != 29 && length != 30) {
+        throw const FormatException('Invalid Ramadan length');
+      }
+      ramadanEnd[start] = end;
+    }
+    return OccasionYear._(year, raw['projected'] as bool, dates, ramadanEnd);
+  }
+
+  final int year;
+  final bool projected;
+  final Map<String, List<DateTime>> dates;
+  final Map<DateTime, DateTime> ramadanEnd;
+}
+
+List<Occasion> calendarOccasions(Iterable<OccasionYear> years) {
+  final data = years.toList();
+  final fitrDates = [for (final year in data) ...year.dates['rb1']!];
+  final result = <Occasion>[];
+  for (final year in data) {
+    void add(OccasionKind kind, DateTime start, DateTime? end) =>
+        result.add(Occasion(kind, start, end, projected: year.projected));
+    for (final start in year.dates['ramadanStart']!) {
+      DateTime? end = year.ramadanEnd[start];
+      for (final eid in fitrDates) {
+        final length = eid.difference(start).inDays;
+        if (length == 29 || length == 30) {
+          end = eid.subtract(const Duration(days: 1));
+          break;
+        }
+      }
+      // ponytail: never guess an unpublished Ramadan end; adjacent-year data resolves it.
+      add(OccasionKind.ramadan, start, end);
+    }
+    for (final (key, kind, days) in [
+      ('kadir', OccasionKind.qadr, 1),
+      ('rb1', OccasionKind.fitr, 3),
+      ('kbEve', OccasionKind.arafah, 1),
+      ('kb1', OccasionKind.adha, 4),
+      ('ashura', OccasionKind.ashura, 1),
+      ('ucAylar', OccasionKind.rajab, 1),
+    ]) {
+      for (final start in year.dates[key]!) {
+        add(kind, start, start.add(Duration(days: days - 1)));
+      }
+    }
+  }
+  return result..sort((a, b) => a.start.compareTo(b.start));
+}
+
+class OccasionRepository extends ChangeNotifier {
+  OccasionRepository(this.preferences, {Future<String> Function(Uri)? get})
+    : _get = get ?? _readResponse;
+
+  final SharedPreferences preferences;
+  final Future<String> Function(Uri) _get;
+  final years = <int, OccasionYear>{};
+  final checkedAt = <int, DateTime>{};
+  final errors = <int>{};
+  final _pending = <int, Future<void>>{};
+  bool _disposed = false;
+  bool loading(int year) => _pending.containsKey(year);
+  List<Occasion> get occasions => calendarOccasions(years.values);
+  static bool supports(int year) => year >= 2026 && year <= 2031;
+
+  Future<void> open() async {
+    final bundled =
+        jsonDecode(
+              await rootBundle.loadString('assets/calendar/occasions.json'),
+            )
+            as Map<String, dynamic>;
+    for (final entry in bundled.entries) {
+      final year = int.parse(entry.key);
+      years[year] = OccasionYear.parse(entry.value, year);
+    }
+    for (var year = 2026; year <= 2031; year++) {
+      final cached = preferences.get('calendar.v1.$year');
+      if (cached is! String) continue;
+      try {
+        final entry = jsonDecode(cached) as Map<String, dynamic>;
+        final parsed = OccasionYear.parse(entry['data'], year);
+        final checked = DateTime.parse(entry['checkedAt'] as String);
+        years[year] = parsed;
+        checkedAt[year] = checked;
+      } catch (_) {
+        // A damaged cache must not hide the bundled calendar.
+      }
+    }
+    _notify();
+  }
+
+  Future<void> refresh(int year, DateTime now, {bool force = false}) {
+    if (_disposed || !supports(year)) return Future.value();
+    final checked = checkedAt[year];
+    if (!force &&
+        checked != null &&
+        !now.isBefore(checked) &&
+        now.difference(checked) < const Duration(days: 1)) {
+      return Future.value();
+    }
+    return _pending.putIfAbsent(year, () async {
+      // Start after putIfAbsent has registered the request.
+      await Future<void>.delayed(Duration.zero);
+      _notify();
+      try {
+        final raw = jsonDecode(
+          await _get(Uri.https('time.bumba.tr', '/api/v1/holidays/$year.json')),
+        );
+        final parsed = OccasionYear.parse(raw, year);
+        years[year] = parsed;
+        checkedAt[year] = now;
+        errors.remove(year);
+        try {
+          await preferences.setString(
+            'calendar.v1.$year',
+            jsonEncode({
+              'checkedAt': now.toUtc().toIso8601String(),
+              'data': raw,
+            }),
+          );
+        } catch (error) {
+          debugPrint('Could not save calendar: $error');
+        }
+      } catch (_) {
+        errors.add(year);
+      } finally {
+        _pending.remove(year);
+        _notify();
+      }
+    });
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  static Future<String> _readResponse(Uri uri) async {
+    final client = HttpClient();
+    try {
+      return await (() async {
+        final response = await (await client.getUrl(uri)).close();
+        if (response.statusCode != 200) {
+          throw HttpException('Calendar unavailable', uri: uri);
+        }
+        final bytes = <int>[];
+        await for (final chunk in response) {
+          bytes.addAll(chunk);
+          if (bytes.length > 512 * 1024) {
+            throw const FormatException('Calendar response too large');
+          }
+        }
+        return utf8.decode(bytes);
+      })().timeout(const Duration(seconds: 12));
+    } finally {
+      client.close(force: true);
+    }
+  }
+}

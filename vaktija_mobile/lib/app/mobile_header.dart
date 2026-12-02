@@ -21,12 +21,14 @@ enum MobileSection {
   qibla('qiblaNavTitle'),
   notifications(''),
   widgets(''),
-  settings('');
+  settings(''),
+  calendar('');
 
   const MobileSection(this.label);
   final String label;
 
   String title(PrayerLabels labels) => switch (this) {
+    calendar => labels.bosnian ? 'Kalendar' : 'Calendar',
     notifications => labels.bosnian ? 'Obavijesti' : 'Notifications',
     widgets => labels.bosnian ? 'Vidžeti' : 'Widgets',
     settings => labels.bosnian ? 'Postavke' : 'Settings',
@@ -560,55 +562,89 @@ class _VaktijaMenuState extends State<VaktijaMenu> {
               const SizedBox(height: 12),
               Text(labels['methodGroupLabel'].toUpperCase(), style: labelStyle),
               const SizedBox(height: 4),
-              OverlayPortal.overlayChildLayoutBuilder(
-                key: const ValueKey('method-switcher'),
-                controller: _helpPortal,
-                overlayChildBuilder: _buildHelp,
-                child: TapRegion(
-                  groupId: _helpPortal,
-                  onTapOutside: _help == null ? null : (_) => _setHelp(null),
-                  child: CallbackShortcuts(
-                    bindings: {
-                      if (_help != null)
-                        const SingleActivator(LogicalKeyboardKey.escape): () =>
-                            _setHelp(null),
-                    },
-                    child: _ControlFrame(
-                      color: colors.panel,
-                      border: colors.border,
-                      child: Padding(
-                        padding: const EdgeInsets.all(3),
-                        child: Row(
-                          children: [
-                            for (final option in PrayerMethod.values)
-                              Expanded(
-                                child: _MethodToggle(
-                                  labels: labels,
-                                  method: option,
-                                  selected: option == widget.method,
-                                  helpOpen: option == _help,
-                                  onTap: () {
-                                    _setHelp(null);
-                                    widget.onMethod(option);
-                                  },
-                                  onHelp: () =>
-                                      _setHelp(option == _help ? null : option),
-                                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: OverlayPortal.overlayChildLayoutBuilder(
+                      key: const ValueKey('method-switcher'),
+                      controller: _helpPortal,
+                      overlayChildBuilder: _buildHelp,
+                      child: TapRegion(
+                        groupId: _helpPortal,
+                        onTapOutside: _help == null
+                            ? null
+                            : (_) => _setHelp(null),
+                        child: CallbackShortcuts(
+                          bindings: {
+                            if (_help != null)
+                              const SingleActivator(
+                                LogicalKeyboardKey.escape,
+                              ): () =>
+                                  _setHelp(null),
+                          },
+                          child: _ControlFrame(
+                            color: colors.panel,
+                            border: colors.border,
+                            child: Padding(
+                              padding: const EdgeInsets.all(3),
+                              child: Row(
+                                children: [
+                                  for (final option in PrayerMethod.values)
+                                    Expanded(
+                                      child: _MethodToggle(
+                                        labels: labels,
+                                        method: option,
+                                        selected: option == widget.method,
+                                        helpOpen: option == _help,
+                                        onTap: () {
+                                          _setHelp(null);
+                                          widget.onMethod(option);
+                                        },
+                                        onHelp: () => _setHelp(
+                                          option == _help ? null : option,
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
-                          ],
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
+                  const SizedBox(width: 8),
+                  _ControlFrame(
+                    color: widget.section == MobileSection.settings
+                        ? colors.selected
+                        : colors.panel,
+                    border: colors.border,
+                    child: SizedBox.square(
+                      dimension: 48,
+                      child: IconButton(
+                        tooltip: MobileSection.settings.title(labels),
+                        color: colors.text,
+                        onPressed: () {
+                          _setHelp(null);
+                          widget.onSection(MobileSection.settings);
+                        },
+                        icon: const Icon(Icons.settings_outlined, size: 21),
+                      ),
+                    ),
+                  ),
+                ],
               ),
               Divider(height: 20, thickness: 1, color: colors.border),
               for (final destinations in const [
-                [MobileSection.duas, MobileSection.dhikr, MobileSection.qibla],
                 [
+                  MobileSection.duas,
+                  MobileSection.dhikr,
+                  MobileSection.calendar,
+                ],
+                [
+                  MobileSection.qibla,
                   MobileSection.notifications,
                   MobileSection.widgets,
-                  MobileSection.settings,
                 ],
               ]) ...[
                 if (destinations.first != MobileSection.duas)
@@ -643,13 +679,13 @@ class _VaktijaMenuState extends State<VaktijaMenu> {
                                             destination ==
                                                 MobileSection.widgets ||
                                             destination ==
-                                                MobileSection.settings)
+                                                MobileSection.calendar)
                                           Icon(
                                             switch (destination) {
                                               MobileSection.widgets =>
                                                 Icons.widgets_outlined,
-                                              MobileSection.settings =>
-                                                Icons.settings_outlined,
+                                              MobileSection.calendar =>
+                                                Icons.calendar_month_outlined,
                                               _ =>
                                                 Icons
                                                     .notifications_none_rounded,

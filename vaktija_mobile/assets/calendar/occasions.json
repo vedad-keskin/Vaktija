@@ -1,0 +1,128 @@
+{
+  "2026": {
+    "source": "Saat Tarih",
+    "url": "https://time.bumba.tr/en/developers/",
+    "license": "CC BY 4.0",
+    "attribution": "Saat Tarih (time.bumba.tr)",
+    "updated": "2026-10-30",
+    "year": 2026,
+    "projected": false,
+    "ramadan": {
+      "from": "2026-02-19",
+      "to": "2026-03-19"
+    },
+    "events": [
+      {
+        "key": "ramadanStart",
+        "date": "2026-02-19"
+      },
+      {
+        "key": "kadir",
+        "date": "2026-03-16"
+      },
+      {
+        "key": "rb1",
+        "date": "2026-03-20"
+      },
+      {
+        "key": "rb2",
+        "date": "2026-03-21"
+      },
+      {
+        "key": "rb3",
+        "date": "2026-03-22"
+      },
+      {
+        "key": "kbEve",
+        "date": "2026-05-26"
+      },
+      {
+        "key": "kb1",
+        "date": "2026-05-27"
+      },
+      {
+        "key": "kb2",
+        "date": "2026-05-28"
+      },
+      {
+        "key": "kb3",
+        "date": "2026-05-29"
+      },
+      {
+        "key": "kb4",
+        "date": "2026-05-30"
+      },
+      {
+        "key": "ashura",
+        "date": "2026-06-25"
+      },
+      {
+        "key": "ucAylar",
+        "date": "2026-12-10"
+      }
+    ]
+  },
+  "2027": {
+    "source": "Saat Tarih",
+    "url": "https://time.bumba.tr/en/developers/",
+    "license": "CC BY 4.0",
+    "attribution": "Saat Tarih (time.bumba.tr)",
+    "updated": "2026-10-30",
+    "year": 2027,
+    "projected": false,
+    "ramadan": {
+      "from": "2027-02-08",
+      "to": "2027-03-08"
+    },
+    "events": [
+      {
+        "key": "ramadanStart",
+        "date": "2027-02-08"
+      },
+      {
+        "key": "kadir",
+        "date": "2027-03-05"
+      },
+      {
+        "key": "rb1",
+        "date": "2027-03-09"
+      },
+      {
+        "key": "rb2",
+        "date": "2027-03-10"
+      },
+      {
+        "key": "rb3",
+        "date": "2027-03-11"
+      },
+      {
+        "key": "kbEve",
+        "date": "2027-05-15"
+      },
+      {
+        "key": "kb1",
+        "date": "2027-05-16"
+      },
+      {
+        "key": "kb2",
+        "date": "2027-05-17"
+      },
+      {
+        "key": "kb3",
+        "date": "2027-05-18"
+      },
+      {
+        "key": "kb4",
+        "date": "2027-05-19"
+      },
+      {
+        "key": "ashura",
+        "date": "2027-06-15"
+      },
+      {
+        "key": "ucAylar",
+        "date": "2027-11-29"
+      }
+    ]
+  }
+}

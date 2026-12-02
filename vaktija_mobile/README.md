@@ -20,6 +20,13 @@ The 14.6° night markers match the web reference rounding; IZ keeps its existing
 next-day Fajr and elapsed-time calculation. Widget payloads and dated reminder
 alarms are prepared locally for the following week and refreshed in the background.
 
+The calendar uses Saat Tarih's keyless Diyanet-based occasion dates (CC BY 4.0),
+with only Ramadan, its 27th night, both Eids, Arafah, Ashura, and the beginning of Rajab.
+Bundled 2026–2027 dates work offline; valid updates are saved and checked daily
+when the calendar opens. The feed covers 2026–2031 and marks later years as
+projected. Occasion dates may differ from the official IZ BiH Takvim. Prayer
+times on the calendar use the same local calculations as the home screen.
+
 Run `node scripts/sync-mobile-assets.mjs` from the repo root after changes to
 the web timetable, cities, prayer labels, or artwork. Commit the regenerated
 mobile assets with their source changes.

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'vaktija_palette.dart';
 
@@ -385,6 +386,32 @@ class _CreditsDialogState extends State<CreditsDialog>
                           ),
                           _imprint(unit, colors),
                         ],
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 4, 18, 12),
+                        child: InkWell(
+                          onTap: () async {
+                            try {
+                              await launchUrl(
+                                Uri.parse(
+                                  'https://time.bumba.tr/en/developers/',
+                                ),
+                                mode: LaunchMode.externalApplication,
+                              );
+                            } catch (_) {
+                              /* Keep the attribution readable offline. */
+                            }
+                          },
+                          child: Text(
+                            '${widget.bosnian ? 'Kalendarski podaci' : 'Calendar data'}: Saat Tarih (time.bumba.tr) · CC BY 4.0',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: colors.heroMuted,
+                              fontSize: 10,
+                              decoration: TextDecoration.underline,
+                            ),
+                          ),
+                        ),
                       ),
                     ],
                   ),
