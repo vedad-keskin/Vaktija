@@ -1,3 +1,15 @@
+const clock = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/Sarajevo', hourCycle: 'h23',
+  hour: 'numeric', minute: 'numeric', second: 'numeric',
+});
+
+/** Seconds since Sarajevo midnight, independent of the device timezone. */
+export function sarajevoClockSeconds(now: Date): number {
+  const parts = clock.formatToParts(now);
+  const part = (type: string) => Number(parts.find((p) => p.type === type)!.value);
+  return part('hour') * 3600 + part('minute') * 60 + part('second');
+}
+
 /** Calendar date parts in Europe/Sarajevo (BiH wall clock). */
 export function sarajevoYmd(now = new Date()): { y: number; m: number; d: number } {
   const fmt = new Intl.DateTimeFormat('en-CA', {

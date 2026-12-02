@@ -88,9 +88,6 @@
 .countdown-dates:has(.countdown-city-date) > .date-gregorian:not(.countdown-city-date) {
   visibility: hidden;
 }
-.date-hijri {
-  display: none;
-}
 .countdown-label {
   display: inline-block;
   color: var(--gold);
@@ -363,16 +360,6 @@
   }
   .date-gregorian {
     font-size: 0.9rem;
-  }
-  .date-hijri {
-    display: inline;
-    font-size: 0.8rem;
-    color: var(--text-muted);
-  }
-  .date-hijri::before {
-    content: '·';
-    padding-right: 0.8rem;
-    color: var(--gold);
   }
   .schedule-section {
     margin-top: 1.5rem;

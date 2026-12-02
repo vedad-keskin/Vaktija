@@ -5,7 +5,6 @@ import { of } from 'rxjs';
 import { PrayerTimesPage } from './prayer-times.page';
 import { PrayerCardComponent } from './components/prayer-card/prayer-card.component';
 import { PrayerTimeService } from '../../core/services/prayer-time.service';
-import { PrayerTimesCacheService } from '../../core/services/prayer-times-cache.service';
 import { LocationService } from '../../core/services/location.service';
 import { CalculationMethodService } from '../../core/services/calculation-method.service';
 import { LanguageService } from '../../core/services/language.service';
@@ -19,7 +18,6 @@ it('keeps one live countdown and restores the saved fullscreen choice on mobile'
     prayerTimes: [{ name: 'Fajr', time: '06:00', minutes: 360, isCalculated: false }],
     locationName: 'Sarajevo',
     dateLabel: 'Today',
-    hijriDate: '2 Jumada al-Thani 1448',
   };
   await TestBed.configureTestingModule({
     imports: [PrayerTimesPage],
@@ -50,7 +48,7 @@ it('keeps one live countdown and restores the saved fullscreen choice on mobile'
     const toolbar = () => page().querySelector('.page-toolbar');
     expect(fixture.nativeElement.classList.contains('ios-standalone')).toBe(false);
     expect(page().classList.contains('is-fullscreen')).toBe(false);
-    expect(page().querySelector('.date-hijri').textContent).toBe(snapshot.hijriDate);
+    expect(page().querySelector('.date-hijri')).toBeNull();
     expect(toggle().getAttribute('aria-label')).toBe(EN_LABELS.enterFullscreen);
 
     const regularCard = card();
@@ -84,7 +82,7 @@ it('keeps one live countdown and restores the saved fullscreen choice on mobile'
       [58, '01:00:02'],
       [59, '01:00:01'],
     ] as const) {
-      state.now.set(new Date(2026, 10, 12, 4, 59, second));
+      state.now.set(new Date(Date.UTC(2026, 10, 12, 3, 59, second)));
       fixture.detectChanges();
       expect(
         [...fixture.nativeElement.querySelectorAll('.countdown-value')]
@@ -130,48 +128,6 @@ it('keeps one live countdown and restores the saved fullscreen choice on mobile'
   }
 });
 
-it('restores cached Hijri dates in both languages and removes them when unavailable', async () => {
-  localStorage.clear();
-  localStorage.setItem('vaktija_lang', 'en');
-  const snapshot = {
-    prayerTimes: [{ name: 'Fajr', time: '06:00', minutes: 360, isCalculated: false }],
-    locationName: 'Sarajevo', dateLabel: 'Today', hijriDate: '',
-  };
-  const method = signal<'14.6' | 'iz'>('14.6');
-  const getTodayPrayerTimes = vi.fn(() => of({ snapshots: { bs: snapshot, en: snapshot } }));
-  await TestBed.configureTestingModule({
-    imports: [PrayerTimesPage],
-    providers: [
-      provideRouter([]),
-      { provide: CalculationMethodService, useValue: { method, hasChosen: signal(true) } },
-      { provide: PrayerTimeService, useValue: { getTodayPrayerTimes } },
-    ],
-  }).compileComponents();
-  const location = TestBed.inject(LocationService).getSelectedLocation();
-  const cache = TestBed.inject(PrayerTimesCacheService);
-  const dates = { bs: '2. Džumade-l-uhra 1448.', en: '2. Jumada al-Thani 1448.' };
-  for (const lang of ['bs', 'en'] as const) {
-    cache.write(location, '14.6', lang, { ...snapshot, hijriDate: dates[lang] });
-  }
-  const fixture = TestBed.createComponent(PrayerTimesPage);
-  try {
-    await fixture.whenStable();
-    expect(fixture.nativeElement.querySelector('.date-hijri').textContent).toBe(dates.en);
-    TestBed.inject(LanguageService).setLanguage('bs');
-    await fixture.whenStable();
-    expect(fixture.nativeElement.querySelector('.date-hijri').textContent).toBe(dates.bs);
-    expect(getTodayPrayerTimes).not.toHaveBeenCalled();
-
-    method.set('iz');
-    await fixture.whenStable();
-    expect(getTodayPrayerTimes).toHaveBeenCalledOnce();
-    expect(fixture.nativeElement.querySelector('.date-hijri')).toBeNull();
-  } finally {
-    fixture.destroy();
-    localStorage.clear();
-  }
-});
-
 it('gives all eight times distinct illustrations across translations and Friday noon', async () => {
   localStorage.clear();
   await TestBed.configureTestingModule({ imports: [PrayerCardComponent] }).compileComponents();
@@ -203,13 +159,14 @@ it('gives all eight times distinct illustrations across translations and Friday 
   localStorage.clear();
 });
 
-it('loads fresh IZ times over a same-day cache while offline', async () => {
+it.each(['iz', '14.6'])('loads fresh %s times over legacy cached results while offline', async (method) => {
   localStorage.clear();
+  localStorage.setItem('vaktija_theme', 'dark');
   const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
   const prayerTimes = ['Lastthird', 'Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha', 'Midnight'].map(
     (key, i) => ({ name: BS_LABELS.prayerNames[key], time: `${i}:00`, minutes: i * 60, isCalculated: false }),
   );
-  const snapshot = { prayerTimes, locationName: 'Sarajevo', dateLabel: 'Today', hijriDate: '' };
+  const snapshot = { prayerTimes, locationName: 'Sarajevo', dateLabel: 'Today', };
   const getTodayPrayerTimes = vi.fn(() => of({ snapshots: { bs: snapshot, en: snapshot } }));
 
   try {
@@ -217,18 +174,19 @@ it('loads fresh IZ times over a same-day cache while offline', async () => {
       imports: [PrayerTimesPage],
       providers: [
         provideRouter([]),
-        { provide: CalculationMethodService, useValue: { method: signal('iz'), hasChosen: signal(true) } },
+        { provide: CalculationMethodService, useValue: { method: signal(method), hasChosen: signal(true) } },
         { provide: PrayerTimeService, useValue: { getTodayPrayerTimes } },
       ],
     }).compileComponents();
-    const location = TestBed.inject(LocationService).getSelectedLocation();
-    TestBed.inject(PrayerTimesCacheService).write(location, 'iz', 'bs', {
-      ...snapshot,
+    localStorage.setItem('vaktija_daily_pt_v1|2026-12-2|77|iz|bs', JSON.stringify({
       prayerTimes: prayerTimes.map((time) => ({ ...time, time: '23:59', minutes: 1439 })),
-    });
+    }));
     const fixture = TestBed.createComponent(PrayerTimesPage);
     await fixture.whenStable();
     expect(getTodayPrayerTimes).toHaveBeenCalledOnce();
+    expect(localStorage.getItem('vaktija_theme')).toBe('dark');
+    expect(Object.keys(localStorage).some((key) => key.startsWith('vaktija_daily_pt_v1|'))).toBe(false);
+    expect(fixture.nativeElement.querySelector('.date-hijri')).toBeNull();
     expect(fixture.nativeElement.querySelectorAll('.prayer-card')).toHaveLength(8);
     const displayedTimes = [...fixture.nativeElement.querySelectorAll('.prayer-time')].map(
       (element: Element) => element.textContent,
@@ -244,7 +202,7 @@ it('loads fresh IZ times over a same-day cache while offline', async () => {
 
 it('waits for the first method choice before loading prayer times', async () => {
   localStorage.clear();
-  const snapshot = { prayerTimes: [], locationName: 'Sarajevo', dateLabel: 'Today', hijriDate: '' };
+  const snapshot = { prayerTimes: [], locationName: 'Sarajevo', dateLabel: 'Today', };
   const getTodayPrayerTimes = vi.fn(() => of({ snapshots: { bs: snapshot, en: snapshot } }));
   await TestBed.configureTestingModule({
     imports: [PrayerTimesPage],
@@ -263,13 +221,13 @@ it('waits for the first method choice before loading prayer times', async () => 
   localStorage.clear();
 });
 
-it('reloads IZ times when an open page reaches Sarajevo midnight', async () => {
+it.each(['iz', '14.6'])('reloads %s times when an open page reaches Sarajevo midnight', async (method) => {
   localStorage.clear();
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
   vi.setSystemTime(new Date('2026-10-15T21:59:59Z'));
   const snapshot = {
     prayerTimes: [{ name: 'Fajr', time: '5:00', minutes: 300, isCalculated: false }],
-    locationName: 'Sarajevo', dateLabel: 'Today', hijriDate: '',
+    locationName: 'Sarajevo', dateLabel: 'Today',
   };
   const getTodayPrayerTimes = vi.fn(() => of({ snapshots: { bs: snapshot, en: snapshot } }));
 
@@ -278,7 +236,7 @@ it('reloads IZ times when an open page reaches Sarajevo midnight', async () => {
       imports: [PrayerTimesPage],
       providers: [
         provideRouter([]),
-        { provide: CalculationMethodService, useValue: { method: signal('iz'), hasChosen: signal(true) } },
+        { provide: CalculationMethodService, useValue: { method: signal(method), hasChosen: signal(true) } },
         { provide: PrayerTimeService, useValue: { getTodayPrayerTimes } },
       ],
     }).compileComponents();
@@ -309,7 +267,6 @@ it('keeps all eight times, translated details and a future next-time label acros
     })),
     locationName: 'Sarajevo',
     dateLabel: '13 October 2026',
-    hijriDate: '',
   });
   await TestBed.configureTestingModule({
     imports: [PrayerTimesPage],
@@ -328,7 +285,7 @@ it('keeps all eight times, translated details and a future next-time label acros
   const fixture = TestBed.createComponent(PrayerTimesPage);
   await fixture.whenStable();
   const state = fixture.componentInstance as unknown as { now: ReturnType<typeof signal<Date>> };
-  state.now.set(new Date(2026, 9, 13, 23, 58));
+  state.now.set(new Date('2026-10-13T23:58:00+02:00'));
   fixture.detectChanges();
   const element: HTMLElement = fixture.nativeElement;
   const horizon = () => element.querySelector<HTMLElement>('.countdown-horizon')!;
@@ -363,7 +320,7 @@ it('keeps all eight times, translated details and a future next-time label acros
   await fixture.whenStable();
   expect(element.querySelector('.prayer-card.next')?.textContent).toContain('in 1h 32min');
   expect(element.querySelector('#next-prayer-name')?.textContent).toContain('Last Third');
-  state.now.set(new Date(2026, 9, 14, 0, 15));
+  state.now.set(new Date('2026-10-14T00:15:00+02:00'));
   fixture.detectChanges();
   expect(element.querySelector('.prayer-card.next')?.textContent).toContain('in 1h 15min');
   expect(element.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('50');
@@ -377,10 +334,10 @@ it('keeps all eight times, translated details and a future next-time label acros
   expect(element.querySelector('.prayer-card.current')?.textContent).toContain('1h 15min ago');
 
   // The normal segment follows the current interval; the exact boundary advances the marker.
-  state.now.set(new Date(2026, 9, 14, 13, 15));
+  state.now.set(new Date('2026-10-14T13:15:00+02:00'));
   fixture.detectChanges();
   expect(horizon().style.getPropertyValue('--horizon-progress')).toBe('25%');
-  state.now.set(new Date(2026, 9, 14, 14, 0));
+  state.now.set(new Date('2026-10-14T14:00:00+02:00'));
   fixture.detectChanges();
   expect(element.querySelector('.trail-return')).toBeNull();
   expect(element.querySelectorAll('.prayer-stop.elapsed')).toHaveLength(4);
@@ -390,7 +347,7 @@ it('keeps all eight times, translated details and a future next-time label acros
       '--trail-progress',
     ),
   ).toBe('50%');
-  state.now.set(new Date(2026, 9, 14, 15, 29, 59));
+  state.now.set(new Date('2026-10-14T15:29:59+02:00'));
   fixture.detectChanges();
   expect(Number(horizon().getAttribute('aria-valuenow'))).toBeCloseTo(99.99074, 4);
   expect(parseFloat(horizon().style.getPropertyValue('--horizon-progress'))).toBeCloseTo(
@@ -402,7 +359,7 @@ it('keeps all eight times, translated details and a future next-time label acros
     '00',
     '01',
   ]);
-  state.now.set(new Date(2026, 9, 14, 15, 30));
+  state.now.set(new Date('2026-10-14T15:30:00+02:00'));
   fixture.detectChanges();
   expect(element.querySelector('.prayer-stop.current')?.textContent).toContain('Asr');
   expect(element.querySelector('.prayer-stop.next')?.textContent).toContain('Maghrib');
@@ -412,12 +369,12 @@ it('keeps all eight times, translated details and a future next-time label acros
     ),
   ).toBe('0%');
   expect(horizon().style.getPropertyValue('--horizon-progress')).toBe('0%');
-  state.now.set(new Date(2026, 9, 14, 1, 30));
+  state.now.set(new Date('2026-10-14T01:30:00+02:00'));
   fixture.detectChanges();
   expect(element.querySelector('.trail-return')).toBeNull();
   expect(element.querySelector('.prayer-stop.current')?.textContent).toContain('Last Third');
   expect(element.querySelector('.prayer-stop.next')?.textContent).toContain('Fajr');
-  state.now.set(new Date(2026, 9, 14, 23, 0));
+  state.now.set(new Date('2026-10-14T23:00:00+02:00'));
   fixture.detectChanges();
   expect(element.querySelector('.trail-return')).toBeTruthy();
   expect(element.querySelector('.trail-return.started')).toBeNull();

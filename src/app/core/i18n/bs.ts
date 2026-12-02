@@ -55,7 +55,7 @@ export interface AppLabels {
   /** Retry button label */
   retryAction: string;
 
-  /** Prayer names (keyed by Aladhan API key) */
+  /** Prayer names (keyed by canonical timing name) */
   prayerNames: Record<string, string>;
 
   /** Dhuhr (noon prayer) on Gregorian Fridays */
@@ -220,10 +220,10 @@ export const BS_LABELS: AppLabels = {
   dhuhrFridayName: 'Džuma',
 
   loading: 'Učitavanje podataka',
-  loadingSubtitle: 'Dohvatamo vremena namaza za odabrani grad…',
+  loadingSubtitle: 'Pripremamo vremena namaza za odabrani grad…',
   errorTitle: 'Nismo mogli učitati vremena',
   errorHint:
-    'Provjerite internet ili pričekajte trenutak. Lokalni prikaz iz memorije dostupan je ako ste ranije uspješno učitali dan.',
+    'Pokušajte ponovo odabrati grad, pa osvježite stranicu.',
   errorGeneric: 'Greška pri učitavanju. Pokušajte ponovo.',
   retryAction: 'Pokušaj ponovo',
 

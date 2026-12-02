@@ -22,13 +22,12 @@ import { PrayerCardComponent } from './components/prayer-card/prayer-card.compon
 import { PrayerTimesLoadingPanelComponent } from './components/prayer-times-loading-panel/prayer-times-loading-panel.component';
 import { PrayerTimesErrorPanelComponent } from './components/prayer-times-error-panel/prayer-times-error-panel.component';
 import { PrayerTimeService } from '../../core/services/prayer-time.service';
-import { PrayerTimesCacheService } from '../../core/services/prayer-times-cache.service';
 import { LocationService } from '../../core/services/location.service';
-import { LanguageService, type LangCode } from '../../core/services/language.service';
+import { LanguageService } from '../../core/services/language.service';
 import { CalculationMethodService } from '../../core/services/calculation-method.service';
 import { PrayerTimeData, PrayerTime } from '../../core/models/prayer-time.model';
 import { Location } from '../../core/models/location.model';
-import { sarajevoDayKey } from '../../core/utils/sarajevo-date';
+import { sarajevoClockSeconds, sarajevoDayKey } from '../../core/utils/sarajevo-date';
 
 const FULLSCREEN_STORAGE_KEY = 'vaktija_fullscreen';
 // Match the viewport rules that show the fullscreen button.
@@ -54,7 +53,6 @@ const FULLSCREEN_VIEWPORT =
 })
 export class PrayerTimesPage implements OnInit, OnDestroy {
   private readonly prayerTimeService = inject(PrayerTimeService);
-  private readonly prayerTimesCache = inject(PrayerTimesCacheService);
   private readonly locationService = inject(LocationService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly route = inject(ActivatedRoute);
@@ -77,7 +75,6 @@ export class PrayerTimesPage implements OnInit, OnDestroy {
   protected readonly selectedLocation = signal<Location | null>(null);
   protected readonly rawTimes = signal<PrayerTimeData[]>([]);
   protected readonly dateLabel = signal('');
-  protected readonly hijriDate = signal('');
   protected readonly isLoading = signal(true);
   protected readonly error = signal<string | null>(null);
   protected readonly now = signal(new Date());
@@ -92,9 +89,8 @@ export class PrayerTimesPage implements OnInit, OnDestroy {
   private readonly currentInterval = computed(() => {
     const times = this.rawTimes();
     const current = this.now();
-    const currentMin = current.getHours() * 60 + current.getMinutes();
-    const currentTotalSec =
-      current.getHours() * 3600 + current.getMinutes() * 60 + current.getSeconds();
+    const currentMin = Math.floor(sarajevoClockSeconds(current) / 60);
+    const currentTotalSec = sarajevoClockSeconds(current);
 
     if (!times.length) return null;
 
@@ -172,7 +168,7 @@ export class PrayerTimesPage implements OnInit, OnDestroy {
     return {
       from, to,
       wraps: times[0] === to,
-      nowMinutes: this.now().getHours() * 60 + this.now().getMinutes(),
+      nowMinutes: Math.floor(sarajevoClockSeconds(this.now()) / 60),
     };
   });
 
@@ -182,8 +178,7 @@ export class PrayerTimesPage implements OnInit, OnDestroy {
     const current = this.now();
     if (!times.length) return null;
 
-    const currentTotalSec =
-      current.getHours() * 3600 + current.getMinutes() * 60 + current.getSeconds();
+    const currentTotalSec = sarajevoClockSeconds(current);
 
     // Find next prayer (first whose minutes > current minutes)
     const currentMin = Math.floor(currentTotalSec / 60);
@@ -209,7 +204,7 @@ export class PrayerTimesPage implements OnInit, OnDestroy {
   });
 
   constructor() {
-    // Re-fetch prayer times whenever language changes so names update
+    // Rebuild localized times when language, method, or city changes.
     effect(() => {
       const _lang = this.langService.lang();
       const _method = this.methodService.method();
@@ -243,7 +238,12 @@ export class PrayerTimesPage implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.prayerTimesCache.pruneStale();
+    // Retire only derived Aladhan results; preserve all saved user preferences.
+    try {
+      for (const key of Object.keys(localStorage)) {
+        if (/^vaktija_daily_(?:pt|fetch)_v1\|/.test(key)) localStorage.removeItem(key);
+      }
+    } catch { /* Storage can be unavailable; local calculation still works. */ }
     this.loadLocations();
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       this.cancelFullscreenMotion();
@@ -258,7 +258,6 @@ export class PrayerTimesPage implements OnInit, OnDestroy {
       const day = sarajevoDayKey(now);
       if (day !== this.loadedDay) {
         this.loadedDay = day;
-        this.prayerTimesCache.pruneStale();
         const location = this.selectedLocation();
         if (location) this.loadPrayerTimes(location);
       }
@@ -488,61 +487,14 @@ export class PrayerTimesPage implements OnInit, OnDestroy {
   private loadPrayerTimes(location: Location): void {
     this.prayerLoadSub?.unsubscribe();
 
-    const method = this.methodService.method();
-    const lang = this.langService.lang();
-
-    const cached = method === '14.6'
-      ? this.prayerTimesCache.read(location, method, lang)
-      : null;
-    if (
-      method === '14.6' &&
-      this.prayerTimesCache.hasFetchedToday(location, method, lang) &&
-      !cached
-    ) {
-      this.prayerTimesCache.clearFetchGate(location, method, lang);
-    }
-
-    if (cached) {
-      this.rawTimes.set(cached.prayerTimes);
-      this.dateLabel.set(cached.dateLabel);
-      this.hijriDate.set(cached.hijriDate);
-      this.error.set(null);
-      this.isLoading.set(false);
-      /* Valid snapshot for today → at most one fetch/day per key; no duplicate HTTP. */
-      return;
-    }
-
     this.error.set(null);
-
-    if (method === '14.6' && !navigator.onLine) {
-      this.error.set(this.langService.labels().errorGeneric);
-      this.isLoading.set(false);
-      return;
-    }
-
     this.isLoading.set(true);
 
     this.prayerLoadSub = this.prayerTimeService.getTodayPrayerTimes(location).subscribe({
       next: ({ snapshots }) => {
-        if (method === '14.6') {
-          const codes: LangCode[] = ['bs', 'en'];
-          const primary = this.langService.lang();
-          const writeOrder = [primary, ...codes.filter((c) => c !== primary)];
-          for (const code of writeOrder) {
-            const snap = snapshots[code];
-            this.prayerTimesCache.write(location, method, code, {
-              prayerTimes: snap.prayerTimes,
-              locationName: snap.locationName,
-              dateLabel: snap.dateLabel,
-              hijriDate: snap.hijriDate,
-            });
-          }
-        }
-
         const active = snapshots[this.langService.lang()];
         this.rawTimes.set(active.prayerTimes);
         this.dateLabel.set(active.dateLabel);
-        this.hijriDate.set(active.hijriDate);
         this.isLoading.set(false);
         this.error.set(null);
       },

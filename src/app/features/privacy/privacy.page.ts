@@ -27,7 +27,7 @@ interface PrivacyCopy {
 
 const en: PrivacyCopy = {
   title: 'Privacy policy',
-  updated: 'Last updated 23 November 2026',
+  updated: 'Last updated 2 December 2026',
   home: 'Back to Vaktija',
   intro: 'What stays on your device, when Vaktija connects, and the choices you control.',
   language: 'Language',
@@ -69,9 +69,9 @@ const en: PrivacyCopy = {
     },
     {
       id: 'prayer-times',
-      heading: 'Prayer times and Aladhan',
+      heading: 'Prayer times in the Android app',
       paragraphs: [
-        'The Islamic Community (IZ) method uses the timetable bundled with the app. When the 14.6° angle method needs an uncached timetable, Vaktija makes an HTTPS request to Aladhan (api.aladhan.com). The request contains the selected city’s coordinates, the date, time zone, and calculation settings. It does not contain the location reading used for Qibla or your bookmarks.',
+        'The Islamic Community (IZ) method uses the timetable bundled with the app. In the Android app, when the 14.6° angle method needs an uncached timetable, Vaktija makes an HTTPS request to Aladhan (api.aladhan.com). The request contains the selected city’s coordinates, the date, time zone, and calculation settings. It does not contain the location reading used for Qibla or your bookmarks.',
         'Aladhan also receives your IP address and standard connection details as part of the request. Aladhan operates this external service and controls any server logs and their retention; clearing Vaktija’s storage does not delete those logs.',
       ],
       links: [{ label: 'About the Aladhan API', href: 'https://aladhan.com/prayer-times-api' }],
@@ -94,11 +94,13 @@ const en: PrivacyCopy = {
       id: 'website',
       heading: 'Using this website',
       paragraphs: [
-        'The website saves preferences, bookmarks, and cached timetables in your browser. Its 14.6° method also requests prayer times from Aladhan using the selected city’s coordinates.',
+        'The website saves preferences and bookmarks in your browser. Its 14.6° method calculates prayer times locally using PrayTimes v2 and the selected city’s coordinates. The IZ timetable is bundled with the website. Neither method sends prayer-time or calendar requests to Aladhan.',
         'If you enable My location for Qibla on the website, your browser can supply location updates while that option is active. Vaktija calculates the direction locally and does not send those coordinates to Nightfall Studio or Aladhan. You can switch back to your city, leave the Qibla page, or revoke the site’s location permission in your browser.',
         'The website is hosted on Vercel and requests fonts from Google Fonts. These providers receive connection details such as your IP address and browser information to serve the site and fonts. The Android app bundles its fonts and does not request them from Google Fonts. Provider-managed logs and retention are outside Vaktija’s local storage.',
       ],
       links: [
+        { label: 'PrayTimes.org (GNU LGPL v3)', href: 'https://praytimes.org' },
+        { label: 'PrayTimes license and source', href: '/licenses/PrayTimes.txt' },
         { label: 'Vercel privacy notice', href: 'https://vercel.com/legal/privacy-notice' },
         { label: 'Google privacy policy', href: 'https://policies.google.com/privacy' },
       ],
@@ -123,7 +125,7 @@ const en: PrivacyCopy = {
 
 const bs: PrivacyCopy = {
   title: 'Politika privatnosti',
-  updated: 'Posljednje ažuriranje: 23. novembra 2026.',
+  updated: 'Posljednje ažuriranje: 2. decembra 2026.',
   home: 'Nazad na Vaktiju',
   intro: 'Šta ostaje na tvom uređaju, kada se Vaktija povezuje i kojim izborima upravljaš.',
   language: 'Jezik',
@@ -165,9 +167,9 @@ const bs: PrivacyCopy = {
     },
     {
       id: 'prayer-times',
-      heading: 'Namaska vremena i Aladhan',
+      heading: 'Namaska vremena u Android aplikaciji',
       paragraphs: [
-        'Metoda Islamske zajednice (IZ) koristi raspored koji je dio aplikacije. Kada metodi ugla 14,6° treba raspored koji nije lokalno sačuvan, Vaktija šalje HTTPS zahtjev Aladhanu (api.aladhan.com). Zahtjev sadrži koordinate odabranog grada, datum, vremensku zonu i postavke računanja. Ne sadrži očitanje lokacije za kiblu niti tvoje sačuvane dove i zikrove.',
+        'Metoda Islamske zajednice (IZ) koristi raspored koji je dio aplikacije. U Android aplikaciji, kada metodi ugla 14,6° treba raspored koji nije lokalno sačuvan, Vaktija šalje HTTPS zahtjev Aladhanu (api.aladhan.com). Zahtjev sadrži koordinate odabranog grada, datum, vremensku zonu i postavke računanja. Ne sadrži očitanje lokacije za kiblu niti tvoje sačuvane dove i zikrove.',
         'Aladhan uz zahtjev prima i tvoju IP adresu i uobičajene podatke o vezi. Aladhan upravlja ovom vanjskom uslugom, mogućim serverskim zapisima i njihovim čuvanjem. Brisanje Vaktijine pohrane ne briše te zapise.',
       ],
       links: [{ label: 'O Aladhanovom API-ju', href: 'https://aladhan.com/prayer-times-api' }],
@@ -190,11 +192,13 @@ const bs: PrivacyCopy = {
       id: 'website',
       heading: 'Korištenje ove web-stranice',
       paragraphs: [
-        'Web-stranica u tvom pregledniku čuva postavke, sačuvane dove i zikrove te privremene rasporede. Njena metoda ugla 14,6° također traži namaska vremena od Aladhana koristeći koordinate odabranog grada.',
+        'Web-stranica u tvom pregledniku čuva postavke te sačuvane dove i zikrove. Metoda ugla 14,6° računa namaska vremena lokalno pomoću biblioteke PrayTimes v2 i koordinata odabranog grada. IZ raspored je dio web-stranice. Nijedna metoda ne šalje Aladhanu zahtjeve za namaska vremena ili kalendar.',
         'Ako na web-stranici uključiš Moja lokacija za kiblu, preglednik može dostavljati ažuriranja lokacije dok je ta opcija aktivna. Vaktija smjer računa lokalno i ne šalje te koordinate studiju Nightfall Studio ili Aladhanu. Možeš se vratiti na svoj grad, napustiti stranicu kible ili ukinuti dozvolu za lokaciju u pregledniku.',
         'Web-stranica je smještena na Vercelu i učitava fontove putem Google Fontsa. Ovi pružaoci primaju podatke o vezi, poput tvoje IP adrese i podataka o pregledniku, kako bi isporučili stranicu i fontove. Android aplikacija sadrži fontove i ne preuzima ih putem Google Fontsa. Zapisi kojima upravljaju ovi pružaoci i njihovo čuvanje odvojeni su od Vaktijine lokalne pohrane.',
       ],
       links: [
+        { label: 'PrayTimes.org (GNU LGPL v3)', href: 'https://praytimes.org' },
+        { label: 'PrayTimes: licenca i izvorni kod', href: '/licenses/PrayTimes.txt' },
         {
           label: 'Vercelova obavijest o privatnosti',
           href: 'https://vercel.com/legal/privacy-notice',
