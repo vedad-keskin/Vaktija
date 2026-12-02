@@ -98,7 +98,7 @@ Map<String, Object?> prayerWidgetDay(
   final title = labels.date(day);
   final comma = title.indexOf(',');
   return {
-    'version': 1,
+    'version': 2,
     'configuration': configuration.key,
     'day': date,
     'weekday': title.substring(0, comma),
@@ -171,8 +171,18 @@ void prayerWidgetDispatcher() {
 
 @pragma('vm:entry-point')
 Future<void> prayerWidgetLifecycle(Uri? uri) async {
-  if (uri?.scheme != 'vaktija' || uri?.host != 'widgets') return;
+  if (uri?.scheme != 'vaktija' ||
+      !['widgets', 'maintenance'].contains(uri?.host)) {
+    return;
+  }
   await PrayerWidgets.requestRefresh();
+  if (uri!.host == 'maintenance') {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.reload();
+    if (preferences.containsKey('prayerReminders')) {
+      await PrayerReminders.enqueueRefresh();
+    }
+  }
 }
 
 class PrayerWidgets {
@@ -233,7 +243,7 @@ class PrayerWidgets {
     );
     try {
       await initialize();
-      // Keep configuration writes ordered without waiting for network responses.
+      // Keep configuration writes ordered while background dates are prepared.
       _configurationWrites = _configurationWrites
           .catchError((Object error) {
             debugPrint('Could not save the previous widget selection: $error');
@@ -285,7 +295,7 @@ class PrayerWidgets {
         debugPrint(
           'Could not prepare widget date ${dayKey(sarajevoDay(day, offset))}: $error',
         );
-        // Retry through WorkManager before requesting more dates from an unavailable API.
+        // Retry through WorkManager if publishing the locally calculated data fails.
         break;
       }
     }

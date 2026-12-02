@@ -54,7 +54,7 @@ const en: PrivacyCopy = {
       id: 'device',
       heading: 'Saved on your device',
       paragraphs: [
-        'The app saves your selected city, prayer-time method, language, theme, fullscreen preference, and dua and dhikr bookmarks in local app storage. It also caches prayer times fetched from Aladhan so they can be shown again without another request.',
+        'The app saves your selected city, prayer-time method, language, theme, fullscreen preference, and dua and dhikr bookmarks in local app storage.',
         'These settings and bookmarks are not uploaded to Nightfall Studio. The Islamic Community timetable, duas, dhikr, and app fonts are bundled with the app and can be read offline.',
       ],
     },
@@ -63,18 +63,18 @@ const en: PrivacyCopy = {
       heading: 'Location and compass',
       paragraphs: [
         'Qibla works using your selected city without location permission. When you tap My location, the Android app requests location permission and obtains a location reading. Depending on your permission choice, Android may provide an approximate or precise location.',
-        'The app uses that reading in memory to calculate the Qibla direction on your device. It does not save it to app storage or send it to Nightfall Studio or Aladhan. It does not track your location in the background. You can return to the selected city or revoke location permission in Android settings.',
+        'The app uses that reading in memory to calculate the Qibla direction on your device. It does not save it to app storage or send it to Nightfall Studio. It does not track your location in the background. You can return to the selected city or revoke location permission in Android settings.',
         'When you start the compass, Vaktija reads the phone’s orientation and motion sensors to show its heading and whether it is held flat. Those readings are processed on the device and are not uploaded. Android location services operate according to your device settings.',
       ],
     },
     {
       id: 'prayer-times',
-      heading: 'Prayer times in the Android app',
+      heading: 'Prayer times',
       paragraphs: [
-        'The Islamic Community (IZ) method uses the timetable bundled with the app. In the Android app, when the 14.6° angle method needs an uncached timetable, Vaktija makes an HTTPS request to Aladhan (api.aladhan.com). The request contains the selected city’s coordinates, the date, time zone, and calculation settings. It does not contain the location reading used for Qibla or your bookmarks.',
-        'Aladhan also receives your IP address and standard connection details as part of the request. Aladhan operates this external service and controls any server logs and their retention; clearing Vaktija’s storage does not delete those logs.',
+        'The Islamic Community (IZ) method uses the bundled timetable. The 14.6° angle method calculates prayer times locally using PrayTimes v2 and the selected city’s coordinates. Both methods work offline from the first launch, without sending prayer-time or calendar requests to a server.',
+        'Widget timetables and reminder alarms are prepared locally on the device. Android controls when background refresh runs and whether notifications and exact alarms are permitted.',
       ],
-      links: [{ label: 'About the Aladhan API', href: 'https://aladhan.com/prayer-times-api' }],
+      links: [{ label: 'PrayTimes.org', href: 'https://praytimes.org' }],
     },
     {
       id: 'accounts',
@@ -95,7 +95,7 @@ const en: PrivacyCopy = {
       heading: 'Using this website',
       paragraphs: [
         'The website saves preferences and bookmarks in your browser. Its 14.6° method calculates prayer times locally using PrayTimes v2 and the selected city’s coordinates. The IZ timetable is bundled with the website. Neither method sends prayer-time or calendar requests to Aladhan.',
-        'If you enable My location for Qibla on the website, your browser can supply location updates while that option is active. Vaktija calculates the direction locally and does not send those coordinates to Nightfall Studio or Aladhan. You can switch back to your city, leave the Qibla page, or revoke the site’s location permission in your browser.',
+        'If you enable My location for Qibla on the website, your browser can supply location updates while that option is active. Vaktija calculates the direction locally and does not send those coordinates to Nightfall Studio. You can switch back to your city, leave the Qibla page, or revoke the site’s location permission in your browser.',
         'The website is hosted on Vercel and requests fonts from Google Fonts. These providers receive connection details such as your IP address and browser information to serve the site and fonts. The Android app bundles its fonts and does not request them from Google Fonts. Provider-managed logs and retention are outside Vaktija’s local storage.',
       ],
       links: [
@@ -109,7 +109,7 @@ const en: PrivacyCopy = {
       id: 'deletion',
       heading: 'Keeping and removing data',
       paragraphs: [
-        'Your app preferences and bookmarks remain until you change them, clear app storage in Android settings, or uninstall the app. Cached Aladhan results are pruned as the app loads timetables, keeping results around the current day. To remove the website’s saved information and offline cache, clear its site data in your browser.',
+        'Your app preferences and bookmarks remain until you change them, clear app storage in Android settings, or uninstall the app. To remove the website’s saved information and offline cache, clear its site data in your browser.',
         'Android may back up app settings and bookmarks or transfer them to another device, depending on your system settings. Uninstalling the app does not necessarily remove a system backup. Manage backups through your device or Google account settings. Nightfall Studio does not operate an account or cloud-sync service for your bookmarks.',
       ],
     },
@@ -152,7 +152,7 @@ const bs: PrivacyCopy = {
       id: 'device',
       heading: 'Sačuvano na tvom uređaju',
       paragraphs: [
-        'Aplikacija u lokalnoj pohrani čuva odabrani grad, metodu računanja namaskih vremena, jezik, temu, postavku cijelog ekrana te sačuvane dove i zikrove. Privremeno čuva i namaska vremena preuzeta od Aladhana kako bi ih ponovo prikazala bez novog zahtjeva.',
+        'Aplikacija u lokalnoj pohrani čuva odabrani grad, metodu računanja namaskih vremena, jezik, temu, postavku cijelog ekrana te sačuvane dove i zikrove.',
         'Ove postavke i sačuvane dove i zikrovi ne šalju se studiju Nightfall Studio. Raspored Islamske zajednice, dove, zikrovi i fontovi dio su aplikacije i dostupni su bez interneta.',
       ],
     },
@@ -161,18 +161,18 @@ const bs: PrivacyCopy = {
       heading: 'Lokacija i kompas',
       paragraphs: [
         'Kibla koristi odabrani grad i bez dozvole za lokaciju. Kada dodirneš Moja lokacija, Android aplikacija traži dozvolu i očitava lokaciju. Zavisno od dozvole koju odabereš, Android može dati približnu ili tačnu lokaciju.',
-        'Aplikacija koristi to očitanje u memoriji za računanje smjera kible na tvom uređaju. Ne sprema ga u pohranu aplikacije niti šalje studiju Nightfall Studio ili Aladhanu. Ne prati tvoju lokaciju u pozadini. Možeš se vratiti na odabrani grad ili ukinuti dozvolu za lokaciju u postavkama Androida.',
+        'Aplikacija koristi to očitanje u memoriji za računanje smjera kible na tvom uređaju. Ne sprema ga u pohranu aplikacije niti šalje studiju Nightfall Studio. Ne prati tvoju lokaciju u pozadini. Možeš se vratiti na odabrani grad ili ukinuti dozvolu za lokaciju u postavkama Androida.',
         'Kada pokreneš kompas, Vaktija čita senzore orijentacije i kretanja telefona kako bi prikazala smjer i provjerila držiš li telefon ravno. Ova očitanja obrađuju se na uređaju i ne šalju se na server. Androidove lokacijske usluge rade u skladu s postavkama tvog uređaja.',
       ],
     },
     {
       id: 'prayer-times',
-      heading: 'Namaska vremena u Android aplikaciji',
+      heading: 'Namaska vremena',
       paragraphs: [
-        'Metoda Islamske zajednice (IZ) koristi raspored koji je dio aplikacije. U Android aplikaciji, kada metodi ugla 14,6° treba raspored koji nije lokalno sačuvan, Vaktija šalje HTTPS zahtjev Aladhanu (api.aladhan.com). Zahtjev sadrži koordinate odabranog grada, datum, vremensku zonu i postavke računanja. Ne sadrži očitanje lokacije za kiblu niti tvoje sačuvane dove i zikrove.',
-        'Aladhan uz zahtjev prima i tvoju IP adresu i uobičajene podatke o vezi. Aladhan upravlja ovom vanjskom uslugom, mogućim serverskim zapisima i njihovim čuvanjem. Brisanje Vaktijine pohrane ne briše te zapise.',
+        'Metoda Islamske zajednice (IZ) koristi raspored koji je dio aplikacije. Metoda ugla 14,6° računa namaska vremena lokalno pomoću biblioteke PrayTimes v2 i koordinata odabranog grada. Obje metode rade bez interneta od prvog pokretanja i ne šalju serveru zahtjeve za namaska vremena ili kalendar.',
+        'Rasporedi widgeta i alarmi podsjetnika pripremaju se lokalno na uređaju. Android određuje kada se izvršava osvježavanje u pozadini i da li su dozvoljene obavijesti i tačni alarmi.',
       ],
-      links: [{ label: 'O Aladhanovom API-ju', href: 'https://aladhan.com/prayer-times-api' }],
+      links: [{ label: 'PrayTimes.org', href: 'https://praytimes.org' }],
     },
     {
       id: 'accounts',
@@ -193,7 +193,7 @@ const bs: PrivacyCopy = {
       heading: 'Korištenje ove web-stranice',
       paragraphs: [
         'Web-stranica u tvom pregledniku čuva postavke te sačuvane dove i zikrove. Metoda ugla 14,6° računa namaska vremena lokalno pomoću biblioteke PrayTimes v2 i koordinata odabranog grada. IZ raspored je dio web-stranice. Nijedna metoda ne šalje Aladhanu zahtjeve za namaska vremena ili kalendar.',
-        'Ako na web-stranici uključiš Moja lokacija za kiblu, preglednik može dostavljati ažuriranja lokacije dok je ta opcija aktivna. Vaktija smjer računa lokalno i ne šalje te koordinate studiju Nightfall Studio ili Aladhanu. Možeš se vratiti na svoj grad, napustiti stranicu kible ili ukinuti dozvolu za lokaciju u pregledniku.',
+        'Ako na web-stranici uključiš Moja lokacija za kiblu, preglednik može dostavljati ažuriranja lokacije dok je ta opcija aktivna. Vaktija smjer računa lokalno i ne šalje te koordinate studiju Nightfall Studio. Možeš se vratiti na svoj grad, napustiti stranicu kible ili ukinuti dozvolu za lokaciju u pregledniku.',
         'Web-stranica je smještena na Vercelu i učitava fontove putem Google Fontsa. Ovi pružaoci primaju podatke o vezi, poput tvoje IP adrese i podataka o pregledniku, kako bi isporučili stranicu i fontove. Android aplikacija sadrži fontove i ne preuzima ih putem Google Fontsa. Zapisi kojima upravljaju ovi pružaoci i njihovo čuvanje odvojeni su od Vaktijine lokalne pohrane.',
       ],
       links: [
@@ -210,7 +210,7 @@ const bs: PrivacyCopy = {
       id: 'deletion',
       heading: 'Čuvanje i brisanje podataka',
       paragraphs: [
-        'Postavke i sačuvane dove i zikrovi ostaju dok ih ne promijeniš, obrišeš pohranu aplikacije u postavkama Androida ili deinstaliraš aplikaciju. Privremeno sačuvani Aladhanovi rezultati čiste se pri učitavanju rasporeda, uz zadržavanje rezultata oko tekućeg dana. Za uklanjanje sačuvanih podataka web-stranice i sadržaja za rad bez interneta obriši podatke ove stranice u pregledniku.',
+        'Postavke i sačuvane dove i zikrovi ostaju dok ih ne promijeniš, obrišeš pohranu aplikacije u postavkama Androida ili deinstaliraš aplikaciju. Za uklanjanje sačuvanih podataka web-stranice i sadržaja za rad bez interneta obriši podatke ove stranice u pregledniku.',
         'Android može napraviti sigurnosnu kopiju postavki i sačuvanih dova i zikrova ili ih prenijeti na drugi uređaj, zavisno od sistemskih postavki. Deinstalacija aplikacije ne mora ukloniti sistemsku sigurnosnu kopiju. Njome upravljaš kroz postavke uređaja ili Google računa. Nightfall Studio nema korisničke račune ni uslugu sinhronizacije sačuvanih dova i zikrova u oblaku.',
       ],
     },

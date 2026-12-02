@@ -393,7 +393,9 @@ class _ReminderConfiguration {
   final bool bosnian;
   final Set<String> enabled;
 
-  String get identity => '$city.${method.name}.${bosnian ? 'bs' : 'en'}';
+  String get identity =>
+      '$city.${method.name}.${bosnian ? 'bs' : 'en'}'
+      '${method == PrayerMethod.angle ? '.praytimes-v2' : ''}';
 
   String encode() => jsonEncode({
     'city': city,

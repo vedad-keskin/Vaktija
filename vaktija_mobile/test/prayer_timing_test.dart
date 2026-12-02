@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -39,14 +38,26 @@ const _march29 = {
   'Lastthird': '2026-03-30T01:54:00+02:00',
 };
 
-String _response(String date, Map<String, String> timings) => jsonEncode({
-  'data': {
-    'date': {
-      'gregorian': {'date': date},
-    },
-    'timings': timings,
-  },
-});
+List<PrayerTime> _fixtureTimes(Map<String, String> times) => sortTimetable([
+  for (final kind in PrayerKind.values)
+    PrayerTime(kind, DateTime.parse(times[kind.key]!), padHours: true),
+]);
+
+class _FixtureRepository extends PrayerRepository {
+  _FixtureRepository(
+    super.catalog,
+    super.preferences, {
+    required this.times,
+    super.clock,
+  });
+  final Future<List<PrayerTime>> Function(DateTime) times;
+  @override
+  Future<List<PrayerTime>> load(
+    PrayerCity city,
+    PrayerMethod method,
+    DateTime day,
+  ) => times(day);
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -232,142 +243,6 @@ void main() {
     },
   );
 
-  test(
-    '14.6° stores separate dates, keeps ISO offsets offline and prunes expired dates',
-    () async {
-      final catalog = await PrayerCatalog.load();
-      SharedPreferences.setMockInitialValues({
-        'aladhan.77.2026-03-25': 'expired',
-        'theme': 'dark',
-      });
-      final prefs = await SharedPreferences.getInstance();
-      final city = catalog.city(77);
-      final oldDay = DateTime(2026, 3, 28);
-      final newDay = DateTime(2026, 3, 29);
-      var now = DateTime.utc(2026, 3, 28, 22, 59, 59);
-      final old = Completer<String>();
-      final recent = Completer<String>();
-      final requests = <String>[];
-      final repository = PrayerRepository(
-        catalog,
-        prefs,
-        clock: () => now,
-        get: (uri) {
-          expect(uri.queryParameters, {
-            'latitude': city.latitude.toString(),
-            'longitude': city.longitude.toString(),
-            'timezonestring': 'Europe/Sarajevo',
-            'method': '99',
-            'methodSettings': '14.6,null,14.6',
-            'school': '0',
-            'midnightMode': '1',
-            'iso8601': 'true',
-          });
-          requests.add(uri.path);
-          return uri.path.endsWith('28-03-2026') ? old.future : recent.future;
-        },
-      );
-
-      final yesterday = repository.load(city, PrayerMethod.angle, oldDay);
-      now = DateTime.utc(2026, 3, 28, 23);
-      final today = repository.load(city, PrayerMethod.angle, newDay);
-      final duplicate = repository.load(city, PrayerMethod.angle, newDay);
-      recent.complete(_response('29-03-2026', _march29));
-      expect((await today).first.time, '05:15');
-      await duplicate;
-      old.complete(_response('28-03-2026', _march28));
-      await yesterday;
-
-      expect(
-        requests,
-        unorderedEquals(['/v1/timings/28-03-2026', '/v1/timings/29-03-2026']),
-      );
-      expect(prefs.containsKey('aladhan.77.2026-03-25'), isFalse);
-      expect(prefs.getString('theme'), 'dark');
-      final offline = PrayerRepository(
-        catalog,
-        prefs,
-        clock: () => now,
-        get: (_) async => throw StateError('offline'),
-      );
-      final cachedYesterday = await offline.load(
-        city,
-        PrayerMethod.angle,
-        oldDay,
-      );
-      final cachedToday = await offline.load(city, PrayerMethod.angle, newDay);
-      expect(cachedToday.first.at.toUtc(), DateTime.utc(2026, 3, 29, 3, 15));
-      final event = cachedYesterday.last;
-      expect(event.kind, PrayerKind.lastthird);
-      expect(event.time, '00:54');
-      expect(dayKey(event.at), '2026-03-29');
-      expect(event.at.toUtc(), DateTime.utc(2026, 3, 28, 23, 54));
-    },
-  );
-
-  test(
-    'offline upgrade dates legacy entries and skips an ambiguous repeated-hour marker',
-    () async {
-      final catalog = await PrayerCatalog.load();
-      SharedPreferences.setMockInitialValues({
-        'aladhan.77': jsonEncode({
-          'date': '2026-10-24',
-          'timings': {
-            'Fajr': '05:55',
-            'Sunrise': '07:04',
-            'Dhuhr': '12:31',
-            'Asr': '15:21',
-            'Maghrib': '17:49',
-            'Isha': '19:09',
-            'Midnight': '23:52',
-            'Lastthird': '01:53',
-          },
-        }),
-        'aladhan.42': jsonEncode({
-          'date': '2026-10-24',
-          'timings': {
-            'Fajr': '05:55',
-            'Sunrise': '07:04',
-            'Dhuhr': '12:31',
-            'Asr': '15:21',
-            'Maghrib': '17:49',
-            'Isha': '19:09',
-            'Midnight': '23:52',
-            'Lastthird': '02:30',
-          },
-        }),
-      });
-      final prefs = await SharedPreferences.getInstance();
-      final day = DateTime(2026, 10, 24);
-      final repository = PrayerRepository(
-        catalog,
-        prefs,
-        clock: () => DateTime.utc(2026, 10, 24, 12),
-        get: (_) async => throw StateError('offline'),
-      );
-      final complete = await repository.load(
-        catalog.city(77),
-        PrayerMethod.angle,
-        day,
-      );
-      expect(complete.last.time, '01:53');
-      expect(dayKey(complete.last.at), '2026-10-25');
-      expect(prefs.containsKey('aladhan.77.2026-10-24'), isTrue);
-
-      final partial = await repository.load(
-        catalog.city(42),
-        PrayerMethod.angle,
-        day,
-      );
-      expect(
-        partial.map((time) => time.kind),
-        isNot(contains(PrayerKind.lastthird)),
-      );
-      expect(partial.first.time, '05:55');
-      expect(prefs.containsKey('aladhan.42.2026-10-24'), isFalse);
-    },
-  );
-
   testWidgets('14.6° prefetch carries the same countdown into the next date', (
     tester,
   ) async {
@@ -376,15 +251,15 @@ void main() {
     final requests = <String>[];
     final repository = (await tester.runAsync(() async {
       SharedPreferences.setMockInitialValues({});
-      return PrayerRepository(
+      return _FixtureRepository(
         await PrayerCatalog.load(),
         await SharedPreferences.getInstance(),
         clock: () => now,
-        get: (uri) async {
-          requests.add(uri.path);
-          return switch (uri.path) {
-            '/v1/timings/28-03-2026' => _response('28-03-2026', _march28),
-            '/v1/timings/29-03-2026' => _response('29-03-2026', _march29),
+        times: (day) async {
+          requests.add(dayKey(day));
+          return switch (dayKey(day)) {
+            '2026-03-28' => _fixtureTimes(_march28),
+            '2026-03-29' => _fixtureTimes(_march29),
             _ => throw StateError('offline for uncached dates'),
           };
         },
@@ -504,8 +379,8 @@ void main() {
     tester,
   ) async {
     final launch = Completer<void>();
-    final yesterday = Completer<String>();
-    final tomorrow = Completer<String>();
+    final yesterday = Completer<List<PrayerTime>>();
+    final tomorrow = Completer<List<PrayerTime>>();
     const channel = MethodChannel('vaktija/fullscreen');
     final messenger = tester.binding.defaultBinaryMessenger;
     final bars = <bool>[];
@@ -521,13 +396,13 @@ void main() {
         'theme': 'dark',
         'fullscreen': true,
       });
-      return PrayerRepository(
+      return _FixtureRepository(
         await PrayerCatalog.load(),
         await SharedPreferences.getInstance(),
         clock: () => DateTime.utc(2026, 3, 28, 23),
-        get: (uri) async => switch (uri.path) {
-          '/v1/timings/28-03-2026' => yesterday.future,
-          '/v1/timings/29-03-2026' => _response('29-03-2026', _march29),
+        times: (day) async => switch (dayKey(day)) {
+          '2026-03-28' => yesterday.future,
+          '2026-03-29' => _fixtureTimes(_march29),
           _ => tomorrow.future,
         },
       );
@@ -581,7 +456,7 @@ void main() {
       isNull,
     );
 
-    yesterday.complete(_response('28-03-2026', _march28));
+    yesterday.complete(_fixtureTimes(_march28));
     await tester.pump();
     launch.complete();
     await tester.pump();
@@ -626,10 +501,10 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('a slow request continues on Home after the splash deadline', (
+  testWidgets('a slow local load continues on Home after the splash deadline', (
     tester,
   ) async {
-    final response = Completer<String>();
+    final response = Completer<List<PrayerTime>>();
     final requests = <String>[];
     final repository = (await tester.runAsync(() async {
       SharedPreferences.setMockInitialValues({
@@ -637,13 +512,13 @@ void main() {
         'language': 'en',
         'theme': 'light',
       });
-      return PrayerRepository(
+      return _FixtureRepository(
         await PrayerCatalog.load(),
         await SharedPreferences.getInstance(),
         clock: () => DateTime.utc(2026, 3, 28, 12),
-        get: (uri) {
-          requests.add(uri.path);
-          return uri.path.endsWith('28-03-2026')
+        times: (day) {
+          requests.add(dayKey(day));
+          return dayKey(day) == '2026-03-28'
               ? response.future
               : Future.error(StateError('offline for adjacent days'));
         },
@@ -661,7 +536,7 @@ void main() {
     expect(find.byType(SplashView), findsNothing);
     expect(find.byType(PrayerTimetableView), findsNothing);
 
-    response.complete(_response('28-03-2026', _march28));
+    response.complete(_fixtureTimes(_march28));
     await tester.pump();
     await tester.pump();
     expect(find.byType(PrayerTimetableView), findsOneWidget);
@@ -679,10 +554,11 @@ void main() {
       );
       final repository = (await tester.runAsync(() async {
         SharedPreferences.setMockInitialValues({'language': 'en'});
-        return PrayerRepository(
+        return _FixtureRepository(
           await PrayerCatalog.load(),
           await SharedPreferences.getInstance(),
-          get: (_) async => fail('First launch must wait for a method choice'),
+          times: (_) async =>
+              fail('First launch must wait for a method choice'),
         );
       }))!;
 

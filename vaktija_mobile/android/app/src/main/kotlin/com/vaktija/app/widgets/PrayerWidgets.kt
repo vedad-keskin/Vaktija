@@ -127,7 +127,7 @@ class PrayerWidgetRecovery : BroadcastReceiver() {
                 Intent.ACTION_TIMEZONE_CHANGED,
             )) return
         PrayerWidgetRenderer.refreshInstalled(context)
-        requestPrayerWidgetRefresh(context)
+        requestPrayerWidgetRefresh(context, includeReminders = true)
     }
 }
 
@@ -140,11 +140,12 @@ private val prayerWidgetProviders = mapOf(
 private fun widgetIds(context: Context, provider: Class<*>) =
     AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, provider))
 
-private fun requestPrayerWidgetRefresh(context: Context) {
+private fun requestPrayerWidgetRefresh(context: Context, includeReminders: Boolean = false) {
     if (HomeWidgetPlugin.getDispatcherHandle(context) == 0L) return
-    if (prayerWidgetProviders.keys.all { widgetIds(context, it).isEmpty() }) return
+    if (!includeReminders && prayerWidgetProviders.keys.all { widgetIds(context, it).isEmpty() }) return
     try {
-        HomeWidgetBackgroundIntent.getBroadcast(context, Uri.parse("vaktija://widgets/sync")).send()
+        val host = if (includeReminders) "maintenance" else "widgets"
+        HomeWidgetBackgroundIntent.getBroadcast(context, Uri.parse("vaktija://$host/sync")).send()
     } catch (error: Exception) {
         Log.e("PrayerWidgets", "Could not enqueue widget maintenance", error)
     }
@@ -809,7 +810,7 @@ internal object PrayerWidgetRenderer {
             val raw = data.getString("vaktija.widgets.day.${settings.key}.$day", null) ?: return null
             if (raw.length > 32768) return null
             val json = JSONObject(raw)
-            require(json.getInt("version") == 1 && json.getString("configuration") == settings.key)
+            require(json.getInt("version") == 2 && json.getString("configuration") == settings.key)
             require(datePattern.matches(day) && json.getString("day") == day)
             val values = json.optJSONArray("calendarRows") ?: return null
             require(values.length() in 6..10)

@@ -14,7 +14,11 @@ Run `flutter analyze` and `flutter test` from this directory to check the app.
 
 `lib/app/` contains the app shell, header, and theme. `lib/features/prayer_times/`
 contains the timetable view, calculation, and data loading. The Android and iOS
-apps bundle the IZ timetable for offline use and cache daily 14.6° results.
+apps bundle the IZ timetable and calculate 14.6° times locally using a pinned
+PrayTimes v2.3 adaptation. Both methods work offline from the first launch.
+The 14.6° night markers match the web reference rounding; IZ keeps its existing
+next-day Fajr and elapsed-time calculation. Widget payloads and dated reminder
+alarms are prepared locally for the following week and refreshed in the background.
 
 Run `node scripts/sync-mobile-assets.mjs` from the repo root after changes to
 the web timetable, cities, prayer labels, or artwork. Commit the regenerated

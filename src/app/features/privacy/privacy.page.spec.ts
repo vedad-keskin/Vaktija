@@ -19,7 +19,7 @@ it('serves /privacy in both languages and does not treat it as a city', async ()
   const text = () => harness.routeNativeElement!.textContent ?? '';
 
   expect(harness.routeNativeElement!.querySelector('h1')!.textContent).toContain('Privacy policy');
-  expect(text()).toContain('api.aladhan.com'); // Android disclosure remains current.
+  expect(text()).not.toContain('api.aladhan.com');
   expect(text()).toContain('PrayTimes v2');
   expect(text()).toContain('Neither method sends prayer-time or calendar requests to Aladhan.');
   expect(text()).toContain('precise location');

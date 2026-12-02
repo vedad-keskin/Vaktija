@@ -1,8 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:vaktija/features/prayer_times/prayer_repository.dart';
 import 'package:vaktija/features/prayer_times/prayer_widgets.dart';
 import 'package:vaktija/features/prayer_times/timetable.dart';
 
@@ -121,6 +119,10 @@ void main() {
           rows.map((row) => row['time']),
           everyElement(matches(RegExp(r'^\d{2}:\d{2}$'))),
         );
+        expect(
+          payload['version'],
+          2,
+        ); // Old API payloads must not render after upgrade.
         expect(payload['day'], dayKey(day));
         final twelveHour = prayerWidgetDay(
           PrayerWidgetConfiguration(city, PrayerMethod.iz, true, hour12: true),
@@ -236,64 +238,6 @@ void main() {
       }
       expect(PrayerWidgetConfiguration.parse('[]', catalog), isNull);
       expect(PrayerWidgetConfiguration.parse('{broken', catalog), isNull);
-    },
-  );
-
-  test(
-    'repository retains seven future dates and prunes dates outside that window',
-    () async {
-      final catalog = await PrayerCatalog.load();
-      final city = catalog.city(77);
-      final today = sarajevoDay(DateTime(2026, 11, 24));
-      SharedPreferences.setMockInitialValues({
-        'aladhan.77.2026-11-22': 'expired',
-        'aladhan.77.2026-12-02': 'expired',
-        'method': 'angle',
-      });
-      final preferences = await SharedPreferences.getInstance();
-      final repository = PrayerRepository(
-        catalog,
-        preferences,
-        clock: () => today,
-        get: (uri) async {
-          final date = uri.pathSegments.last;
-          final parts = date.split('-').map(int.parse).toList();
-          final requested = DateTime(parts[2], parts[1], parts[0]);
-          return jsonEncode({
-            'data': {
-              'date': {
-                'gregorian': {'date': date},
-              },
-              'timings': {
-                for (final time in catalog.izTimes(city, requested))
-                  time.kind.key: time.at.toUtc().toIso8601String(),
-              },
-            },
-          });
-        },
-      );
-      final seventh = sarajevoDay(today, 7);
-      final eighth = sarajevoDay(today, 8);
-      await repository.load(city, PrayerMethod.angle, seventh);
-      await repository.load(city, PrayerMethod.angle, eighth);
-      expect(preferences.containsKey('aladhan.77.${dayKey(seventh)}'), isTrue);
-      expect(preferences.containsKey('aladhan.77.${dayKey(eighth)}'), isFalse);
-      expect(preferences.containsKey('aladhan.77.2026-11-22'), isFalse);
-      expect(preferences.getString('method'), 'angle');
-      final offline = PrayerRepository(
-        catalog,
-        preferences,
-        clock: () => today,
-        get: (_) async => throw StateError('offline'),
-      );
-      expect(
-        await offline.load(city, PrayerMethod.angle, seventh),
-        hasLength(8),
-      );
-      await expectLater(
-        offline.load(city, PrayerMethod.angle, eighth),
-        throwsStateError,
-      );
     },
   );
 }

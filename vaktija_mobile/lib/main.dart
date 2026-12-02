@@ -10,6 +10,11 @@ import 'features/prayer_times/prayer_widgets.dart';
 
 void main() async {
   final binding = WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks([
+      'PrayTimes v2.3',
+    ], await rootBundle.loadString('assets/prayer_times/PrayTimes.txt'));
+  });
   final showIntro =
       (await SharedPreferences.getInstance()).getBool('intro') != false;
   unawaited(

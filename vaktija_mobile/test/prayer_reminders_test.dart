@@ -13,6 +13,90 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
+    'local calculation replaces legacy alarms and preserves reminder preferences',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      AndroidFlutterLocalNotificationsPlugin.registerWith();
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final catalog = await PrayerCatalog.load();
+      final now = DateTime.utc(2026, 12, 2, 12);
+      final raw = jsonEncode({
+        'city': 77,
+        'method': 'angle',
+        'bosnian': false,
+        'enabled': ['fajr.10'],
+      });
+      SharedPreferences.setMockInitialValues({
+        'city': 77,
+        'method': 'angle',
+        'clock': '12',
+        'theme': 'dark',
+        'prayerReminders': raw,
+        'prayerReminderOptions': '{"paused":false}',
+        'aladhan.77.2026-12-03': 'stale',
+      });
+      final preferences = await SharedPreferences.getInstance();
+      final cancelled = <int>[];
+      final scheduled = <Map<String, dynamic>>[];
+      const channel = MethodChannel(
+        'dexterous.com/flutter/local_notifications',
+      );
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'pendingNotificationRequests':
+            return [
+              {
+                'id': 1,
+                'payload':
+                    '77.angle.en.12|fajr.10|${now.add(const Duration(days: 1)).millisecondsSinceEpoch}',
+              },
+            ];
+          case 'cancel':
+            cancelled.add((call.arguments as Map)['id'] as int);
+            return null;
+          case 'zonedSchedule':
+            scheduled.add(Map<String, dynamic>.from(call.arguments as Map));
+            return null;
+          default:
+            return true;
+        }
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final repo = PrayerRepository(catalog, preferences, clock: () => now);
+      expect(await PrayerReminders.refresh(repo), isTrue);
+      expect(cancelled, contains(1));
+      expect(scheduled, isNotEmpty);
+      expect(
+        scheduled.every(
+          (call) => (call['payload'] as String).startsWith(
+            '77.angle.en.praytimes-v2.12|fajr.10|',
+          ),
+        ),
+        isTrue,
+      );
+      final firstFajr = (await repo.load(
+        catalog.city(77),
+        PrayerMethod.angle,
+        DateTime(2026, 12, 3),
+      )).singleWhere((time) => time.kind == PrayerKind.fajr);
+      expect(
+        scheduled.any(
+          (call) =>
+              call['payload'] ==
+              '77.angle.en.praytimes-v2.12|fajr.10|${firstFajr.at.subtract(const Duration(minutes: 10)).millisecondsSinceEpoch}',
+        ),
+        isTrue,
+      );
+      expect(preferences.getString('prayerReminders'), raw);
+      expect(preferences.getString('theme'), 'dark');
+      expect(preferences.getString('clock'), '12');
+      expect(preferences.getInt('city'), 77);
+    },
+  );
+
+  test(
     'notification titles distinguish all prayers and time markers',
     () async {
       final catalog = await PrayerCatalog.load();
