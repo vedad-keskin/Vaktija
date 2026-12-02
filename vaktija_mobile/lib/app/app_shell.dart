@@ -60,6 +60,7 @@ class _AppShellState extends State<AppShell>
   PrayerMethod? _method;
   late bool _bosnian;
   late bool _hour12;
+  late bool _showIntro;
   late final PrayerReminderController _reminderController;
   bool _fullscreen = false;
   bool _systemFullscreen = false;
@@ -133,6 +134,7 @@ class _AppShellState extends State<AppShell>
                 'TR',
               }.contains(locale.countryCode);
     _hour12 = preferences.getString('clock') == '12';
+    _showIntro = preferences.getBool('intro') != false;
     _reminderController = PrayerReminderController(
       widget.repository,
       city: _city,
@@ -607,6 +609,7 @@ class _AppShellState extends State<AppShell>
                                     header: sectionHeader,
                                     labels: labels,
                                     hour12: _hour12,
+                                    showIntro: _showIntro,
                                     reminders: _reminderController,
                                     onClock: (hour12) {
                                       if (hour12 == _hour12) return;
@@ -619,6 +622,15 @@ class _AppShellState extends State<AppShell>
                                           ),
                                           syncWidgets: true,
                                           refreshReminders: true,
+                                        ),
+                                      );
+                                    },
+                                    onIntro: (enabled) {
+                                      if (enabled == _showIntro) return;
+                                      setState(() => _showIntro = enabled);
+                                      unawaited(
+                                        _persist(
+                                          preferences.setBool('intro', enabled),
                                         ),
                                       );
                                     },

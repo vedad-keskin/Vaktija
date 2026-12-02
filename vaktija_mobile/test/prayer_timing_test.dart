@@ -701,6 +701,38 @@ void main() {
     },
   );
 
+  testWidgets('turning the opening animation off skips the splash', (
+    tester,
+  ) async {
+    var opened = false;
+    final repository = (await tester.runAsync(() async {
+      SharedPreferences.setMockInitialValues({
+        'method': 'iz',
+        'language': 'en',
+      });
+      return PrayerRepository(
+        await PrayerCatalog.load(),
+        await SharedPreferences.getInstance(),
+        clock: () => DateTime.utc(2026, 3, 28, 12),
+      );
+    }))!;
+
+    await tester.pumpWidget(
+      VaktijaApp(
+        showIntro: false,
+        openRepository: () async => repository,
+        onOpeningFrameReady: () => opened = true,
+      ),
+    );
+    expect(find.byType(SplashView), findsNothing);
+    await tester.pump();
+    await tester.pump();
+    expect(opened, isTrue);
+    expect(find.byType(SplashView), findsNothing);
+    expect(find.byType(PrayerTimetableView), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   test('12-hour clocks leave the 24-hour text unchanged', () {
     final morning = sarajevoAt(DateTime(2026, 3, 29), 5 * 60 + 15);
     final midnight = sarajevoAt(DateTime(2026, 1, 1), 54);

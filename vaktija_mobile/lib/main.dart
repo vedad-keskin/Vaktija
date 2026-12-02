@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app/vaktija_app.dart';
 import 'features/prayer_times/prayer_widgets.dart';
 
-void main() {
+void main() async {
   final binding = WidgetsFlutterBinding.ensureInitialized();
+  final showIntro =
+      (await SharedPreferences.getInstance()).getBool('intro') != false;
   unawaited(
     PrayerWidgets.initialize().catchError((Object error) {
       debugPrint('Could not initialize prayer widgets: $error');
@@ -17,6 +20,7 @@ void main() {
   binding.deferFirstFrame();
   runApp(
     VaktijaApp(
+      showIntro: showIntro,
       launchReady: _waitForNativeLaunch(binding.waitUntilFirstFrameRasterized),
       onOpeningFrameReady: binding.allowFirstFrame,
     ),

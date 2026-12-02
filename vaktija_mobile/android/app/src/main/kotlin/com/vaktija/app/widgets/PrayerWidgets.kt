@@ -386,13 +386,32 @@ internal object PrayerWidgetRenderer {
         val rows = day?.takeUnless { state == WidgetState.SETUP }?.rows.orEmpty().filter {
             appearance.includeNightTimes || it.kind != "midnight" && it.kind != "lastthird"
         }
+        // Header matches a row until its own height, then extra space goes to the rows.
+        fun gridShare(slots: Int) = (size.height - statusHeight - 1f) / (slots + 1f)
+        fun headerBand(slots: Int, cap: Float) = min(gridShare(slots), cap)
+        fun fittedBody(headerHeight: Float): Body {
+            if (!grid || rows.isEmpty()) {
+                return fitBody(context, width, size.height - headerHeight, statusHeight, grid, rows, appearance.showPrayerIcon)
+            }
+            val requested = ceil(rows.size / 2f).toInt()
+            fun fit(slots: Int) = fitBody(
+                context, width, size.height - statusHeight - 1f - headerBand(slots, headerHeight),
+                statusHeight, grid, rows, appearance.showPrayerIcon,
+            )
+            val first = fit(requested)
+            val used = if (first.rows.isEmpty()) requested else ceil(first.rows.size / 2f).toInt()
+            return if (used == requested) first else fit(used)
+        }
+        fun fitsShare(headerHeight: Float, fitted: Body) = !grid || fitted.rows.isEmpty() ||
+            headerHeight <= gridShare(ceil(fitted.rows.size / 2f).toInt()) + 1f
         val compact = compactHeader(context, width, city, date, displayedDay)
-        val compactBody = fitBody(context, width, size.height - compact.height, statusHeight, grid, rows, appearance.showPrayerIcon)
+        val compactBody = fittedBody(compact.height)
         val (originalHeader, originalBody) = calendarHeader(context, width, city, weekday, calendar, locale, appearance.showAppLogo)?.let { calendarHeader ->
-            val body = fitBody(context, width, size.height - calendarHeader.height, statusHeight, grid, rows, appearance.showPrayerIcon)
+            val body = fittedBody(calendarHeader.height)
             (calendarHeader to body).takeIf {
                 if (rows.isEmpty()) size.height - calendarHeader.height >= 32f
-                else body.rows.isNotEmpty() && body.rows.size >= compactBody.rows.size && body.nameLines >= compactBody.nameLines
+                else body.rows.isNotEmpty() && body.rows.size >= compactBody.rows.size &&
+                    body.nameLines >= compactBody.nameLines && !body.inline && fitsShare(calendarHeader.height, body)
             }
         } ?: (compact to compactBody)
 
@@ -413,12 +432,11 @@ internal object PrayerWidgetRenderer {
             }
             return heights.firstNotNullOfOrNull { height ->
                 val candidate = fitted.copy(height = height, settings = true, gear = gear)
-                val fittedBody = fitBody(
-                    context, width, size.height - candidate.height, statusHeight, grid, rows, appearance.showPrayerIcon,
-                )
+                val fittedBody = fittedBody(height)
                 (candidate to fittedBody).takeIf {
                     if (fittedBody.rows.isEmpty()) originalBody.rows.isEmpty() && size.height - candidate.height >= 32f
-                    else fittedBody.rows.size >= originalBody.rows.size && fittedBody.nameLines >= originalBody.nameLines
+                    else fittedBody.rows.size >= originalBody.rows.size &&
+                        fittedBody.nameLines >= originalBody.nameLines && !fittedBody.inline && fitsShare(height, fittedBody)
                 }
             }
         }
@@ -492,9 +510,13 @@ internal object PrayerWidgetRenderer {
             nextPrayer -> localized.getString(R.string.widget_timetable_next_label) to appearance.highlightNextColor
             else -> null to appearance.highlightNextColor
         }
+        if (grid && body.rows.isNotEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val share = (size.height - statusHeight - 1f) / (ceil(body.rows.size / 2f) + 1f)
+            views.setViewLayoutHeight(R.id.widget_list_header, min(share, header.height), TypedValue.COMPLEX_UNIT_DIP)
+        }
         views.setViewPadding(R.id.widget_rows, dp(context, 13f),
-            dp(context, if (body.inline) 0f else if (dense) 2f else 5f), dp(context, 13f),
-            dp(context, if (body.inline) 0f else if (dense) 6f else 11f))
+            dp(context, if (grid || body.inline) 0f else if (dense) 2f else 5f), dp(context, 13f),
+            dp(context, if (grid || body.inline) 0f else if (dense) 6f else 11f))
         if (grid) {
             val pairs = visible.chunked(2)
             for ((index, pair) in pairs.withIndex()) {

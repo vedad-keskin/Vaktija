@@ -95,6 +95,15 @@ void main() {
       expect(find.text('Adjust Vaktija.'), findsOneWidget);
       expect(find.text('Clock format'), findsOneWidget);
       expect(find.text('Pause all reminders'), findsOneWidget);
+      expect(find.text('Opening animation'), findsOneWidget);
+      final intro = find.byKey(const ValueKey('intro-animation'));
+      await tester.ensureVisible(intro);
+      await tester.tap(intro);
+      await tester.pumpAndSettle();
+      expect(repository.preferences.getBool('intro'), isFalse);
+      await tester.tap(intro);
+      await tester.pumpAndSettle();
+      expect(repository.preferences.getBool('intro'), isTrue);
       await tester.tap(find.byKey(const ValueKey('clock-12')));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Back to prayer times'));
@@ -245,6 +254,8 @@ void main() {
           header: const SizedBox.shrink(),
           labels: controller.labels,
           hour12: false,
+          showIntro: true,
+          onIntro: (_) {},
           onClock: (_) {},
           reminders: controller,
           onBack: () {},

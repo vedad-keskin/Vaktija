@@ -14,6 +14,8 @@ class SettingsPage extends StatelessWidget {
     required this.labels,
     required this.hour12,
     required this.onClock,
+    required this.showIntro,
+    required this.onIntro,
     required this.reminders,
     required this.onBack,
   });
@@ -22,6 +24,8 @@ class SettingsPage extends StatelessWidget {
   final PrayerLabels labels;
   final bool hour12;
   final ValueChanged<bool> onClock;
+  final bool showIntro;
+  final ValueChanged<bool> onIntro;
   final PrayerReminderController reminders;
   final VoidCallback onBack;
 
@@ -166,6 +170,50 @@ class SettingsPage extends StatelessWidget {
                               ),
                             ],
                           ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Material(
+                    color: colors.panel,
+                    shape: RoundedRectangleBorder(
+                      side: BorderSide(color: colors.border),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+                      child: SizedBox(
+                        height: 56,
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.auto_awesome_outlined,
+                              color: colors.gold,
+                              size: 24,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                _copy('Uvodna animacija', 'Opening animation'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 17,
+                                  height: 1.15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            Switch.adaptive(
+                              key: const ValueKey('intro-animation'),
+                              value: showIntro,
+                              onChanged: onIntro,
+                              activeTrackColor: colors.accent,
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
+                            ),
+                          ],
                         ),
                       ),
                     ),

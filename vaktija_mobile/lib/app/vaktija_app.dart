@@ -13,11 +13,13 @@ class VaktijaApp extends StatefulWidget {
     this.openRepository,
     this.launchReady,
     this.onOpeningFrameReady,
+    this.showIntro = true,
   });
 
   final Future<PrayerRepository> Function()? openRepository;
   final Future<void>? launchReady;
   final VoidCallback? onOpeningFrameReady;
+  final bool showIntro;
 
   @override
   State<VaktijaApp> createState() => _VaktijaAppState();
@@ -27,6 +29,7 @@ class _VaktijaAppState extends State<VaktijaApp> {
   late Future<PrayerRepository> _repository;
   final _headerLogo = GlobalKey();
   bool _homeVisible = false;
+  bool _revealScheduled = false;
   ThemeMode? _mode;
 
   @override
@@ -47,12 +50,32 @@ class _VaktijaAppState extends State<VaktijaApp> {
     return PrayerRepository(catalog, preferences);
   }
 
+  void _scheduleReveal() {
+    if (_revealScheduled || _homeVisible) return;
+    _revealScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _homeVisible) return;
+      setState(() => _homeVisible = true);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        widget.onOpeningFrameReady?.call();
+      });
+    });
+  }
+
   @override
   Widget build(BuildContext context) => FutureBuilder(
     future: _repository,
     builder: (context, snapshot) {
       final repository = snapshot.data;
       final savedMode = repository?.preferences.getString('theme');
+      final failed =
+          snapshot.connectionState == ConnectionState.done && snapshot.hasError;
+      if (!widget.showIntro &&
+          !_homeVisible &&
+          (repository != null || failed)) {
+        _scheduleReveal();
+      }
 
       return MaterialApp(
         title: 'Vaktija',
@@ -107,7 +130,7 @@ class _VaktijaAppState extends State<VaktijaApp> {
                 ),
               ),
             ),
-            if (!_homeVisible)
+            if (!_homeVisible && widget.showIntro)
               SplashView(
                 headerLogo: _headerLogo,
                 launchReady: widget.launchReady,
