@@ -535,19 +535,90 @@ void main() {
                 .dy,
           ),
         );
-        expect(find.textContaining('Lejletul-kadr'), findsNothing);
-        expect(find.textContaining('Laylat al-Qadr'), findsNothing);
+        final qadrNote = bs
+            ? 'Lejletul-kadr je noć bolja od hiljadu mjeseci.'
+            : 'Laylat al-Qadr is a night better than a thousand months.';
+        final sourceLabel = bs ? 'Izvor' : 'Source';
+        final quranSource = bs ? 'Kur’an 97:1–3' : 'Quran 97:1–3';
+        final hadithSource = bs ? 'Buharija 2017' : 'Bukhari 2017';
+        expect(
+          find.textContaining(bs ? 'Laylat al-Qadr' : 'Lejletul-kadr'),
+          findsNothing,
+        );
+        expect(find.textContaining('Počinje nakon akšama'), findsNothing);
+        expect(find.textContaining('Begins after Maghrib'), findsNothing);
         expect(find.textContaining('Last checked'), findsNothing);
         expect(find.textContaining('Posljednja provjera'), findsNothing);
         expect(find.textContaining('Saat Tarih'), findsNothing);
         expect(
-          find.text(
-            bs ? '27. noć ramazana' : '27th night of Ramadan',
-          ),
+          find.text(bs ? '27. noć ramazana' : '27th night of Ramadan'),
           findsNWidgets(2),
         );
         final nightDetails = find.byKey(
           const ValueKey('occasion.qadr.2027-03-05.day'),
+        );
+        final upcomingNight = find.byKey(
+          const ValueKey('upcoming.qadr.2027-03-05'),
+        );
+        expect(
+          find.descendant(
+            of: nightDetails,
+            matching: find.textContaining(qadrNote),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.descendant(of: grid, matching: find.textContaining(qadrNote)),
+          findsNothing,
+        );
+        final note = find.descendant(
+          of: upcomingNight,
+          matching: find.textContaining(qadrNote),
+        );
+        final source = find.descendant(
+          of: upcomingNight,
+          matching: find.text(sourceLabel),
+        );
+        final quran = find.descendant(
+          of: upcomingNight,
+          matching: find.text(quranSource),
+        );
+        final hadith = find.descendant(
+          of: upcomingNight,
+          matching: find.text(hadithSource),
+        );
+        final icons = find.descendant(
+          of: upcomingNight,
+          matching: find.byIcon(Icons.open_in_new_rounded),
+        );
+        expect(note, findsOneWidget);
+        expect(source, findsOneWidget);
+        expect(quran, findsOneWidget);
+        expect(hadith, findsOneWidget);
+        expect(icons, findsNWidgets(2));
+        expect(
+          find.descendant(of: upcomingNight, matching: find.text('·')),
+          findsNWidgets(2),
+        );
+        expect(
+          tester.getCenter(source).dy,
+          closeTo(tester.getCenter(quran).dy, 1),
+        );
+        expect(
+          tester.getCenter(quran).dy,
+          closeTo(tester.getCenter(hadith).dy, 1),
+        );
+        expect(
+          tester.getTopRight(source).dx,
+          lessThan(tester.getTopLeft(quran).dx),
+        );
+        expect(
+          tester.getTopRight(icons.last).dx,
+          closeTo(tester.getTopRight(note).dx, 1),
+        );
+        expect(
+          tester.getTopLeft(source).dy - tester.getBottomLeft(note).dy,
+          greaterThanOrEqualTo(8),
         );
         final firstDayTimes = calendarTimetable(
           DateTime.utc(2027, 3, 5),
@@ -858,6 +929,136 @@ void main() {
           ),
           findsNWidgets(2),
         );
+        final sacredNote = bs
+            ? 'Zul-ka’de je jedan od četiri sveta mjeseca.'
+            : 'Dhu al-Qi’dah is one of the four sacred months.';
+        final fastNote = bs
+            ? 'Najvrjedniji post nakon ramazana'
+            : 'The most virtuous fast after Ramadan';
+        final sacredSource = bs ? 'Et-Tevba, 36.' : 'At-Tawbah 36';
+        final zulqadah = find.byKey(
+          const ValueKey('upcoming.sacredMonths.2027-04-08'),
+        );
+        final muharram = find.byKey(
+          const ValueKey('upcoming.sacredMonths.2027-06-06'),
+        );
+        final sacredDay = find.byKey(
+          const ValueKey('occasion.sacredMonths.2027-04-08.day'),
+        );
+        expect(
+          find.descendant(
+            of: sacredDay,
+            matching: find.textContaining(sacredNote),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: zulqadah,
+            matching: find.textContaining(sacredNote),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: zulqadah,
+            matching: find.textContaining(fastNote),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.descendant(of: zulqadah, matching: find.text(sacredSource)),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: muharram,
+            matching: find.textContaining(fastNote),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: muharram, matching: find.text('Muslim 1163')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: muharram,
+            matching: find.textContaining(
+              bs
+                  ? 'Muharrem je jedan od četiri sveta mjeseca.'
+                  : 'Muharram is one of the four sacred months.',
+            ),
+          ),
+          findsOneWidget,
+        );
+        final arafahNote = bs
+            ? 'Dan Arefata je dan u kojem hadžije stoje na Arefatu.'
+            : 'The Day of Arafah is the day the pilgrims stand at Arafah.';
+        final arafah = find.byKey(const ValueKey('upcoming.arafah.2027-05-15'));
+        expect(
+          find.descendant(of: arafah, matching: find.textContaining(arafahNote)),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: arafah,
+            matching: find.textContaining(
+              bs
+                  ? 'Post dana Arefata briše grijehe prethodne i naredne godine.'
+                  : 'Fasting the Day of Arafah expiates the sins of the previous year and the coming year.',
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: arafah, matching: find.text('Muslim 1162')),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Tirmizi'), findsNothing);
+        expect(find.textContaining('Tirmidhi'), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('calendar-grid')),
+            matching: find.textContaining(arafahNote),
+          ),
+          findsNothing,
+        );
+        final ashuraNote = bs
+            ? 'Dan Ašure je dan u kojem je Allah spasio Musaa i njegov narod.'
+            : 'The Day of Ashura is the day on which Allah saved Musa and his people.';
+        final ashura = find.byKey(const ValueKey('upcoming.ashura.2027-06-15'));
+        expect(
+          find.descendant(
+            of: ashura,
+            matching: find.textContaining(ashuraNote),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: ashura,
+            matching: find.textContaining(
+              bs
+                  ? 'Post dana Ašure briše grijehe prethodne godine.'
+                  : 'Fasting the day of Ashura expiates the sins of the previous year.',
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: ashura, matching: find.text('Buharija 2004')),
+          bs ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.descendant(of: ashura, matching: find.text('Bukhari 2004')),
+          bs ? findsNothing : findsOneWidget,
+        );
+        expect(
+          find.descendant(of: ashura, matching: find.text('Muslim 1162')),
+          findsOneWidget,
+        );
+        expect(find.text(bs ? 'Dan Ašure' : 'Day of Ashura'), findsWidgets);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
         occasions.dispose();

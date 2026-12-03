@@ -159,10 +159,7 @@ class _PrayerReminderCardState extends State<PrayerReminderCard>
           onPointerUp: _pointerUp,
           onPointerCancel: _pointerCancel,
           child: AnimatedBuilder(
-            animation: Listenable.merge([
-              _slide,
-              ?widget.interactionMotion,
-            ]),
+            animation: Listenable.merge([_slide, ?widget.interactionMotion]),
             builder: (context, _) {
               final slide = _slide.value;
               final settled = slide == 0 || slide.abs() == 1;
@@ -357,12 +354,14 @@ class PrayerReminderBell extends StatelessWidget {
     required this.enabled,
     required this.size,
     this.animate = false,
+    this.badge,
   });
 
   final PrayerReminder reminder;
   final bool enabled;
   final double size;
   final bool animate;
+  final String? badge;
 
   @override
   Widget build(BuildContext context) {
@@ -379,12 +378,12 @@ class PrayerReminderBell extends StatelessWidget {
             excludeFromSemantics: true,
             gaplessPlayback: true,
           ),
-          if (reminder.minutes != 0)
+          if (badge != null || reminder.minutes != 0)
             Align(
               alignment: const Alignment(0, .23),
               child: ExcludeSemantics(
                 child: Text(
-                  '${reminder.minutes}',
+                  badge ?? '${reminder.minutes}',
                   textScaler: TextScaler.noScaling,
                   style: TextStyle(
                     color: enabled ? colors.surface : colors.text,

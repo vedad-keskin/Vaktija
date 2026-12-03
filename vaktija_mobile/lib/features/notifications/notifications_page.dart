@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 
 import '../../app/vaktija_ornaments.dart';
 import '../../app/vaktija_palette.dart';
+import '../calendar/calendar_reminders.dart';
+import '../calendar/occasions.dart';
 import '../prayer_times/prayer_reminder_card.dart';
 import '../prayer_times/prayer_reminder_controller.dart';
 import '../prayer_times/prayer_reminders.dart';
@@ -235,6 +237,21 @@ class _NotificationsPageState extends State<NotificationsPage>
                         return _reminders(colors, times);
                       },
                     ),
+                    const SizedBox(height: 24),
+                    _section(
+                      colors,
+                      _copy('Kalendarski podsjetnici', 'Calendar reminders'),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      _copy(
+                        'Dan prije u 08:00 · Na datum u 00:00',
+                        'Day before at 08:00 · On date at 00:00',
+                      ),
+                      style: TextStyle(color: colors.muted, fontSize: 12),
+                    ),
+                    const SizedBox(height: 12),
+                    _calendarReminders(colors),
                   ],
                 ),
               ),
@@ -392,7 +409,7 @@ class _NotificationsPageState extends State<NotificationsPage>
                     child: Text(
                       reminder == PrayerReminder.onTime
                           ? _copy('U vrijeme', 'At time')
-                          : '${reminder.minutes} min',
+                          : reminder.label(_controller.labels),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: colors.muted,
@@ -413,6 +430,95 @@ class _NotificationsPageState extends State<NotificationsPage>
       ],
     ),
   );
+
+  Widget _calendarReminders(VaktijaPalette colors) => _panel(
+    colors,
+    Column(
+      children: [
+        Row(
+          children: [
+            const Expanded(child: SizedBox.shrink()),
+            for (final reminder in CalendarReminder.values)
+              _bellSlot(
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    reminder.label(_controller.labels.bosnian),
+                    style: TextStyle(
+                      color: colors.muted,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                height: 18,
+              ),
+          ],
+        ),
+        for (final kind in OccasionKind.values) ...[
+          Divider(height: 1, thickness: 1, color: colors.border),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  kind.title(_controller.labels.bosnian),
+                  style: TextStyle(
+                    color: colors.text,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              for (final reminder in CalendarReminder.values)
+                _calendarBell(kind, reminder, colors),
+            ],
+          ),
+        ],
+      ],
+    ),
+  );
+
+  Widget _calendarBell(
+    OccasionKind kind,
+    CalendarReminder reminder,
+    VaktijaPalette colors,
+  ) {
+    final key = reminder.key(kind);
+    final selected = _controller.selection.contains(key);
+    final enabled = _controller.supported && _controller.method != null;
+    Future<void> toggle() async {
+      await _controller.toggleKey(key);
+      await _refresh(sound: false);
+    }
+
+    return Semantics(
+      key: ValueKey(key),
+      label:
+          '${kind.title(_controller.labels.bosnian)} · ${reminder.label(_controller.labels.bosnian)}',
+      button: true,
+      toggled: selected,
+      enabled: enabled,
+      onTap: enabled ? toggle : null,
+      child: ExcludeSemantics(
+        child: SizedBox(
+          width: _bellColumn,
+          height: _bellHit,
+          child: InkWell(
+            onTap: enabled ? toggle : null,
+            child: Center(
+              child: PrayerReminderBell(
+                PrayerReminder.onTime,
+                badge: reminder == CalendarReminder.dayBefore ? '1' : null,
+                enabled: selected,
+                size: 22,
+                animate: true,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _prayer(PrayerTime time) {
     final name = _controller.labels.prayer(time);

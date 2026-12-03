@@ -121,11 +121,10 @@ class PrayerReminderController extends ChangeNotifier {
     return result;
   }
 
-  Future<ReminderPermission> toggle(
-    PrayerKind kind,
-    PrayerReminder reminder,
-  ) async {
-    final key = reminder.key(kind);
+  Future<ReminderPermission> toggle(PrayerKind kind, PrayerReminder reminder) =>
+      toggleKey(reminder.key(kind));
+
+  Future<ReminderPermission> toggleKey(String key) async {
     final enabled = selection.contains(key);
     if (!enabled && permission != ReminderPermission.granted) {
       if (_requestingPermission) {

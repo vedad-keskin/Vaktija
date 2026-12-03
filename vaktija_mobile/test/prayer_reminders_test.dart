@@ -13,13 +13,93 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
+    'calendar-only settings schedule offline and replace old calendar alarms',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      AndroidFlutterLocalNotificationsPlugin.registerWith();
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final now = DateTime.utc(2030, 1, 1);
+      final bundle = jsonDecode(
+        await rootBundle.loadString('assets/calendar/occasions.json'),
+      );
+      SharedPreferences.setMockInitialValues({
+        'prayerReminders': jsonEncode({
+          'city': 77,
+          'method': 'iz',
+          'bosnian': true,
+          'enabled': ['calendar.ramadan.dayBefore', 'calendar.ramadan.onDate'],
+        }),
+        for (final year in [2029, 2030, 2031])
+          'calendar.v1.$year': jsonEncode({
+            'checkedAt': now.toIso8601String(),
+            'data': jsonDecode(
+              jsonEncode(bundle['2027']).replaceAll('2027', '$year'),
+            ),
+          }),
+        'calendar.hijri.v1': jsonEncode({
+          'checkedAt': now.toIso8601String(),
+          'data': jsonDecode(
+            await rootBundle.loadString('assets/calendar/hijri.json'),
+          ),
+        }),
+      });
+      final preferences = await SharedPreferences.getInstance();
+      final scheduled = <Map>[];
+      final cancelled = <int>[];
+      const channel = MethodChannel(
+        'dexterous.com/flutter/local_notifications',
+      );
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'getNotificationAppLaunchDetails':
+            return {'notificationLaunchedApp': false};
+          case 'pendingNotificationRequests':
+            return [
+              {'id': -123, 'payload': 'calendar.old|key|123|2030-01-01'},
+            ];
+          case 'cancel':
+            cancelled.add((call.arguments as Map)['id']);
+            return null;
+          case 'zonedSchedule':
+            scheduled.add(call.arguments as Map);
+            return null;
+          default:
+            return true;
+        }
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final repo = PrayerRepository(
+        await PrayerCatalog.load(),
+        preferences,
+        clock: () => now,
+      );
+      expect(await PrayerReminders.refresh(repo), isTrue);
+      expect(cancelled, contains(-123));
+      expect(scheduled.length, 2);
+      expect(scheduled.every((alarm) => (alarm['id'] as int) < 0), isTrue);
+      expect(
+        scheduled.map((alarm) => alarm['title']),
+        containsAll(['Sutra: Ramazan', 'Danas: Ramazan']),
+      );
+      expect(
+        scheduled.every(
+          (alarm) => (alarm['payload'] as String).endsWith('|2030-02-08'),
+        ),
+        isTrue,
+      );
+    },
+  );
+
+  test(
     'local calculation replaces legacy alarms and preserves reminder preferences',
     () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       AndroidFlutterLocalNotificationsPlugin.registerWith();
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
       final catalog = await PrayerCatalog.load();
-      final now = DateTime.utc(2026, 12, 2, 12);
+      final now = DateTime.utc(2030, 12, 2, 12);
       final raw = jsonEncode({
         'city': 77,
         'method': 'angle',
@@ -33,7 +113,7 @@ void main() {
         'theme': 'dark',
         'prayerReminders': raw,
         'prayerReminderOptions': '{"paused":false}',
-        'aladhan.77.2026-12-03': 'stale',
+        'aladhan.77.2030-12-03': 'stale',
       });
       final preferences = await SharedPreferences.getInstance();
       final cancelled = <int>[];
@@ -45,6 +125,8 @@ void main() {
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(channel, (call) async {
         switch (call.method) {
+          case 'getNotificationAppLaunchDetails':
+            return {'notificationLaunchedApp': false};
           case 'pendingNotificationRequests':
             return [
               {
@@ -79,7 +161,7 @@ void main() {
       final firstFajr = (await repo.load(
         catalog.city(77),
         PrayerMethod.angle,
-        DateTime(2026, 12, 3),
+        DateTime(2030, 12, 3),
       )).singleWhere((time) => time.kind == PrayerKind.fajr);
       expect(
         scheduled.any(
@@ -215,6 +297,8 @@ void main() {
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(channel, (call) async {
         switch (call.method) {
+          case 'getNotificationAppLaunchDetails':
+            return {'notificationLaunchedApp': false};
           case 'pendingNotificationRequests':
             return [
               {
@@ -299,6 +383,8 @@ void main() {
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(channel, (call) async {
         switch (call.method) {
+          case 'getNotificationAppLaunchDetails':
+            return {'notificationLaunchedApp': false};
           case 'pendingNotificationRequests':
             return [
               {

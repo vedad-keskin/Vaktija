@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/method_choice.dart';
 import '../../app/vaktija_dialog.dart';
@@ -22,6 +23,7 @@ class CalendarPage extends StatefulWidget {
     required this.onBack,
     this.hour12 = false,
     this.occasions,
+    this.initialDate,
   });
   final Widget header;
   final PrayerRepository repository;
@@ -30,6 +32,7 @@ class CalendarPage extends StatefulWidget {
   final PrayerLabels labels;
   final VoidCallback onBack;
   final bool hour12;
+  final DateTime? initialDate;
   final OccasionRepository? occasions;
 
   @override
@@ -55,7 +58,7 @@ class _CalendarPageState extends State<CalendarPage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _now = widget.repository.now();
-    _selected = _today;
+    _selected = calendarDate(widget.initialDate ?? _today);
     _month = DateTime.utc(_selected.year, _selected.month);
     _loadTimes();
     _occasions.addListener(_changed);
@@ -105,6 +108,10 @@ class _CalendarPageState extends State<CalendarPage>
   @override
   void didUpdateWidget(CalendarPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.initialDate != null &&
+        widget.initialDate != oldWidget.initialDate) {
+      _select(widget.initialDate!, reveal: true);
+    }
     if (oldWidget.city != widget.city ||
         oldWidget.method != widget.method ||
         oldWidget.repository != widget.repository) {
@@ -1083,6 +1090,56 @@ class _CalendarPageState extends State<CalendarPage>
     decoration: BoxDecoration(color: color, shape: BoxShape.circle),
   );
 
+  Widget _occasionSources(List<(String, String)> sources) {
+    final colors = VaktijaPalette.of(context);
+    final style = TextStyle(color: colors.muted, fontSize: 11);
+    Widget link(String reference, String url) => Semantics(
+      link: true,
+      child: InkWell(
+        onTap: () async {
+          try {
+            await launchUrl(
+              Uri.parse(url),
+              mode: LaunchMode.externalApplication,
+            );
+          } catch (_) {
+            // Leave the reference visible when no browser can open it.
+          }
+        },
+        borderRadius: BorderRadius.circular(6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(reference, style: style),
+            const SizedBox(width: 2),
+            Icon(Icons.open_in_new_rounded, size: 12, color: colors.muted),
+          ],
+        ),
+      ),
+    );
+    Widget dot() => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: Text('·', style: style),
+    );
+    return Align(
+      alignment: Alignment.centerRight,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerRight,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(_copy('Izvor', 'Source'), style: style),
+            for (final (reference, url) in sources) ...[
+              dot(),
+              link(reference, url),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _occasionRow(
     Occasion event, {
     bool upcoming = false,
@@ -1134,10 +1191,72 @@ class _CalendarPageState extends State<CalendarPage>
                       height: 1.4,
                     ),
                   ),
-                  if (event.evening)
-                    Text(
-                      _copy('Počinje nakon akšama', 'Begins after Maghrib'),
-                      style: TextStyle(color: colors.secondary, fontSize: 12),
+                  if (upcoming && event.kind == OccasionKind.sacredMonths)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        [
+                          _copy(
+                            '${_occasions.hijri!.monthName(event.start, true)} je jedan od četiri sveta mjeseca. U njemu se treba čuvati loših djela i činiti dobra.',
+                            '${_occasions.hijri!.monthName(event.start, false)} is one of the four sacred months. In it one should guard against wrong deeds and do good.',
+                          ),
+                          if (_occasions.hijri!.monthNumber(event.start) == 1)
+                            _copy(
+                              'Najvrjedniji post nakon ramazana je post u muharremu.',
+                              'The most virtuous fast after Ramadan is the fast in Muharram.',
+                            ),
+                        ].join(' '),
+                        style: TextStyle(
+                          color: colors.secondary,
+                          fontSize: 12,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  if (upcoming && event.kind == OccasionKind.ashura)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        _copy(
+                          'Dan Ašure je dan u kojem je Allah spasio Musaa i njegov narod. Post dana Ašure briše grijehe prethodne godine.',
+                          'The Day of Ashura is the day on which Allah saved Musa and his people. Fasting the day of Ashura expiates the sins of the previous year.',
+                        ),
+                        style: TextStyle(
+                          color: colors.secondary,
+                          fontSize: 12,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  if (upcoming && event.kind == OccasionKind.arafah)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        _copy(
+                          'Dan Arefata je dan u kojem hadžije stoje na Arefatu. Post dana Arefata briše grijehe prethodne i naredne godine.',
+                          'The Day of Arafah is the day the pilgrims stand at Arafah. Fasting the Day of Arafah expiates the sins of the previous year and the coming year.',
+                        ),
+                        style: TextStyle(
+                          color: colors.secondary,
+                          fontSize: 12,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  if (upcoming && event.kind == OccasionKind.qadr)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        _copy(
+                          'Lejletul-kadr je noć bolja od hiljadu mjeseci. Treba je tražiti u neparnim noćima posljednjih deset dana ramazana.',
+                          'Laylat al-Qadr is a night better than a thousand months. It should be sought in the odd nights of the last ten days of Ramadan.',
+                        ),
+                        style: TextStyle(
+                          color: colors.secondary,
+                          fontSize: 12,
+                          height: 1.4,
+                        ),
+                      ),
                     ),
                   if (event.projected || (upcoming && _ongoing(event)))
                     Padding(
@@ -1156,6 +1275,47 @@ class _CalendarPageState extends State<CalendarPage>
                         ),
                       ),
                     ),
+                  if (upcoming && event.kind == OccasionKind.sacredMonths)
+                    _occasionSources([
+                      (
+                        _copy('Et-Tevba, 36.', 'At-Tawbah 36'),
+                        'https://quran.com/9/36',
+                      ),
+                      if (_occasions.hijri!.monthNumber(event.start) == 1)
+                        (
+                          _copy('Muslim 1163', 'Muslim 1163'),
+                          'https://sunnah.com/muslim:1163',
+                        ),
+                    ]),
+                  if (upcoming && event.kind == OccasionKind.ashura)
+                    _occasionSources([
+                      (
+                        _copy('Buharija 2004', 'Bukhari 2004'),
+                        'https://sunnah.com/bukhari:2004',
+                      ),
+                      (
+                        _copy('Muslim 1162', 'Muslim 1162'),
+                        'https://sunnah.com/muslim:1162',
+                      ),
+                    ]),
+                  if (upcoming && event.kind == OccasionKind.arafah)
+                    _occasionSources([
+                      (
+                        _copy('Muslim 1162', 'Muslim 1162'),
+                        'https://sunnah.com/muslim:1162',
+                      ),
+                    ]),
+                  if (upcoming && event.kind == OccasionKind.qadr)
+                    _occasionSources([
+                      (
+                        _copy('Kur’an 97:1–3', 'Quran 97:1–3'),
+                        'https://quran.com/97',
+                      ),
+                      (
+                        _copy('Buharija 2017', 'Bukhari 2017'),
+                        'https://sunnah.com/bukhari:2017',
+                      ),
+                    ]),
                 ],
               ),
             ),

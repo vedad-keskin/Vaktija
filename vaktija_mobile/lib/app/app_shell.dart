@@ -11,6 +11,7 @@ import '../features/duas/duas_page.dart';
 import '../features/notifications/notifications_page.dart';
 import '../features/prayer_times/prayer_page.dart';
 import '../features/prayer_times/prayer_reminder_controller.dart';
+import '../features/prayer_times/prayer_reminders.dart';
 import '../features/prayer_times/prayer_repository.dart';
 import '../features/prayer_times/prayer_widgets.dart';
 import '../features/prayer_times/timetable.dart';
@@ -75,6 +76,7 @@ class _AppShellState extends State<AppShell>
   late final _widgets = PrayerWidgets(widget.repository);
   StreamSubscription<Uri?>? _widgetTaps;
   bool _pendingWidgetTap = false;
+  DateTime? _calendarDate;
 
   PrayerCatalog get _catalog => widget.repository.catalog;
   DuaCollection? get _readingCollection => switch (_section) {
@@ -87,6 +89,7 @@ class _AppShellState extends State<AppShell>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    PrayerReminders.calendarTarget.addListener(_onCalendarNotification);
     if (PrayerWidgets.supported) {
       _widgetTaps = HomeWidget.widgetClicked.listen(_onWidgetTap);
       unawaited(
@@ -164,12 +167,25 @@ class _AppShellState extends State<AppShell>
     if (_method == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _chooseMethod());
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) => _consumeWidgetTap());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _consumeWidgetTap();
+      _onCalendarNotification();
+      if (PrayerReminders.supported) {
+        unawaited(
+          PrayerReminders.initialize(_catalog.labels(_bosnian)).catchError((
+            Object error,
+          ) {
+            debugPrint('Could not initialize notifications: $error');
+          }),
+        );
+      }
+    });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && widget.startupComplete) {
+      _onCalendarNotification();
       _syncWidgets();
       unawaited(_reminderController.checkStatus());
       _reminderController.updateConfiguration(
@@ -190,6 +206,15 @@ class _AppShellState extends State<AppShell>
       refresh: refreshReminders,
     );
     unawaited(_widgets.configure(_city, _method, labels, hour12: _hour12));
+  }
+
+  void _onCalendarNotification() {
+    final value = PrayerReminders.calendarTarget.value;
+    if (!mounted || value == null || !widget.startupComplete || _method == null)
+      return;
+    PrayerReminders.calendarTarget.value = null;
+    setState(() => _calendarDate = DateTime.parse(value));
+    _selectSection(MobileSection.calendar);
   }
 
   void _onWidgetTap(Uri? uri) {
@@ -349,6 +374,7 @@ class _AppShellState extends State<AppShell>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    PrayerReminders.calendarTarget.removeListener(_onCalendarNotification);
     _reminderController.dispose();
     unawaited(_widgetTaps?.cancel());
     if (_systemFullscreen) unawaited(_setSystemFullscreen(false));
@@ -571,6 +597,7 @@ class _AppShellState extends State<AppShell>
                                 else if (section == _section &&
                                     section == MobileSection.calendar)
                                   CalendarPage(
+                                    initialDate: _calendarDate,
                                     header: sectionHeader,
                                     repository: widget.repository,
                                     city: _city,

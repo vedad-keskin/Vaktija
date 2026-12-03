@@ -16,7 +16,7 @@ enum OccasionKind {
   fitr('Ramazanski bajram', 'Eid al-Fitr'),
   arafah('Dan Arefata', 'Day of Arafah'),
   adha('Kurban-bajram', 'Eid al-Adha'),
-  ashura('Ašura', 'Ashura'),
+  ashura('Dan Ašure', 'Day of Ashura'),
   sacredMonths('Sveti mjeseci', 'Sacred months');
 
   const OccasionKind(this.bosnian, this.english);
@@ -252,6 +252,9 @@ class HijriCalendar {
   String monthName(DateTime date, bool bs) => _monthNames(
     bs,
   )[months.lastWhere((month) => !month.$1.isAfter(calendarDate(date))).$3 - 1];
+
+  int monthNumber(DateTime date) =>
+      months.lastWhere((month) => !month.$1.isAfter(calendarDate(date))).$3;
 
   String dateLabel(DateTime date, bool bs) {
     final day = calendarDate(date);

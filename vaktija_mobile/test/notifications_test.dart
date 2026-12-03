@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vaktija/app/app_shell.dart';
+import 'package:vaktija/features/calendar/calendar_page.dart';
 import 'package:vaktija/app/mobile_header.dart';
 import 'package:vaktija/features/notifications/notifications_page.dart';
 import 'package:vaktija/features/settings/settings_page.dart';
@@ -115,6 +116,14 @@ void main() {
       expect(find.byType(SettingsPage), findsNothing);
       expect(find.textContaining(RegExp(r'\d{1,2}:\d{2} [AP]M')), findsWidgets);
       expect(tester.takeException(), isNull);
+      PrayerReminders.openCalendarPayload(
+        'calendar.test|calendar.qadr.onDate|123|2027-03-07',
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<CalendarPage>(find.byType(CalendarPage)).initialDate,
+        DateTime(2027, 3, 7),
+      );
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
@@ -225,12 +234,41 @@ void main() {
     await tester.pumpAndSettle();
     expect(backend.paused, isTrue);
     expect(backend.enabled, {'fajr.0', 'fajr.10'});
+    tester.state<ScrollableState>(scroll).position.jumpTo(0);
+    await tester.pumpAndSettle();
     expect(find.text('System default'), findsOneWidget);
     expect(find.text('Vibration on'), findsOneWidget);
     expect(find.byTooltip('Change sound and vibration'), findsOneWidget);
     expect(find.text('Daily timetable'), findsNothing);
     expect(find.text('Send test now'), findsNothing);
     expect(tester.takeException(), isNull);
+    final calendarBell = find.byKey(
+      const ValueKey('calendar.ramadan.dayBefore'),
+    );
+    await tester.scrollUntilVisible(calendarBell, 250, scrollable: scroll);
+    expect(
+      find.descendant(of: calendarBell, matching: find.text('1')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('calendar.ramadan.onDate')),
+        matching: find.text('1'),
+      ),
+      findsNothing,
+    );
+    await tester.tap(calendarBell);
+    await tester.pumpAndSettle();
+    expect(backend.enabled, contains('calendar.ramadan.dayBefore'));
+    expect(backend.paused, isTrue);
+    expect(
+      tester
+          .getSemantics(calendarBell)
+          .getSemanticsData()
+          .flagsCollection
+          .isToggled,
+      Tristate.isTrue,
+    );
     semantics.dispose();
     await tester.pumpWidget(const SizedBox.shrink());
   });

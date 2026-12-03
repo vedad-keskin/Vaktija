@@ -8,13 +8,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:workmanager/workmanager.dart';
 
+import '../calendar/occasions.dart';
+import '../calendar/calendar_reminders.dart';
 import 'prayer_repository.dart';
 import 'timetable.dart';
 
 enum PrayerReminder {
-  onTime(0),
+  thirtyBefore(30),
   tenBefore(10),
-  thirtyBefore(30);
+  onTime(0);
 
   const PrayerReminder(this.minutes);
 
@@ -74,6 +76,17 @@ class PrayerReminders {
   static const _icon = 'ic_prayer_notification';
   static const _channelId = 'prayer_reminders';
   static const _optionsKey = 'prayerReminderOptions';
+  static final calendarTarget = ValueNotifier<String?>(null);
+  static bool _launchHandled = false;
+  static void openCalendarPayload(String? payload) {
+    final parts = payload?.split('|');
+    if (parts == null || parts.length != 4 || !parts[0].startsWith('calendar.'))
+      return;
+    final date = DateTime.tryParse(parts[3]);
+    if (date != null && dayKey(date) == parts[3])
+      calendarTarget.value = parts[3];
+  }
+
   static final _notifications = FlutterLocalNotificationsPlugin();
 
   final SharedPreferences preferences;
@@ -98,7 +111,15 @@ class PrayerReminders {
       settings: const InitializationSettings(
         android: AndroidInitializationSettings(_icon),
       ),
+      onDidReceiveNotificationResponse: (response) =>
+          openCalendarPayload(response.payload),
     );
+    if (!_launchHandled) {
+      _launchHandled = true;
+      final launch = await _notifications.getNotificationAppLaunchDetails();
+      if (launch?.didNotificationLaunchApp == true)
+        openCalendarPayload(launch?.notificationResponse?.payload);
+    }
     await _android.createNotificationChannel(
       AndroidNotificationChannel(
         _channelId,
@@ -327,6 +348,41 @@ class PrayerReminders {
         await _android.canScheduleExactNotifications() == true;
     if (!alerts) return true;
 
+    if (config.enabled.any((key) => key.startsWith('calendar.'))) {
+      final calendar = OccasionRepository(repository.preferences);
+      try {
+        await calendar.open();
+        await Future.wait([
+          for (final year in {now.year - 1, now.year, now.year + 1})
+            calendar.refresh(year, now),
+          calendar.refreshHijri(now),
+        ]);
+        await repository.preferences.reload();
+        if (_read(repository.preferences)?.encode() != config.encode() ||
+            repository.preferences.getString(_optionsKey) != options) {
+          return true;
+        }
+        for (final alarm in calendarAlarms(
+          calendar,
+          config.enabled,
+          now,
+          config.bosnian,
+        )) {
+          await _notifications.zonedSchedule(
+            id: alarm.id,
+            title: alarm.title,
+            body: labels.date(alarm.event.start),
+            scheduledDate: alarm.trigger,
+            notificationDetails: _details(labels),
+            androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+            payload:
+                'calendar.$identity|${alarm.key}|${alarm.trigger.millisecondsSinceEpoch}|${dayKey(alarm.event.start)}',
+          );
+        }
+      } finally {
+        calendar.dispose();
+      }
+    }
     final city = repository.catalog.city(config.city);
     final zone = tz.getLocation(sarajevoZone);
     final details = _details(labels);
@@ -363,7 +419,14 @@ class PrayerReminders {
           final trigger = reminder.triggersAt(time);
           if (!trigger.isAfter(repository.now())) continue;
           final payload = '$identity|$key|${trigger.millisecondsSinceEpoch}';
-          final id = dayNumber * 100 + time.kind.index * 10 + reminder.index;
+          final id =
+              dayNumber * 100 +
+              time.kind.index * 10 +
+              (reminder == PrayerReminder.onTime
+                  ? 0
+                  : reminder == PrayerReminder.tenBefore
+                  ? 1
+                  : 2);
           await _notifications.zonedSchedule(
             id: id,
             title: reminder.notificationTitle(time, labels),

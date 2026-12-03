@@ -98,7 +98,7 @@ void main() {
         tester.getTopLeft(controls.first) + const Offset(2, 2),
       );
       await tester.pump();
-      expect(enabled, {'dhuhr.0'});
+      expect(enabled, {'dhuhr.30'});
       expect(toggled(controls.first), Tristate.isTrue);
       await tester.tap(controls.last);
       await tester.pumpAndSettle();
