@@ -360,7 +360,9 @@ class _CalendarPageState extends State<CalendarPage>
       OccasionKind.arafah => Color(palette.dark ? 0xffffad66 : 0xffba4c00),
       OccasionKind.adha => Color(palette.dark ? 0xffc59aff : 0xff7936c1),
       OccasionKind.ashura => Color(palette.dark ? 0xffff858b : 0xffbd3038),
-      OccasionKind.rajab => Color(palette.dark ? 0xff4dd4e3 : 0xff007a89),
+      OccasionKind.sacredMonths => Color(
+        palette.dark ? 0xff4dd4e3 : 0xff007a89,
+      ),
     };
   }
 
@@ -743,6 +745,7 @@ class _CalendarPageState extends State<CalendarPage>
   }
 
   Widget _calendar(List<Occasion> events) {
+    final markedEvents = [...events, ...?_occasions.hijri?.sacredMonths];
     final colors = VaktijaPalette.of(context);
     final todaySelected = _selected == _today;
     final hijri =
@@ -856,89 +859,97 @@ class _CalendarPageState extends State<CalendarPage>
                                 first.month,
                                 row * 7 + col - offset + 1,
                               ),
-                              events,
+                              markedEvents,
                             ),
                     ),
                   ),
               ],
             ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: Container(
-                  key: const ValueKey('calendar-selected-date-panel'),
-                  constraints: BoxConstraints(minHeight: dateRowHeight),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: todaySelected
-                        ? colors.gold.withValues(alpha: .12)
-                        : colors.surface,
-                    border: Border.all(
-                      color: todaySelected ? colors.gold : colors.border,
+          Divider(
+            key: const ValueKey('calendar-date-divider-top'),
+            height: 24,
+            color: colors.border,
+          ),
+          Container(
+            decoration: BoxDecoration(
+              color: colors.surface,
+              border: Border.all(color: colors.border),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    key: const ValueKey('calendar-selected-date-panel'),
+                    constraints: BoxConstraints(minHeight: dateRowHeight),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 4,
                     ),
-                    borderRadius: BorderRadius.circular(9),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        _date(_selected),
-                        key: const ValueKey('calendar-selected-date'),
-                        textAlign: TextAlign.center,
+                    alignment: Alignment.centerLeft,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: DefaultTextStyle(
                         style: TextStyle(
-                          fontSize: 12,
+                          fontFamily: 'Cormorant Garamond',
+                          fontSize: 18,
                           height: 1.2,
                           fontWeight: FontWeight.w600,
-                          color: todaySelected ? colors.gold : colors.heroText,
+                          color: colors.heroText,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _date(_selected),
+                              key: const ValueKey('calendar-selected-date'),
+                            ),
+                            if (selectedHijri.isNotEmpty) ...[
+                              const Text('  ·  '),
+                              Text(
+                                selectedHijri,
+                                key: const ValueKey('calendar-selected-hijri'),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
-                      if (selectedHijri.isNotEmpty)
-                        Text(
-                          selectedHijri,
-                          key: const ValueKey('calendar-selected-hijri'),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 11,
-                            height: 1.2,
-                            color: colors.muted,
-                          ),
-                        ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              IconButton.outlined(
-                key: const ValueKey('calendar-today'),
-                tooltip: _copy('Danas', 'Today'),
-                onPressed: () => _select(_today),
-                style: IconButton.styleFrom(
-                  foregroundColor: todaySelected
-                      ? colors.gold
-                      : colors.secondary,
-                  backgroundColor: todaySelected
-                      ? colors.gold.withValues(alpha: .12)
-                      : Colors.transparent,
-                  side: BorderSide(
-                    color: todaySelected ? colors.gold : colors.border,
-                  ),
-                  fixedSize: Size.square(dateRowHeight),
-                  minimumSize: Size.square(dateRowHeight),
-                  padding: const EdgeInsets.all(6),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(9),
-                  ),
+                SizedBox(
+                  height: 30,
+                  child: VerticalDivider(width: 1, color: colors.border),
                 ),
-                icon: const Icon(Icons.today_outlined, size: 20),
-              ),
-            ],
+                IconButton.outlined(
+                  key: const ValueKey('calendar-today'),
+                  tooltip: _copy('Danas', 'Today'),
+                  onPressed: () => _select(_today),
+                  style: IconButton.styleFrom(
+                    foregroundColor: todaySelected
+                        ? colors.gold
+                        : colors.secondary,
+                    backgroundColor: Colors.transparent,
+                    overlayColor: Colors.transparent,
+                    side: BorderSide.none,
+                    fixedSize: Size.square(dateRowHeight),
+                    minimumSize: Size.square(dateRowHeight),
+                    padding: const EdgeInsets.all(6),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                  ),
+                  icon: const Icon(Icons.today_outlined, size: 20),
+                ),
+              ],
+            ),
           ),
-          Divider(height: 12, color: colors.border),
+          Divider(
+            key: const ValueKey('calendar-date-divider-bottom'),
+            height: 24,
+            color: colors.border,
+          ),
           Wrap(
             spacing: 12,
             runSpacing: 3,
@@ -946,8 +957,8 @@ class _CalendarPageState extends State<CalendarPage>
               for (final kind in OccasionKind.values)
                 InkWell(
                   key: ValueKey('calendar-legend.${kind.name}'),
-                  onTap: events.any((event) => event.kind == kind)
-                      ? () => _selectKind(kind, events)
+                  onTap: markedEvents.any((event) => event.kind == kind)
+                      ? () => _selectKind(kind, markedEvents)
                       : null,
                   borderRadius: BorderRadius.circular(6),
                   child: Container(
@@ -958,7 +969,7 @@ class _CalendarPageState extends State<CalendarPage>
                       vertical: 3,
                     ),
                     decoration:
-                        events.any(
+                        markedEvents.any(
                           (event) =>
                               event.kind == kind && event.contains(_selected),
                         )

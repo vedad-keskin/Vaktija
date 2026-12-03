@@ -21,7 +21,10 @@ next-day Fajr and elapsed-time calculation. Widget payloads and dated reminder
 alarms are prepared locally for the following week and refreshed in the background.
 
 The calendar uses Saat Tarih's keyless Diyanet-based occasion dates (CC BY 4.0),
-with only Ramadan, its 27th night, both Eids, Arafah, Ashura, and the beginning of Rajab.
+with only Ramadan, its 27th night, both Eids, Arafah, and Ashura.
+The existing Hijri month-start feed also marks all days of the four sacred months
+(Rajab, Dhul-Qa'dah, Dhul-Hijjah, and Muharram) with one shared calendar legend.
+These month markings are separate from prayer-table occasions.
 Bundled 2026–2027 dates work offline; valid updates are saved and checked daily
 when the calendar opens. The feed covers 2026–2031 and marks later years as
 projected. Occasion dates may differ from the official IZ BiH Takvim. Prayer

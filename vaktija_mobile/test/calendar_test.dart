@@ -31,6 +31,33 @@ void main() {
         await rootBundle.loadString('assets/calendar/hijri.json'),
       );
       final calendar = HijriCalendar.parse(raw);
+      final sacred = calendar.sacredMonths;
+      bool isSacred(int month, int day) =>
+          sacred.any((range) => range.contains(DateTime.utc(2027, month, day)));
+      expect(
+        sacred
+            .where((range) => range.start.year == 2027)
+            .map((range) => range.start),
+        [
+          DateTime.utc(2027, 4, 8),
+          DateTime.utc(2027, 5, 7),
+          DateTime.utc(2027, 6, 6),
+          DateTime.utc(2027, 11, 29),
+        ],
+      );
+      expect(isSacred(1, 1), isTrue);
+      expect(isSacred(1, 8), isTrue);
+      expect(isSacred(1, 9), isFalse);
+      expect(isSacred(2, 8), isFalse); // Ramadan is marked separately.
+      expect(isSacred(4, 7), isFalse);
+      expect(isSacred(4, 8), isTrue);
+      expect(isSacred(5, 15), isTrue); // Arafah overlaps a sacred month.
+      expect(isSacred(5, 16), isTrue); // Eid retains its own dots.
+      expect(isSacred(7, 4), isTrue);
+      expect(isSacred(7, 5), isFalse);
+      expect(isSacred(11, 29), isTrue);
+      expect(isSacred(12, 28), isTrue);
+      expect(isSacred(12, 29), isFalse);
       expect(
         calendar.dateLabel(DateTime.utc(2027, 2, 8), true),
         '1. Ramazan 1448.',
@@ -130,7 +157,7 @@ void main() {
   );
 
   test(
-    'only the seven selected occasions, inclusive ranges and overlapping Qadr',
+    'only the six selected occasions, inclusive ranges and overlapping Qadr',
     () {
       final raw = bundled['2027'] as Map<String, dynamic>;
       (raw['events'] as List).addAll([
@@ -140,9 +167,11 @@ void main() {
       final events = calendarOccasions([OccasionYear.parse(raw, 2027)]);
       expect(
         events.map((event) => event.kind).toSet(),
-        OccasionKind.values.toSet(),
+        OccasionKind.values
+            .where((kind) => kind != OccasionKind.sacredMonths)
+            .toSet(),
       );
-      expect(events.length, 7);
+      expect(events.length, 6);
       final ramadan = events.firstWhere(
         (event) => event.kind == OccasionKind.ramadan,
       );
@@ -176,10 +205,6 @@ void main() {
       expect(
         events.firstWhere((event) => event.kind == OccasionKind.ashura).start,
         DateTime.utc(2027, 6, 15),
-      );
-      expect(
-        events.firstWhere((event) => event.kind == OccasionKind.rajab).start,
-        DateTime.utc(2027, 11, 29),
       );
       final invalid = jsonDecode(jsonEncode(raw)) as Map<String, dynamic>;
       invalid['events'][0]['date'] = '2027-02-30';
@@ -284,7 +309,7 @@ void main() {
       await offline.refresh(2027, now.add(const Duration(days: 2)));
       expect(
         offline.occasions.where((event) => event.start.year == 2027).length,
-        7,
+        6,
       );
       await repository.refresh(2032, now);
       expect(requests, 2);
@@ -363,6 +388,33 @@ void main() {
         final selectedDate = find.byKey(
           const ValueKey('calendar-selected-date'),
         );
+        final selectedHijri = find.byKey(
+          const ValueKey('calendar-selected-hijri'),
+        );
+        expect(
+          tester.getCenter(selectedDate).dy,
+          tester.getCenter(selectedHijri).dy,
+        );
+        expect(
+          DefaultTextStyle.of(tester.element(selectedDate)).style,
+          DefaultTextStyle.of(tester.element(selectedHijri)).style,
+        );
+        expect(
+          tester.getSize(
+            find.byKey(const ValueKey('calendar-date-divider-top')),
+          ),
+          tester.getSize(
+            find.byKey(const ValueKey('calendar-date-divider-bottom')),
+          ),
+        );
+        expect(
+          tester
+              .widget<IconButton>(todayButton)
+              .style!
+              .backgroundColor!
+              .resolve({}),
+          Colors.transparent,
+        );
         expect(
           tester
               .widget<Text>(
@@ -410,9 +462,7 @@ void main() {
                 find.byKey(const ValueKey('calendar-selected-date-panel')),
               )
               .height,
-          bs
-              ? greaterThanOrEqualTo(tester.getSize(todayButton).height)
-              : tester.getSize(todayButton).height,
+          greaterThanOrEqualTo(tester.getSize(todayButton).height),
         );
         expect(tester.widget<Text>(selectedDate).data, contains('2027'));
         expect(
@@ -707,6 +757,47 @@ void main() {
               .decoration,
           isNotNull,
         );
+        final sacredLegend = find.byKey(
+          const ValueKey('calendar-legend.sacredMonths'),
+        );
+        await tester.ensureVisible(sacredLegend);
+        await tester.pumpAndSettle();
+        await tester.tap(sacredLegend);
+        await tester.pumpAndSettle();
+        expect(find.text('${labels.month(4)} 2027'), findsOneWidget);
+        expect(
+          find.text(bs ? 'Sveti mjeseci' : 'Sacred months'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Početak redžeba'), findsNothing);
+        final markedDay = find.byKey(const ValueKey('calendar-day.2027-04-09'));
+        final material = tester.widget<Material>(
+          find.ancestor(of: markedDay, matching: find.byType(Material)).first,
+        );
+        expect(
+          (material.shape! as RoundedRectangleBorder).side,
+          BorderSide.none,
+        );
+        final dot = tester.widget<Container>(
+          find.descendant(of: markedDay, matching: find.byType(Container)),
+        );
+        expect(dot.constraints!.maxWidth, 9);
+        expect((dot.decoration! as BoxDecoration).shape, BoxShape.circle);
+        expect(
+          tester
+              .widget<Container>(
+                find.byKey(
+                  const ValueKey('calendar-legend-highlight.sacredMonths'),
+                ),
+              )
+              .decoration,
+          isNotNull,
+        );
+        expect(
+          find.byKey(const ValueKey('occasion.sacredMonths.2027-04-08.day')),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
         occasions.dispose();
       }

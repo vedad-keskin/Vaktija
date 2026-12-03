@@ -17,7 +17,7 @@ enum OccasionKind {
   arafah('Dan Arefata', 'Day of Arafah'),
   adha('Kurban-bajram', 'Eid al-Adha'),
   ashura('Ašura', 'Ashura'),
-  rajab('Početak redžeba', 'Beginning of Rajab');
+  sacredMonths('Sveti mjeseci', 'Sacred months');
 
   const OccasionKind(this.bosnian, this.english);
   final String bosnian, english;
@@ -50,7 +50,6 @@ const _allowedKeys = {
   'kb3',
   'kb4',
   'ashura',
-  'ucAylar',
 };
 
 DateTime _parseDate(Object? value) {
@@ -144,7 +143,6 @@ List<Occasion> calendarOccasions(Iterable<OccasionYear> years) {
       ('kbEve', OccasionKind.arafah, 1),
       ('kb1', OccasionKind.adha, 4),
       ('ashura', OccasionKind.ashura, 1),
-      ('ucAylar', OccasionKind.rajab, 1),
     ]) {
       for (final start in year.dates[key]!) {
         add(kind, start, start.add(Duration(days: days - 1)));
@@ -194,6 +192,20 @@ class HijriCalendar {
 
   final List<(DateTime, int, int)> months;
   final DateTime end;
+
+  // Calendar markings only; these ranges are not selected-day occasions.
+  List<Occasion> get sacredMonths => [
+    for (var i = 0; i < months.length; i++)
+      if (const {1, 7, 11, 12}.contains(months[i].$3))
+        Occasion(
+          OccasionKind.sacredMonths,
+          months[i].$1,
+          (i + 1 < months.length ? months[i + 1].$1 : end).subtract(
+            const Duration(days: 1),
+          ),
+          projected: false,
+        ),
+  ];
 
   String subtitle(DateTime month, bool bs) {
     final start = DateTime.utc(month.year, month.month);
