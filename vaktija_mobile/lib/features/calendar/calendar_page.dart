@@ -205,45 +205,119 @@ class _CalendarPageState extends State<CalendarPage>
 
   Future<void> _chooseMonth() async {
     var year = _month.year;
-    final chosen = await showDialog<DateTime>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, update) => VaktijaDialog(
+    var month = _month.month;
+    final monthWheel = FixedExtentScrollController(initialItem: month - 1);
+    final yearWheel = FixedExtentScrollController(initialItem: year - 1900);
+    final colors = VaktijaPalette.of(context);
+    final itemHeight =
+        44.0 * math.max(1.0, MediaQuery.textScalerOf(context).scale(17) / 17);
+    Widget item(String label) => Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            label,
+            style: TextStyle(
+              color: colors.heroText,
+              fontSize: 17,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    );
+    try {
+      final chosen = await showDialog<DateTime>(
+        context: context,
+        builder: (context) => VaktijaDialog(
           title: _copy('Odaberi mjesec', 'Choose month'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              DropdownButtonFormField<int>(
-                key: ValueKey(year),
-                initialValue: year,
-                decoration: InputDecoration(labelText: _copy('Godina', 'Year')),
-                items: [
-                  for (var value = 1900; value <= 2100; value++)
-                    DropdownMenuItem(value: value, child: Text('$value')),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: Text(
+                      _copy('Mjesec', 'Month'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: colors.heroMuted, fontSize: 12),
+                    ),
+                  ),
+                  Expanded(
+                    flex: 2,
+                    child: Text(
+                      _copy('Godina', 'Year'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: colors.heroMuted, fontSize: 12),
+                    ),
+                  ),
                 ],
-                onChanged: (value) {
-                  if (value != null) update(() => year = value);
-                },
               ),
-              const SizedBox(height: 16),
-              for (var row = 0; row < 4; row++)
-                Row(
+              const SizedBox(height: 8),
+              SizedBox(
+                height: itemHeight * 3,
+                child: Stack(
+                  alignment: Alignment.center,
                   children: [
-                    for (var col = 1; col <= 3; col++)
-                      Expanded(
-                        child: TextButton(
-                          onPressed: () => Navigator.pop(
-                            context,
-                            DateTime.utc(year, row * 3 + col),
-                          ),
-                          child: Text(
-                            widget.labels.month(row * 3 + col),
-                            textAlign: TextAlign.center,
+                    IgnorePointer(
+                      child: Container(
+                        height: itemHeight,
+                        decoration: BoxDecoration(
+                          color: colors.heroGold.withValues(alpha: .10),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.symmetric(
+                            horizontal: BorderSide(
+                              color: colors.heroGold.withValues(alpha: .45),
+                            ),
                           ),
                         ),
                       ),
+                    ),
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: ListWheelScrollView.useDelegate(
+                            key: const ValueKey('calendar-month-wheel'),
+                            controller: monthWheel,
+                            itemExtent: itemHeight,
+                            physics: const FixedExtentScrollPhysics(),
+                            diameterRatio: 1.5,
+                            overAndUnderCenterOpacity: .4,
+                            onSelectedItemChanged: (index) => month = index + 1,
+                            childDelegate: ListWheelChildListDelegate(
+                              children: [
+                                for (var value = 1; value <= 12; value++)
+                                  item(widget.labels.month(value)),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          flex: 2,
+                          child: ListWheelScrollView.useDelegate(
+                            key: const ValueKey('calendar-year-wheel'),
+                            controller: yearWheel,
+                            itemExtent: itemHeight,
+                            physics: const FixedExtentScrollPhysics(),
+                            diameterRatio: 1.5,
+                            overAndUnderCenterOpacity: .4,
+                            onSelectedItemChanged: (index) =>
+                                year = index + 1900,
+                            childDelegate: ListWheelChildBuilderDelegate(
+                              childCount: 201,
+                              builder: (context, index) =>
+                                  item('${index + 1900}'),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
+              ),
             ],
           ),
           actions: [
@@ -251,11 +325,19 @@ class _CalendarPageState extends State<CalendarPage>
               onPressed: () => Navigator.pop(context),
               child: Text(_copy('Odustani', 'Cancel')),
             ),
+            FilledButton(
+              onPressed: () =>
+                  Navigator.pop(context, DateTime.utc(year, month)),
+              child: Text(_copy('Odaberi', 'Select')),
+            ),
           ],
         ),
-      ),
-    );
-    if (mounted && chosen != null) _select(chosen);
+      );
+      if (mounted && chosen != null) _select(chosen);
+    } finally {
+      monthWheel.dispose();
+      yearWheel.dispose();
+    }
   }
 
   @override
@@ -577,24 +659,29 @@ class _CalendarPageState extends State<CalendarPage>
                                       ),
                                     ),
                                   ],
+                                  if (selectedEvents.isNotEmpty) ...[
+                                    Divider(
+                                      height: 24,
+                                      thickness: 1,
+                                      color: colors.border,
+                                    ),
+                                    for (final event in selectedEvents)
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: 8,
+                                        ),
+                                        child: _occasionRow(
+                                          event,
+                                          highlighted: true,
+                                        ),
+                                      ),
+                                  ],
                                 ],
                               ),
                               padding: const EdgeInsets.all(16),
                             );
                           },
                         ),
-                        if (selectedEvents.isNotEmpty) ...[
-                          Divider(
-                            height: 24,
-                            thickness: 1,
-                            color: colors.border,
-                          ),
-                          for (final event in selectedEvents)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: _occasionRow(event, highlighted: true),
-                            ),
-                        ],
                       ],
                     ),
                     const SizedBox(height: 24),
@@ -604,8 +691,6 @@ class _CalendarPageState extends State<CalendarPage>
                       _copy('U narednih 12 mjeseci', 'Over the next 12 months'),
                       style: TextStyle(color: colors.secondary, fontSize: 13),
                     ),
-                    const SizedBox(height: 8),
-                    _sourceNote(),
                     const SizedBox(height: 12),
                     if (upcoming.isEmpty)
                       Padding(
@@ -644,6 +729,8 @@ class _CalendarPageState extends State<CalendarPage>
                           ],
                         ),
                       ),
+                    const SizedBox(height: 12),
+                    _sourceNote(),
                   ],
                 ),
               ),
@@ -656,6 +743,7 @@ class _CalendarPageState extends State<CalendarPage>
 
   Widget _calendar(List<Occasion> events) {
     final colors = VaktijaPalette.of(context);
+    final todaySelected = _selected == _today;
     final first = DateTime.utc(_month.year, _month.month);
     final count = DateTime.utc(_month.year, _month.month + 1, 0).day;
     final offset = first.weekday - 1;
@@ -678,14 +766,17 @@ class _CalendarPageState extends State<CalendarPage>
                 child: TextButton(
                   key: const ValueKey('calendar-month-picker'),
                   onPressed: _chooseMonth,
-                  child: Text(
-                    '${widget.labels.month(_month.month)} ${_month.year}',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: 'Cormorant Garamond',
-                      fontSize: 25,
-                      fontWeight: FontWeight.w600,
-                      color: colors.heroText,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '${widget.labels.month(_month.month)} ${_month.year}',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: 'Cormorant Garamond',
+                        fontSize: 25,
+                        fontWeight: FontWeight.w600,
+                        color: colors.heroText,
+                      ),
                     ),
                   ),
                 ),
@@ -696,16 +787,32 @@ class _CalendarPageState extends State<CalendarPage>
                 color: colors.secondary,
                 icon: const Icon(Icons.chevron_right_rounded),
               ),
+              IconButton.outlined(
+                key: const ValueKey('calendar-today'),
+                tooltip: _copy('Danas', 'Today'),
+                onPressed: () => _select(_today),
+                style: IconButton.styleFrom(
+                  foregroundColor: todaySelected
+                      ? colors.gold
+                      : colors.secondary,
+                  backgroundColor: todaySelected
+                      ? colors.gold.withValues(alpha: .12)
+                      : Colors.transparent,
+                  side: BorderSide(
+                    color: todaySelected ? colors.gold : colors.border,
+                  ),
+                  fixedSize: const Size.square(40),
+                  minimumSize: const Size.square(40),
+                  padding: const EdgeInsets.all(6),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                ),
+                icon: const Icon(Icons.today_outlined, size: 20),
+              ),
             ],
           ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              onPressed: () => _select(_today),
-              icon: const Icon(Icons.today_outlined, size: 16),
-              label: Text(_copy('Danas', 'Today')),
-            ),
-          ),
+          const SizedBox(height: 8),
           Row(
             children: [
               for (var day = 1; day <= 7; day++)
@@ -748,10 +855,10 @@ class _CalendarPageState extends State<CalendarPage>
                   ),
               ],
             ),
-          Divider(height: 26, color: colors.border),
+          Divider(height: 12, color: colors.border),
           Wrap(
             spacing: 12,
-            runSpacing: 9,
+            runSpacing: 3,
             children: [
               for (final kind in OccasionKind.values)
                 InkWell(
@@ -762,9 +869,10 @@ class _CalendarPageState extends State<CalendarPage>
                   borderRadius: BorderRadius.circular(6),
                   child: Container(
                     key: ValueKey('calendar-legend-highlight.${kind.name}'),
+                    constraints: const BoxConstraints(minHeight: 24),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 6,
-                      vertical: 8,
+                      vertical: 3,
                     ),
                     decoration:
                         events.any(
@@ -975,8 +1083,8 @@ class _CalendarPageState extends State<CalendarPage>
       children: [
         Text(
           _copy(
-            'Datumi odabranih dana prate Diyanetov kalendar, prema kojem se ravna i IZ u BiH. Moguća su blaga odstupanja.',
-            'Occasion dates follow the Diyanet calendar, also used as a reference by IZ BiH. Slight differences are possible.',
+            'Datumi odabranih mubarek dana određeni su prema kalendarskim podacima Uprave za vjerske poslove Republike Turske (Diyanet), koje prati i Islamska zajednica u Bosni i Hercegovini. Moguća su manja odstupanja.',
+            'The dates of the selected blessed days are based on calendar data from the Presidency of Religious Affairs of the Republic of Türkiye (Diyanet), also followed by the Islamic Community in Bosnia and Herzegovina. Minor differences are possible.',
           ),
           style: TextStyle(color: colors.muted, fontSize: 11, height: 1.5),
         ),

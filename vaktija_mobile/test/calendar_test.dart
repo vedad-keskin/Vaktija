@@ -247,6 +247,45 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
+        final todayButton = find.byKey(const ValueKey('calendar-today'));
+        expect(
+          tester
+              .widget<IconButton>(todayButton)
+              .style!
+              .foregroundColor!
+              .resolve({}),
+          palette.gold,
+        );
+        expect(
+          tester.widget<IconButton>(todayButton).style!.padding!.resolve({}),
+          const EdgeInsets.all(6),
+        );
+        expect(
+          tester.getSize(todayButton).width,
+          tester.getSize(todayButton).height,
+        );
+        expect(
+          tester.getCenter(todayButton).dy,
+          tester
+              .getCenter(find.byKey(const ValueKey('calendar-month-picker')))
+              .dy,
+        );
+        expect(find.text(bs ? 'Danas' : 'Today'), findsNothing);
+        final grid = find.byKey(const ValueKey('calendar-grid'));
+        expect(
+          tester.getCenter(todayButton).dx,
+          greaterThan(tester.getCenter(grid).dx),
+        );
+        expect(
+          tester.getBottomLeft(todayButton).dy,
+          lessThanOrEqualTo(
+            tester
+                .getTopLeft(
+                  find.byKey(const ValueKey('calendar-legend.ramadan')),
+                )
+                .dy,
+          ),
+        );
         expect(find.textContaining('Lejletul-kadr'), findsNothing);
         expect(find.textContaining('Laylat al-Qadr'), findsNothing);
         expect(find.textContaining('Last checked'), findsNothing);
@@ -318,6 +357,14 @@ void main() {
             .dy;
         await tester.tap(tomorrow);
         await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<IconButton>(todayButton)
+              .style!
+              .foregroundColor!
+              .resolve({}),
+          palette.secondary,
+        );
         expect(
           tester
               .getTopLeft(find.byKey(const ValueKey('calendar-month-picker')))
@@ -392,6 +439,40 @@ void main() {
         );
         await tester.tap(find.text(bs ? 'Odustani' : 'Cancel'));
         await tester.pumpAndSettle();
+        expect(
+          find.text('${labels.month(3)} 2027'),
+          findsOneWidget,
+          reason: 'Cancel must keep the current month',
+        );
+        await tester.tap(find.byKey(const ValueKey('calendar-month-picker')));
+        await tester.pumpAndSettle();
+        final monthWheel = find.byKey(const ValueKey('calendar-month-wheel'));
+        final yearWheel = find.byKey(const ValueKey('calendar-year-wheel'));
+        expect(
+          tester.getSize(monthWheel).height,
+          tester.widget<ListWheelScrollView>(monthWheel).itemExtent * 3,
+        );
+        await tester.drag(monthWheel, const Offset(0, -80));
+        await tester.pumpAndSettle();
+        await tester.drag(yearWheel, const Offset(0, -80));
+        await tester.pumpAndSettle();
+        final monthIndex =
+            (tester.widget<ListWheelScrollView>(monthWheel).controller!
+                    as FixedExtentScrollController)
+                .selectedItem;
+        final yearIndex =
+            (tester.widget<ListWheelScrollView>(yearWheel).controller!
+                    as FixedExtentScrollController)
+                .selectedItem;
+        expect(monthIndex, greaterThan(2));
+        expect(yearIndex, greaterThan(127));
+        await tester.tap(find.text(bs ? 'Odaberi' : 'Select'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('${labels.month(monthIndex + 1)} ${yearIndex + 1900}'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
         final upcoming = find.byKey(const ValueKey('upcoming.fitr.2027-03-09'));
         await tester.scrollUntilVisible(
           upcoming,
