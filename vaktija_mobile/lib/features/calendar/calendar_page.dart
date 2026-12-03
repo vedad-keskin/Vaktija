@@ -327,7 +327,11 @@ class _CalendarPageState extends State<CalendarPage>
     return event.contains(_today);
   }
 
-  Widget _panel(Widget child, {Key? key}) {
+  Widget _panel(
+    Widget child, {
+    Key? key,
+    EdgeInsetsGeometry padding = const EdgeInsets.all(14),
+  }) {
     final colors = VaktijaPalette.of(context);
     return Material(
       key: key,
@@ -336,7 +340,7 @@ class _CalendarPageState extends State<CalendarPage>
         borderRadius: BorderRadius.circular(20),
         side: BorderSide(color: colors.border),
       ),
-      child: Padding(padding: const EdgeInsets.all(14), child: child),
+      child: Padding(padding: padding, child: child),
     );
   }
 
@@ -428,62 +432,95 @@ class _CalendarPageState extends State<CalendarPage>
                     const SizedBox(height: 20),
                     _calendar(events),
                     const SizedBox(height: 20),
-                    _panel(
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _heading(widget.labels.date(_selected)),
-                          const SizedBox(height: 4),
-                          Text(
-                            '${widget.city.name}${widget.method == null ? '' : ' · ${methodTitle(widget.labels, widget.method!)}'}',
-                            style: TextStyle(
-                              color: colors.secondary,
-                              fontSize: 13,
-                            ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _heading(widget.labels.date(_selected)),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${widget.city.name}${widget.method == null ? '' : ' · ${methodTitle(widget.labels, widget.method!)}'}',
+                          style: TextStyle(
+                            color: colors.secondary,
+                            fontSize: 13,
                           ),
-                          const SizedBox(height: 12),
-                          FutureBuilder<List<PrayerTime>>(
-                            future: _times,
-                            builder: (context, snapshot) {
-                              if (snapshot.connectionState !=
-                                  ConnectionState.done) {
-                                return const Padding(
-                                  padding: EdgeInsets.all(16),
-                                  child: Center(
-                                    child: CircularProgressIndicator(),
-                                  ),
-                                );
-                              }
-                              if (snapshot.hasError) {
-                                return Column(
-                                  children: [
-                                    Text(
-                                      _copy(
-                                        'Namaska vremena nisu dostupna.',
-                                        'Prayer times are unavailable.',
-                                      ),
-                                    ),
-                                    TextButton(
-                                      onPressed: () => setState(
-                                        () => _times = _dayTimes(_selected),
-                                      ),
-                                      child: Text(
-                                        _copy('Pokušaj ponovo', 'Try again'),
-                                      ),
-                                    ),
-                                  ],
-                                );
-                              }
-                              if (snapshot.data!.isEmpty) {
-                                return Text(
-                                  _copy(
-                                    'Odaberite metodu u meniju.',
-                                    'Choose a method in the menu.',
-                                  ),
-                                );
-                              }
+                        ),
+                        const SizedBox(height: 12),
+                        FutureBuilder<List<PrayerTime>>(
+                          future: _times,
+                          builder: (context, snapshot) {
+                            if (snapshot.connectionState !=
+                                ConnectionState.done) {
+                              return const Padding(
+                                padding: EdgeInsets.all(16),
+                                child: Center(
+                                  child: CircularProgressIndicator(),
+                                ),
+                              );
+                            }
+                            if (snapshot.hasError) {
                               return Column(
                                 children: [
+                                  Text(
+                                    _copy(
+                                      'Namaska vremena nisu dostupna.',
+                                      'Prayer times are unavailable.',
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: () => setState(
+                                      () => _times = _dayTimes(_selected),
+                                    ),
+                                    child: Text(
+                                      _copy('Pokušaj ponovo', 'Try again'),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            }
+                            if (snapshot.data!.isEmpty) {
+                              return Text(
+                                _copy(
+                                  'Odaberite metodu u meniju.',
+                                  'Choose a method in the menu.',
+                                ),
+                              );
+                            }
+                            return _panel(
+                              Column(
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 4),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            _copy('Namaz', 'Prayer'),
+                                            style: TextStyle(
+                                              color: colors.muted,
+                                              fontSize: 11,
+                                              height: 1.1,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                        SizedBox(
+                                          width: 88,
+                                          height: 18,
+                                          child: Center(
+                                            child: Text(
+                                              _copy('Vrijeme', 'Time'),
+                                              style: TextStyle(
+                                                color: colors.muted,
+                                                fontSize: 11,
+                                                height: 1.1,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                   for (final time in snapshot.data!) ...[
                                     Divider(
                                       height: 1,
@@ -494,15 +531,15 @@ class _CalendarPageState extends State<CalendarPage>
                                       padding: const EdgeInsets.symmetric(
                                         vertical: 2,
                                       ),
-                                      child: ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          minHeight: 48,
-                                        ),
+                                      child: SizedBox(
+                                        height: 48,
                                         child: Row(
                                           children: [
                                             Expanded(
                                               child: Text(
                                                 widget.labels.prayer(time),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
                                                 style: TextStyle(
                                                   color: colors.text,
                                                   fontSize: 15,
@@ -511,20 +548,27 @@ class _CalendarPageState extends State<CalendarPage>
                                               ),
                                             ),
                                             const SizedBox(width: 8),
-                                            Flexible(
-                                              child: Text(
-                                                formatClock(
-                                                  time.at,
-                                                  hour12: widget.hour12,
-                                                ),
-                                                textAlign: TextAlign.right,
-                                                style: TextStyle(
-                                                  color: colors.text,
-                                                  fontSize: 15,
-                                                  fontWeight: FontWeight.w600,
-                                                  fontFeatures: const [
-                                                    FontFeature.tabularFigures(),
-                                                  ],
+                                            SizedBox(
+                                              width: 88,
+                                              child: Center(
+                                                child: FittedBox(
+                                                  fit: BoxFit.scaleDown,
+                                                  child: Text(
+                                                    formatClock(
+                                                      time.at,
+                                                      hour12: widget.hour12,
+                                                    ),
+                                                    textAlign: TextAlign.center,
+                                                    style: TextStyle(
+                                                      color: colors.text,
+                                                      fontSize: 15,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      fontFeatures: const [
+                                                        FontFeature.tabularFigures(),
+                                                      ],
+                                                    ),
+                                                  ),
                                                 ),
                                               ),
                                             ),
@@ -534,23 +578,24 @@ class _CalendarPageState extends State<CalendarPage>
                                     ),
                                   ],
                                 ],
-                              );
-                            },
-                          ),
-                          if (selectedEvents.isNotEmpty) ...[
-                            Divider(
-                              height: 24,
-                              thickness: 1,
-                              color: colors.border,
-                            ),
-                            for (final event in selectedEvents)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 8),
-                                child: _occasionRow(event, highlighted: true),
                               ),
-                          ],
+                              padding: const EdgeInsets.all(16),
+                            );
+                          },
+                        ),
+                        if (selectedEvents.isNotEmpty) ...[
+                          Divider(
+                            height: 24,
+                            thickness: 1,
+                            color: colors.border,
+                          ),
+                          for (final event in selectedEvents)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: _occasionRow(event, highlighted: true),
+                            ),
                         ],
-                      ),
+                      ],
                     ),
                     const SizedBox(height: 24),
                     _heading(_copy('Predstojeći datumi', 'Upcoming occasions')),

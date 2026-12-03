@@ -373,7 +373,7 @@ void main() {
         expect(find.text('Istraživanje sadržaja'), findsOneWidget);
         expect(
           find.textContaining('Saat Tarih (time.bumba.tr) · CC BY 4.0'),
-          findsOneWidget,
+          findsNothing,
         );
         expect(find.bySemanticsLabel('Nightfall Studio'), findsOneWidget);
         await tester.ensureVisible(find.text('Samija Bešić'));
