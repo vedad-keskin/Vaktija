@@ -12,7 +12,7 @@ DateTime calendarDate(DateTime date) =>
 
 enum OccasionKind {
   ramadan('Ramazan', 'Ramadan'),
-  qadr('27. noć ramazana', '27th night of Ramadan'),
+  qadr('Neparne noći ramazana', 'Odd nights of Ramadan'),
   fitr('Ramazanski bajram', 'Eid al-Fitr'),
   arafah('Dan Arefata', 'Day of Arafah'),
   adha('Kurban-bajram', 'Eid al-Adha'),
@@ -25,12 +25,28 @@ enum OccasionKind {
 }
 
 class Occasion {
-  const Occasion(this.kind, this.start, this.end, {required this.projected});
+  const Occasion(
+    this.kind,
+    this.start,
+    this.end, {
+    required this.projected,
+    this.night,
+  });
   final OccasionKind kind;
   final DateTime start;
   final DateTime? end;
   final bool projected;
+  final int? night;
   bool get evening => kind == OccasionKind.qadr;
+  String title(bool bs) => evening && night != null
+      ? (bs
+            ? '$night. noć ramazana'
+            : '$night${night == 21
+                  ? 'st'
+                  : night == 23
+                  ? 'rd'
+                  : 'th'} night of Ramadan')
+      : kind.title(bs);
   String get id => '${kind.name}.${dayKey(start)}';
   bool contains(DateTime day) {
     final date = calendarDate(day);
@@ -40,7 +56,6 @@ class Occasion {
 
 const _allowedKeys = {
   'ramadanStart',
-  'kadir',
   'rb1',
   'rb2',
   'rb3',
@@ -136,9 +151,21 @@ List<Occasion> calendarOccasions(Iterable<OccasionYear> years) {
       }
       // ponytail: never guess an unpublished Ramadan end; adjacent-year data resolves it.
       add(OccasionKind.ramadan, start, end);
+      for (final night in const [21, 23, 25, 27, 29]) {
+        // The night begins after Maghrib on the preceding fasting day.
+        final evening = start.add(Duration(days: night - 2));
+        result.add(
+          Occasion(
+            OccasionKind.qadr,
+            evening,
+            evening,
+            projected: year.projected,
+            night: night,
+          ),
+        );
+      }
     }
     for (final (key, kind, days) in [
-      ('kadir', OccasionKind.qadr, 1),
       ('rb1', OccasionKind.fitr, 3),
       ('kbEve', OccasionKind.arafah, 1),
       ('kb1', OccasionKind.adha, 4),
@@ -221,6 +248,10 @@ class HijriCalendar {
     final sameYear = matches.first.$2 == matches.last.$2;
     return '${matches.map((m) => '${names[m.$3 - 1]}${sameYear ? '' : ' ${m.$2}'}').join(' – ')}${sameYear ? ' ${matches.first.$2}' : ''}';
   }
+
+  String monthName(DateTime date, bool bs) => _monthNames(
+    bs,
+  )[months.lastWhere((month) => !month.$1.isAfter(calendarDate(date))).$3 - 1];
 
   String dateLabel(DateTime date, bool bs) {
     final day = calendarDate(date);

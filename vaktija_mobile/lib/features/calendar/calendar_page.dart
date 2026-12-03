@@ -444,10 +444,9 @@ class _CalendarPageState extends State<CalendarPage>
   Widget build(BuildContext context) {
     final colors = VaktijaPalette.of(context);
     final events = _occasions.occasions;
-    final selectedEvents = events
-        .where((event) => event.contains(_selected))
-        .toList();
-    final upcoming = events.where(_upcoming).toList()
+    final listedEvents = [...events, ...?_occasions.hijri?.sacredMonths];
+    final selectedEvents = listedEvents.where((event) => event.contains(_selected)).toList();
+    final upcoming = listedEvents.where(_upcoming).toList()
       ..sort((a, b) {
         final active = (_ongoing(a) ? 0 : 1).compareTo(_ongoing(b) ? 0 : 1);
         return active != 0 ? active : a.start.compareTo(b.start);
@@ -725,6 +724,7 @@ class _CalendarPageState extends State<CalendarPage>
                                     event,
                                     upcoming: true,
                                     highlighted: event.contains(_selected),
+                                  ),
                                   ),
                                 ),
                               ),
@@ -1020,7 +1020,7 @@ class _CalendarPageState extends State<CalendarPage>
         onTap: () => _select(day),
         label:
             '${widget.labels.date(day)}${today ? ', ${_copy('danas', 'today')}' : ''}'
-            '${onDay.isEmpty ? '' : ', ${onDay.map((event) => event.kind.title(widget.labels.bosnian)).join(', ')}'}',
+            '${onDay.isEmpty ? '' : ', ${onDay.map((event) => event.title(widget.labels.bosnian)).join(', ')}'}',
         child: Material(
           color:
               primary?.withValues(alpha: colors.dark ? .18 : .10) ??
@@ -1111,7 +1111,12 @@ class _CalendarPageState extends State<CalendarPage>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    event.kind.title(widget.labels.bosnian),
+                    event.kind == OccasionKind.sacredMonths
+                        ? _occasions.hijri!.monthName(
+                            event.start,
+                            widget.labels.bosnian,
+                          )
+                        : event.title(widget.labels.bosnian),
                     style: TextStyle(
                       color: colors.text,
                       fontSize: 15,

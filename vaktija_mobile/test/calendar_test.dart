@@ -160,6 +160,7 @@ void main() {
     'only the six selected occasions, inclusive ranges and overlapping Qadr',
     () {
       final raw = bundled['2027'] as Map<String, dynamic>;
+      (raw['events'] as List).removeWhere((event) => event['key'] == 'kadir');
       (raw['events'] as List).addAll([
         {'key': 'mawlid', 'date': '2027-08-13'},
         {'key': 'hijri', 'date': '2027-06-06'},
@@ -171,7 +172,25 @@ void main() {
             .where((kind) => kind != OccasionKind.sacredMonths)
             .toSet(),
       );
-      expect(events.length, 6);
+      expect(events.length, 10);
+      final nights = events
+          .where((event) => event.kind == OccasionKind.qadr)
+          .toList();
+      expect(nights.map((event) => event.night), [21, 23, 25, 27, 29]);
+      expect(nights.map((event) => event.start), [
+        DateTime.utc(2027, 2, 27),
+        DateTime.utc(2027, 3, 1),
+        DateTime.utc(2027, 3, 3),
+        DateTime.utc(2027, 3, 5),
+        DateTime.utc(2027, 3, 7),
+      ]);
+      expect(nights.first.title(false), '21st night of Ramadan');
+      expect(nights[1].title(false), '23rd night of Ramadan');
+      expect(nights.last.title(true), '29. noć ramazana');
+      expect(
+        nights.every((event) => event.evening && event.end == event.start),
+        isTrue,
+      );
       final ramadan = events.firstWhere(
         (event) => event.kind == OccasionKind.ramadan,
       );
@@ -196,7 +215,7 @@ void main() {
       expect(adha.end, DateTime.utc(2027, 5, 19));
       expect(
         events.firstWhere((event) => event.kind == OccasionKind.qadr).start,
-        DateTime.utc(2027, 3, 5),
+        DateTime.utc(2027, 2, 27),
       );
       expect(
         events.firstWhere((event) => event.kind == OccasionKind.arafah).start,
@@ -257,6 +276,17 @@ void main() {
           .where((event) => event.kind == OccasionKind.ramadan)
           .toList();
       expect(ramadans.length, 3);
+      final nextYearNights = events
+          .where(
+            (event) =>
+                event.kind == OccasionKind.qadr &&
+                event.start.year == 2031 &&
+                event.start.month == 1,
+          )
+          .toList();
+      expect(nextYearNights.map((event) => event.night), [21, 23, 25, 27, 29]);
+      expect(nextYearNights.first.start, DateTime.utc(2031, 1, 14));
+      expect(nextYearNights.last.start, DateTime.utc(2031, 1, 22));
       expect(ramadans[1].end, DateTime.utc(2031, 1, 23));
       expect(ramadans[1].contains(DateTime.utc(2031, 1, 1)), isTrue);
       expect(ramadans[1].projected, isTrue);
@@ -309,7 +339,7 @@ void main() {
       await offline.refresh(2027, now.add(const Duration(days: 2)));
       expect(
         offline.occasions.where((event) => event.start.year == 2027).length,
-        6,
+        10,
       );
       await repository.refresh(2032, now);
       expect(requests, 2);
@@ -380,6 +410,10 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
+        expect(
+          find.text(bs ? 'Neparne noći ramazana' : 'Odd nights of Ramadan'),
+          findsOneWidget,
+        );
         expect(
           find.text(bs ? 'Ramazan – Ševval 1448' : 'Ramadan – Shawwal 1448'),
           findsOneWidget,
@@ -757,6 +791,22 @@ void main() {
               .decoration,
           isNotNull,
         );
+        expect(
+          find.byKey(const ValueKey('upcoming.qadr.2027-03-05')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('upcoming.qadr.2027-03-07')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('upcoming.sacredMonths.2027-04-08')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('upcoming.sacredMonths.2027-05-07')),
+          findsOneWidget,
+        );
         final sacredLegend = find.byKey(
           const ValueKey('calendar-legend.sacredMonths'),
         );
@@ -795,7 +845,7 @@ void main() {
         );
         expect(
           find.byKey(const ValueKey('occasion.sacredMonths.2027-04-08.day')),
-          findsNothing,
+          findsOneWidget,
         );
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
