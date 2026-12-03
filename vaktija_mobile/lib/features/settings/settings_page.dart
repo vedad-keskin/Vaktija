@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/vaktija_ornaments.dart';
 import '../../app/vaktija_palette.dart';
@@ -216,31 +215,6 @@ class SettingsPage extends StatelessWidget {
                             ),
                           ],
                         ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Center(
-                    child: TextButton.icon(
-                      icon: const Icon(Icons.info_outline),
-                      label: Text(
-                        _copy('O aplikaciji i licence', 'About and licenses'),
-                      ),
-                      onPressed: () => showAboutDialog(
-                        context: context,
-                        applicationName: 'Vaktija',
-                        children: [
-                          TextButton(
-                            onPressed: () =>
-                                launchUrl(Uri.https('praytimes.org')),
-                            child: Text(
-                              _copy(
-                                'Proračun namaza: PrayTimes.org',
-                                'Prayer calculations: PrayTimes.org',
-                              ),
-                            ),
-                          ),
-                        ],
                       ),
                     ),
                   ),
