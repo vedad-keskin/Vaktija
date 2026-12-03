@@ -446,12 +446,13 @@ it('routes the bilingual library, validates saved data and persists bookmark cha
     '/duas',
     '/dhikr',
     '/qibla/sarajevo',
+    '/calendar/sarajevo',
   ]);
   expect(
     [...element().querySelectorAll<HTMLAnchorElement>('.mobile-page-links > a')].map((a) =>
       a.getAttribute('href'),
     ),
-  ).toEqual(['/duas', '/dhikr', '/qibla/sarajevo']);
+  ).toEqual(['/duas', '/dhikr', '/qibla/sarajevo', '/calendar/sarajevo']);
   element().querySelector<HTMLButtonElement>('#nav-hamburger')!.click();
   harness.detectChanges();
   expect(element().querySelector('.mobile-dropdown')?.classList.contains('open')).toBe(true);

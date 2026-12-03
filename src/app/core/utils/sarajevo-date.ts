@@ -1,6 +1,9 @@
 const clock = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Europe/Sarajevo', hourCycle: 'h23',
-  hour: 'numeric', minute: 'numeric', second: 'numeric',
+  timeZone: 'Europe/Sarajevo',
+  hourCycle: 'h23',
+  hour: 'numeric',
+  minute: 'numeric',
+  second: 'numeric',
 });
 
 /** Seconds since Sarajevo midnight, independent of the device timezone. */
@@ -28,4 +31,24 @@ export function sarajevoYmd(now = new Date()): { y: number; m: number; d: number
 export function sarajevoDayKey(now = new Date()): string {
   const { y, m, d } = sarajevoYmd(now);
   return `${y}-${m}-${d}`;
+}
+
+const offset = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/Sarajevo',
+  timeZoneName: 'longOffset',
+});
+
+/** Civil date is supplied as UTC date parts; minutes may cross midnight. */
+export function sarajevoAt(day: Date, minutes: number): Date {
+  const wall = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), 0, minutes);
+  let instant = wall;
+  for (let i = 0; i < 2; i++) {
+    const zone = offset
+      .formatToParts(new Date(instant))
+      .find((part) => part.type === 'timeZoneName')!.value;
+    const match = /GMT([+-])(\d{2}):(\d{2})/.exec(zone)!;
+    const shift = (Number(match[2]) * 60 + Number(match[3])) * (match[1] === '+' ? 1 : -1);
+    instant = wall - shift * 60_000;
+  }
+  return new Date(instant);
 }

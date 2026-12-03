@@ -6,6 +6,7 @@ import { AppLabels } from './bs';
 export const EN_LABELS: AppLabels = {
   /** Header */
   appTitle: 'Vaktija',
+  calendarTitle: 'Calendar',
   themeDay: 'Day',
   themeNight: 'Night',
   themeGroupLabel: 'Day or night',

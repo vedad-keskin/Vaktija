@@ -22,6 +22,11 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "*.json",
+                "input": "vaktija_mobile/assets/calendar",
+                "output": "assets/calendar"
               }
             ],
             "styles": [

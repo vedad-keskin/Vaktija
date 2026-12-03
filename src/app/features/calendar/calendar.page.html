@@ -1,0 +1,360 @@
+<div class="calendar-page" [attr.lang]="language.lang()">
+  <app-header [city]="city()">
+    <app-city-selector
+      [locations]="locations()"
+      [selected]="city()"
+      (selectionChange)="onCityChange($event)"
+    />
+  </app-header>
+
+  <main class="calendar-main">
+    <header class="calendar-heading">
+      <a
+        [routerLink]="timesPath()"
+        class="calendar-back icon-button"
+        [attr.aria-label]="labels().qiblaBackToTimes"
+        [title]="labels().qiblaBackToTimes"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5-7 7 7 7M3 12h18" /></svg>
+      </a>
+      <h1>{{ labels().calendarTitle }}</h1>
+      <span class="calendar-ornament" aria-hidden="true"></span>
+      <p>{{ copy('Namaska vremena i odabrani datumi', 'Prayer times and selected occasions') }}</p>
+    </header>
+
+    <div class="calendar-layout">
+      <section class="calendar-grid panel" [attr.aria-label]="labels().calendarTitle">
+        <div class="month-navigation">
+          <button
+            type="button"
+            class="icon-button month-arrow"
+            (click)="move(-1)"
+            [disabled]="year() === 1900 && month() === 0"
+            [attr.aria-label]="copy('Prethodni mjesec', 'Previous month')"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>
+          </button>
+          <button
+            type="button"
+            class="month-title"
+            (click)="openPicker()"
+            aria-haspopup="dialog"
+            [attr.aria-label]="
+              copy('Odaberi mjesec', 'Choose month') +
+              ': ' +
+              labels().monthNames[month()] +
+              ' ' +
+              year()
+            "
+          >
+            <span>{{ labels().monthNames[month()] }} {{ year() }}</span>
+            @if (hijriSubtitle()) {
+              <small class="hijri-subtitle">{{ hijriSubtitle() }}</small>
+            }
+          </button>
+          <button
+            type="button"
+            class="icon-button month-arrow"
+            (click)="move(1)"
+            [disabled]="year() === 2100 && month() === 11"
+            [attr.aria-label]="copy('Sljedeći mjesec', 'Next month')"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6" /></svg>
+          </button>
+        </div>
+
+        <div class="month-days">
+          @for (weekday of weekdays(); track $index) {
+            <span class="weekday" aria-hidden="true">{{ weekday }}</span>
+          }
+          @for (cell of cells(); track $index) {
+            @if (cell) {
+              <button
+                type="button"
+                class="day-cell"
+                [attr.data-day]="cell.key"
+                [class.selected]="cell.day === selected()"
+                [class.today]="cell.day === today()"
+                [attr.data-kind]="cell.events[0]?.kind"
+                [attr.aria-pressed]="cell.day === selected()"
+                [attr.aria-current]="cell.day === today() ? 'date' : null"
+                [attr.aria-label]="dayLabel(cell.day, cell.events)"
+                [tabIndex]="cell.day === selected() ? 0 : -1"
+                (click)="select(cell.day)"
+                (keydown)="onDayKey($event, cell.day)"
+              >
+                <span>{{ cell.number }}</span>
+                <span class="day-dots" aria-hidden="true">
+                  @for (event of cell.events; track event.id) {
+                    <i class="dot" [attr.data-kind]="event.kind"></i>
+                  }
+                </span>
+              </button>
+            } @else {
+              <span class="empty-day" aria-hidden="true"></span>
+            }
+          }
+        </div>
+
+        <div class="selected-date-wrap">
+          <div class="selected-date">
+            <p>
+              <span
+                >{{ formatDate(selected()) }}
+                @if (hijriDate(selected())) {
+                  · {{ hijriDate(selected()) }}
+                }
+              </span>
+            </p>
+            <button
+              type="button"
+              class="icon-button today-button"
+              [class.active]="selected() === today()"
+              (click)="select(today())"
+              [title]="copy('Danas', 'Today')"
+              [attr.aria-label]="copy('Danas', 'Today')"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="4" y="5" width="16" height="16" rx="1" />
+                <path d="M8 3v4m8-4v4M4 10h16M8 14h4v4H8z" />
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div
+          class="calendar-legend"
+          [attr.aria-label]="copy('Odabrani datumi', 'Selected occasions')"
+        >
+          @for (kind of kinds; track kind) {
+            <button
+              type="button"
+              [attr.data-kind]="kind"
+              [class.highlighted]="hasKind(kind, true)"
+              [disabled]="!hasKind(kind)"
+              (click)="selectKind(kind)"
+            >
+              <i class="dot" aria-hidden="true"></i><span>{{ kindTitle(kind) }}</span>
+            </button>
+          }
+        </div>
+      </section>
+
+      <section class="selected-day" aria-labelledby="selected-day-title">
+        <h2 id="selected-day-title" aria-live="polite">{{ selectedDateLabel() }}</h2>
+        <p class="section-subtitle">
+          {{ city().name }} ·
+          {{ method.method() === 'iz' ? labels().methodIzLabel : labels().method146Label }}
+        </p>
+        @if (!method.hasChosen()) {
+          <p class="calendar-message">
+            {{ copy('Odaberite metodu u meniju.', 'Choose a method in the menu.') }}
+          </p>
+        } @else if (prayerError()) {
+          <div class="calendar-message" role="status">
+            <p>{{ copy('Namaska vremena nisu dostupna.', 'Prayer times are unavailable.') }}</p>
+            <button type="button" class="text-button" (click)="loadPrayers()">
+              {{ copy('Pokušaj ponovo', 'Try again') }}
+            </button>
+          </div>
+        } @else {
+          <div class="day-panel panel">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">{{ copy('Namaz', 'Prayer') }}</th>
+                  <th scope="col">{{ copy('Vrijeme', 'Time') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of rows(); track $index) {
+                  <tr>
+                    <th scope="row">{{ row.name }}</th>
+                    <td>{{ row.time }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+            @if (selectedEvents().length) {
+              <div class="selected-occasions">
+                @for (event of selectedEvents(); track event.id) {
+                  <div class="occasion highlighted" [attr.data-kind]="event.kind">
+                    <ng-container
+                      *ngTemplateOutlet="occasion; context: { $implicit: event, upcoming: false }"
+                    />
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        }
+      </section>
+
+      <section class="upcoming-section" aria-labelledby="upcoming-title">
+        <h2 id="upcoming-title">{{ copy('Predstojeći datumi', 'Upcoming occasions') }}</h2>
+        <p class="section-subtitle">
+          {{ copy('U narednih 12 mjeseci', 'Over the next 12 months') }}
+        </p>
+        @if (upcoming().length) {
+          <div class="upcoming-list panel">
+            @for (event of upcoming(); track event.id) {
+              <article class="upcoming-item" [attr.data-event]="event.id">
+                <div
+                  class="occasion"
+                  [attr.data-kind]="event.kind"
+                  [class.highlighted]="matches(event, selected())"
+                >
+                  <ng-container
+                    *ngTemplateOutlet="occasion; context: { $implicit: event, upcoming: true }"
+                  />
+                </div>
+              </article>
+            }
+          </div>
+        } @else {
+          <p class="calendar-message">
+            {{
+              copy(
+                'Datumi za ovaj period još nisu dostupni.',
+                'Dates for this period are not yet available.'
+              )
+            }}
+          </p>
+        }
+      </section>
+    </div>
+
+    <footer class="calendar-source">
+      <p>
+        {{
+          copy(
+            'Datumi odabranih mubarek dana određeni su prema kalendarskim podacima Uprave za vjerske poslove Republike Turske (Diyanet), koje prati i Islamska zajednica u Bosni i Hercegovini. Moguća su manja odstupanja.',
+            'The dates of the selected blessed days are based on calendar data from the Presidency of Religious Affairs of the Republic of Türkiye (Diyanet), also followed by the Islamic Community in Bosnia and Herzegovina. Minor differences are possible.'
+          )
+        }}
+      </p>
+      @if (year() < 2026 || year() > 2031) {
+        <p>
+          {{
+            copy(
+              'Datumi odabranih dana nisu objavljeni za ovu godinu. Namaska vremena su dostupna.',
+              'Occasion dates are not published for this year. Prayer times are available.'
+            )
+          }}
+        </p>
+      }
+      <div class="refresh-status" role="status">
+        @if (calendar.loading().length) {
+          <p>{{ copy('Provjera novijih datuma…', 'Checking for updated dates…') }}</p>
+        } @else if (calendar.errors().length) {
+          <p>
+            {{
+              copy(
+                'Provjera nije uspjela. Prikazani su dostupni sačuvani datumi.',
+                'Could not refresh. Showing available saved dates.'
+              )
+            }}
+          </p>
+          <button type="button" class="text-button" (click)="refresh()">
+            {{ copy('Ponovo', 'Retry') }}
+          </button>
+        }
+      </div>
+    </footer>
+  </main>
+
+  <ng-template #occasion let-event let-upcoming="upcoming">
+    <i class="dot occasion-dot" aria-hidden="true"></i>
+    <div class="occasion-content">
+      @if (upcoming) {
+        <button type="button" class="occasion-link" (click)="select(event.start, true)">
+          <span>{{ eventTitle(event) }}</span
+          ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6" /></svg>
+        </button>
+      } @else {
+        <p class="occasion-title">{{ eventTitle(event) }}</p>
+      }
+      <p class="occasion-date">{{ eventDate(event) }}</p>
+      @if (upcoming && description(event)) {
+        <p class="occasion-description">{{ description(event) }}</p>
+      }
+      @if (upcoming && ongoing(event)) {
+        <p class="occasion-status">{{ copy('U toku', 'Ongoing') }}</p>
+      }
+      @if (upcoming && sources(event).length) {
+        <p class="occasion-sources">
+          {{ copy('Izvor', 'Source') }}
+          @for (source of sources(event); track source.url) {
+            <span> · </span
+            ><a [href]="source.url" target="_blank" rel="noopener noreferrer"
+              >{{ source.title }} ↗</a
+            >
+          }
+        </p>
+      }
+    </div>
+  </ng-template>
+
+  <dialog appVaktijaDialog #picker titleId="calendar-picker-title">
+    <span dialog-title>{{ copy('Odaberi mjesec', 'Choose month') }}</span>
+    <div class="wheel-labels">
+      <span id="month-label">{{ copy('Mjesec', 'Month') }}</span
+      ><span id="year-label">{{ copy('Godina', 'Year') }}</span>
+    </div>
+    <div class="month-wheels">
+      <div
+        #monthWheel
+        class="wheel"
+        role="listbox"
+        tabindex="0"
+        aria-labelledby="month-label"
+        [attr.aria-activedescendant]="'month-option-' + draftMonth()"
+        (scroll)="wheelScroll('month', monthWheel)"
+        (keydown)="wheelKey($event, 'month')"
+      >
+        @for (month of labels().monthNames; track $index) {
+          <button
+            type="button"
+            role="option"
+            tabindex="-1"
+            [id]="'month-option-' + $index"
+            [attr.aria-selected]="$index === draftMonth()"
+            [class.wheel-selected]="$index === draftMonth()"
+            (click)="wheelSelect('month', $index)"
+          >
+            {{ month }}
+          </button>
+        }
+      </div>
+      <div
+        #yearWheel
+        class="wheel"
+        role="listbox"
+        tabindex="0"
+        aria-labelledby="year-label"
+        [attr.aria-activedescendant]="'year-option-' + draftYear()"
+        (scroll)="wheelScroll('year', yearWheel)"
+        (keydown)="wheelKey($event, 'year')"
+      >
+        @for (year of years; track year) {
+          <button
+            type="button"
+            role="option"
+            tabindex="-1"
+            [id]="'year-option-' + year"
+            [attr.aria-selected]="year === draftYear()"
+            [class.wheel-selected]="year === draftYear()"
+            (click)="wheelSelect('year', year)"
+          >
+            {{ year }}
+          </button>
+        }
+      </div>
+    </div>
+    <button dialog-action type="button" (click)="closePicker()">
+      {{ copy('Odustani', 'Cancel') }}
+    </button>
+    <button dialog-action type="button" class="confirm-month" (click)="confirmMonth()">
+      {{ copy('Odaberi', 'Select') }}
+    </button>
+  </dialog>
+</div>

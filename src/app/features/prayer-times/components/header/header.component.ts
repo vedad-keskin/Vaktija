@@ -22,6 +22,9 @@ export class HeaderComponent {
   protected readonly qiblaPath = computed(() =>
     this.city() ? `/qibla/${this.locations.citySlug(this.city()!)}` : '/qibla',
   );
+  protected readonly calendarPath = computed(() =>
+    this.city() ? `/calendar/${this.locations.citySlug(this.city()!)}` : '/calendar',
+  );
   protected readonly langService = inject(LanguageService);
   protected readonly labels = this.langService.labels;
   protected readonly currentLang = this.langService.lang;

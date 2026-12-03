@@ -35,6 +35,15 @@ export const routes: Routes = [
     loadComponent: () => import('./features/duas/duas.page').then((m) => m.DuasPage),
   },
   {
+    path: 'calendar',
+    loadComponent: () => import('./features/calendar/calendar.page').then((m) => m.CalendarPage),
+  },
+  {
+    path: 'calendar/:city',
+    canActivate: [selectCityFromUrl],
+    loadComponent: () => import('./features/calendar/calendar.page').then((m) => m.CalendarPage),
+  },
+  {
     matcher: (segments) => {
       if (segments[0]?.path !== 'qibla' || segments.length > 2) return null;
       return segments[1]

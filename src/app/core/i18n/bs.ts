@@ -4,6 +4,7 @@
 export interface AppLabels {
   /** Header */
   appTitle: string;
+  calendarTitle: string;
   /** Theme segmented switch (paired with language control style) */
   themeDay: string;
   themeNight: string;
@@ -177,6 +178,7 @@ export interface AppLabels {
  */
 export const BS_LABELS: AppLabels = {
   appTitle: 'Vaktija',
+  calendarTitle: 'Kalendar',
   themeDay: 'Dan',
   themeNight: 'Noć',
   themeGroupLabel: 'Dan ili noć',
