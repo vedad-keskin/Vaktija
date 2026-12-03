@@ -169,6 +169,7 @@ void main() {
                   onExitFullscreen: () {},
                 ),
                 NotificationsPage(
+                  hour12: true,
                   header: const SizedBox(height: 48),
                   controller: controller,
                   onBack: () => changePage(() => index = 0),
@@ -246,6 +247,8 @@ void main() {
       const ValueKey('calendar.ramadan.dayBefore'),
     );
     await tester.scrollUntilVisible(calendarBell, 250, scrollable: scroll);
+    await tester.ensureVisible(calendarBell);
+    await tester.pumpAndSettle();
     expect(
       find.descendant(of: calendarBell, matching: find.text('1')),
       findsOneWidget,
@@ -259,6 +262,19 @@ void main() {
     );
     await tester.tap(calendarBell);
     await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: calendarBell, matching: find.text('Z')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('calendar.ramadan.onDate')),
+        matching: find.text('Z'),
+      ),
+      findsNothing,
+    );
+    expect(find.textContaining('Day before at 8:00 AM'), findsOneWidget);
+    expect(find.textContaining('On date at 12:00 AM'), findsOneWidget);
     expect(backend.enabled, contains('calendar.ramadan.dayBefore'));
     expect(backend.paused, isTrue);
     expect(

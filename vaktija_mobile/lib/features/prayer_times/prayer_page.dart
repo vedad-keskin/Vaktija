@@ -315,6 +315,7 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
       rowMotion: widget.fullscreenRowsMotion,
       regularScroll: _regularScroll,
       regularOffset: _regularOffset,
+      remindersPaused: _reminderController.paused,
       reminderSelections: _supportsReminders
           ? _reminderController.selection
           : const {},

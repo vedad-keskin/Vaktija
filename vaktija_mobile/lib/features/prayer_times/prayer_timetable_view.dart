@@ -30,6 +30,7 @@ class PrayerTimetableView extends StatelessWidget {
     this.regularOffset = 0,
     this.countdownKey,
     this.reminderSelections = const {},
+    this.remindersPaused = false,
     this.onToggleReminder,
     required this.onToggleFullscreen,
   });
@@ -47,6 +48,7 @@ class PrayerTimetableView extends StatelessWidget {
   final double regularOffset;
   final Key? countdownKey;
   final Set<String> reminderSelections;
+  final bool remindersPaused;
   final void Function(PrayerKind, PrayerReminder)? onToggleReminder;
   final VoidCallback onToggleFullscreen;
 
@@ -168,6 +170,11 @@ class PrayerTimetableView extends StatelessWidget {
         Semantics(
           label: '${labels.prayer(time)} · ${reminder.label(labels)}',
           toggled: reminderSelections.contains(reminder.key(time.kind)),
+          value:
+              remindersPaused &&
+                  reminderSelections.contains(reminder.key(time.kind))
+              ? (labels.bosnian ? 'Pauzirano' : 'Enabled, paused')
+              : null,
           onTap: () => onToggleReminder!(time.kind, reminder),
           child: ExcludeSemantics(
             child: Tooltip(
@@ -180,6 +187,7 @@ class PrayerTimetableView extends StatelessWidget {
                   child: Center(
                     child: PrayerReminderBell(
                       reminder,
+                      paused: remindersPaused,
                       enabled: reminderSelections.contains(
                         reminder.key(time.kind),
                       ),
@@ -394,6 +402,7 @@ class PrayerTimetableView extends StatelessWidget {
             reminderMotion:
                 headerMotion ?? AlwaysStoppedAnimation(fullscreen ? 1.0 : 0.0),
             reminderSelections: reminderSelections,
+            remindersPaused: remindersPaused,
             onToggleReminder: compact ? null : onToggleReminder,
           ),
       ],
@@ -888,6 +897,7 @@ class _PrayerStop extends StatelessWidget {
     required this.nameFloor,
     required this.reminderMotion,
     required this.reminderSelections,
+    required this.remindersPaused,
     required this.onToggleReminder,
   });
 
@@ -903,6 +913,7 @@ class _PrayerStop extends StatelessWidget {
   final double timeColumnWidth, nameFloor;
   final Animation<double> reminderMotion;
   final Set<String> reminderSelections;
+  final bool remindersPaused;
   final void Function(PrayerKind, PrayerReminder)? onToggleReminder;
 
   @override
@@ -1148,6 +1159,7 @@ class _PrayerStop extends StatelessWidget {
               decoration: decoration,
               minHeight: density.height,
               enabled: selectedReminders,
+              paused: remindersPaused,
               onToggle: (reminder) => toggle(time.kind, reminder),
               interactionMotion: reminderMotion,
               front: front,

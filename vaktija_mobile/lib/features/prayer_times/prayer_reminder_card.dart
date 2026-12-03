@@ -24,6 +24,7 @@ class PrayerReminderCard extends StatefulWidget {
     required this.enabled,
     required this.onToggle,
     this.interactionMotion,
+    this.paused = false,
   });
 
   final Widget Function([Widget? bells, double shift]) front;
@@ -34,6 +35,7 @@ class PrayerReminderCard extends StatefulWidget {
   final Set<PrayerReminder> enabled;
   final ValueChanged<PrayerReminder> onToggle;
   final Animation<double>? interactionMotion;
+  final bool paused;
 
   @override
   State<PrayerReminderCard> createState() => _PrayerReminderCardState();
@@ -183,6 +185,7 @@ class _PrayerReminderCardState extends State<PrayerReminderCard>
                             PrayerReminderBell(
                               reminder,
                               enabled: widget.enabled.contains(reminder),
+                              paused: widget.paused,
                               size: 18,
                             ),
                         ],
@@ -297,7 +300,9 @@ class _PrayerReminderCardState extends State<PrayerReminderCard>
     final label = reminder.label(widget.labels);
     void toggle() => widget.onToggle(reminder);
     return Semantics(
-      label: label,
+      label: enabled && widget.paused
+          ? "$label, ${widget.labels.bosnian ? 'uključeno, pauzirano' : 'enabled, paused'}"
+          : label,
       toggled: enabled,
       onTap: toggle,
       child: ExcludeSemantics(
@@ -316,6 +321,7 @@ class _PrayerReminderCardState extends State<PrayerReminderCard>
                   PrayerReminderBell(
                     reminder,
                     enabled: enabled,
+                    paused: widget.paused,
                     size: 25,
                     animate: true,
                   ),
@@ -355,6 +361,7 @@ class PrayerReminderBell extends StatelessWidget {
     required this.size,
     this.animate = false,
     this.badge,
+    this.paused = false,
   });
 
   final PrayerReminder reminder;
@@ -362,18 +369,24 @@ class PrayerReminderBell extends StatelessWidget {
   final double size;
   final bool animate;
   final String? badge;
+  final bool paused;
 
   @override
   Widget build(BuildContext context) {
     final colors = VaktijaPalette.of(context);
+    final sleeping = enabled && paused;
+    final activeColor = sleeping
+        ? (colors.dark ? const Color(0xff9cabbc) : const Color(0xff61748a))
+        : colors.gold;
     final bell = SizedBox.square(
       dimension: size,
       child: Stack(
         fit: StackFit.expand,
+        clipBehavior: Clip.none,
         children: [
           Image(
             image: enabled ? _ringingBell : _outlineBell,
-            color: enabled ? colors.gold : colors.muted,
+            color: enabled ? activeColor : colors.muted,
             colorBlendMode: BlendMode.srcIn,
             excludeFromSemantics: true,
             gaplessPlayback: true,
@@ -395,10 +408,26 @@ class PrayerReminderBell extends StatelessWidget {
                 ),
               ),
             ),
+          if (sleeping)
+            Positioned(
+              right: -size * .18,
+              top: -size * .10,
+              child: Text(
+                'Z',
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(
+                  color: activeColor,
+                  fontSize: size * .28,
+                  height: 1,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
         ],
       ),
     );
-    if (!animate || MediaQuery.disableAnimationsOf(context)) return bell;
+    if (!animate || sleeping || MediaQuery.disableAnimationsOf(context))
+      return bell;
     final state = enabled ? 1.0 : 0.0;
 
     return RepaintBoundary(

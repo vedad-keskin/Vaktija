@@ -29,11 +29,13 @@ class NotificationsPage extends StatefulWidget {
     required this.header,
     required this.controller,
     required this.onBack,
+    this.hour12 = false,
   });
 
   final Widget header;
   final PrayerReminderController controller;
   final VoidCallback onBack;
+  final bool hour12;
 
   @override
   State<NotificationsPage> createState() => _NotificationsPageState();
@@ -242,16 +244,16 @@ class _NotificationsPageState extends State<NotificationsPage>
                       colors,
                       _copy('Kalendarski podsjetnici', 'Calendar reminders'),
                     ),
+                    const SizedBox(height: 12),
+                    _calendarReminders(colors),
                     const SizedBox(height: 8),
                     Text(
                       _copy(
-                        'Dan prije u 08:00 · Na datum u 00:00',
-                        'Day before at 08:00 · On date at 00:00',
+                        'Dan prije u ${_reminderClock(8)} · Na datum u ${_reminderClock(0)}',
+                        'Day before at ${_reminderClock(8)} · On date at ${_reminderClock(0)}',
                       ),
                       style: TextStyle(color: colors.muted, fontSize: 12),
                     ),
-                    const SizedBox(height: 12),
-                    _calendarReminders(colors),
                   ],
                 ),
               ),
@@ -431,6 +433,11 @@ class _NotificationsPageState extends State<NotificationsPage>
     ),
   );
 
+  String _reminderClock(int hour) => formatClock(
+    sarajevoAt(sarajevoDay(_controller.repository.now()), hour * 60),
+    hour12: widget.hour12,
+  );
+
   Widget _calendarReminders(VaktijaPalette colors) => _panel(
     colors,
     Column(
@@ -497,6 +504,9 @@ class _NotificationsPageState extends State<NotificationsPage>
           '${kind.title(_controller.labels.bosnian)} · ${reminder.label(_controller.labels.bosnian)}',
       button: true,
       toggled: selected,
+      value: selected && _controller.paused
+          ? _copy('Uključeno, pauzirano', 'Enabled, paused')
+          : null,
       enabled: enabled,
       onTap: enabled ? toggle : null,
       child: ExcludeSemantics(
@@ -510,6 +520,7 @@ class _NotificationsPageState extends State<NotificationsPage>
                 PrayerReminder.onTime,
                 badge: reminder == CalendarReminder.dayBefore ? '1' : null,
                 enabled: selected,
+                paused: _controller.paused,
                 size: 22,
                 animate: true,
               ),
@@ -550,6 +561,9 @@ class _NotificationsPageState extends State<NotificationsPage>
       label: '$name · ${reminder.label(_controller.labels)}',
       button: true,
       toggled: selected,
+      value: selected && _controller.paused
+          ? _copy('Uključeno, pauzirano', 'Enabled, paused')
+          : null,
       enabled: enabled,
       onTap: enabled ? toggle : null,
       child: ExcludeSemantics(
@@ -562,6 +576,7 @@ class _NotificationsPageState extends State<NotificationsPage>
               child: PrayerReminderBell(
                 reminder,
                 enabled: selected,
+                paused: _controller.paused,
                 size: 22,
                 animate: true,
               ),

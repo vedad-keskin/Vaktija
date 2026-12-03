@@ -621,6 +621,7 @@ class _AppShellState extends State<AppShell>
                                 else if (section == _section &&
                                     section == MobileSection.notifications)
                                   NotificationsPage(
+                                    hour12: _hour12,
                                     header: sectionHeader,
                                     controller: _reminderController,
                                     onBack: () => _selectSection(
