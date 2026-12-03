@@ -152,6 +152,7 @@ class _CalendarPageState extends State<CalendarPage>
 
   void _refreshYears({bool force = false}) {
     if (!_ready) return;
+    unawaited(_occasions.refreshHijri(_now, force: force));
     for (final year in {
       _today.year,
       _today.year + 1,
@@ -744,11 +745,16 @@ class _CalendarPageState extends State<CalendarPage>
   Widget _calendar(List<Occasion> events) {
     final colors = VaktijaPalette.of(context);
     final todaySelected = _selected == _today;
+    final hijri =
+        _occasions.hijri?.subtitle(_month, widget.labels.bosnian) ?? '';
+    final selectedHijri =
+        _occasions.hijri?.dateLabel(_selected, widget.labels.bosnian) ?? '';
     final first = DateTime.utc(_month.year, _month.month);
     final count = DateTime.utc(_month.year, _month.month + 1, 0).day;
     final offset = first.weekday - 1;
     final rows = (offset + count + 6) ~/ 7;
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    const dateRowHeight = 48.0;
     return _panel(
       key: const ValueKey('calendar-grid'),
       Column(
@@ -758,6 +764,7 @@ class _CalendarPageState extends State<CalendarPage>
             children: [
               IconButton(
                 tooltip: _copy('Prethodni mjesec', 'Previous month'),
+                iconSize: 34,
                 onPressed: () => _move(-1),
                 color: colors.secondary,
                 icon: const Icon(Icons.chevron_left_rounded),
@@ -766,49 +773,49 @@ class _CalendarPageState extends State<CalendarPage>
                 child: TextButton(
                   key: const ValueKey('calendar-month-picker'),
                   onPressed: _chooseMonth,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      '${widget.labels.month(_month.month)} ${_month.year}',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: 'Cormorant Garamond',
-                        fontSize: 25,
-                        fontWeight: FontWeight.w600,
-                        color: colors.heroText,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '${widget.labels.month(_month.month)} ${_month.year}',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: 'Cormorant Garamond',
+                            fontSize: 30,
+                            height: 1,
+                            fontWeight: FontWeight.w600,
+                            color: colors.heroText,
+                          ),
+                        ),
                       ),
-                    ),
+                      if (hijri.isNotEmpty)
+                        Padding(
+                          padding: EdgeInsets.zero,
+                          child: Text(
+                            hijri,
+                            key: const ValueKey('calendar-hijri-subtitle'),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontFamily: 'Cormorant Garamond',
+                              fontSize: 12,
+                              height: 1,
+                              fontWeight: FontWeight.w500,
+                              color: colors.muted,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
               IconButton(
                 tooltip: _copy('Sljedeći mjesec', 'Next month'),
+                iconSize: 34,
                 onPressed: () => _move(1),
                 color: colors.secondary,
                 icon: const Icon(Icons.chevron_right_rounded),
-              ),
-              IconButton.outlined(
-                key: const ValueKey('calendar-today'),
-                tooltip: _copy('Danas', 'Today'),
-                onPressed: () => _select(_today),
-                style: IconButton.styleFrom(
-                  foregroundColor: todaySelected
-                      ? colors.gold
-                      : colors.secondary,
-                  backgroundColor: todaySelected
-                      ? colors.gold.withValues(alpha: .12)
-                      : Colors.transparent,
-                  side: BorderSide(
-                    color: todaySelected ? colors.gold : colors.border,
-                  ),
-                  fixedSize: const Size.square(40),
-                  minimumSize: const Size.square(40),
-                  padding: const EdgeInsets.all(6),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(9),
-                  ),
-                ),
-                icon: const Icon(Icons.today_outlined, size: 20),
               ),
             ],
           ),
@@ -855,6 +862,82 @@ class _CalendarPageState extends State<CalendarPage>
                   ),
               ],
             ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  key: const ValueKey('calendar-selected-date-panel'),
+                  constraints: BoxConstraints(minHeight: dateRowHeight),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: todaySelected
+                        ? colors.gold.withValues(alpha: .12)
+                        : colors.surface,
+                    border: Border.all(
+                      color: todaySelected ? colors.gold : colors.border,
+                    ),
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        _date(_selected),
+                        key: const ValueKey('calendar-selected-date'),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.2,
+                          fontWeight: FontWeight.w600,
+                          color: todaySelected ? colors.gold : colors.heroText,
+                        ),
+                      ),
+                      if (selectedHijri.isNotEmpty)
+                        Text(
+                          selectedHijri,
+                          key: const ValueKey('calendar-selected-hijri'),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 11,
+                            height: 1.2,
+                            color: colors.muted,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.outlined(
+                key: const ValueKey('calendar-today'),
+                tooltip: _copy('Danas', 'Today'),
+                onPressed: () => _select(_today),
+                style: IconButton.styleFrom(
+                  foregroundColor: todaySelected
+                      ? colors.gold
+                      : colors.secondary,
+                  backgroundColor: todaySelected
+                      ? colors.gold.withValues(alpha: .12)
+                      : Colors.transparent,
+                  side: BorderSide(
+                    color: todaySelected ? colors.gold : colors.border,
+                  ),
+                  fixedSize: Size.square(dateRowHeight),
+                  minimumSize: Size.square(dateRowHeight),
+                  padding: const EdgeInsets.all(6),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                ),
+                icon: const Icon(Icons.today_outlined, size: 20),
+              ),
+            ],
+          ),
           Divider(height: 12, color: colors.border),
           Wrap(
             spacing: 12,

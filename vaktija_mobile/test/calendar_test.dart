@@ -25,6 +25,111 @@ void main() {
   });
 
   test(
+    'Hijri subtitle uses overlapping months and retains valid offline data',
+    () async {
+      final raw = jsonDecode(
+        await rootBundle.loadString('assets/calendar/hijri.json'),
+      );
+      final calendar = HijriCalendar.parse(raw);
+      expect(
+        calendar.dateLabel(DateTime.utc(2027, 2, 8), true),
+        '1. Ramazan 1448.',
+      );
+      expect(
+        calendar.dateLabel(DateTime.utc(2027, 3, 8), false),
+        '29 Ramadan 1448',
+      );
+      expect(
+        calendar.dateLabel(DateTime.utc(2027, 3, 9), false),
+        '1 Shawwal 1448',
+      );
+      expect(
+        calendar.dateLabel(DateTime.utc(2027, 6, 6), true),
+        '1. Muharrem 1449.',
+      );
+      expect(
+        calendar.dateLabel(DateTime.utc(2032, 1, 13), false),
+        '30 Ramadan 1453',
+      );
+      expect(calendar.dateLabel(DateTime.utc(2032, 1, 14), false), isEmpty);
+      expect(calendar.dateLabel(DateTime.utc(2025, 12, 20), false), isEmpty);
+      expect(
+        calendar.subtitle(DateTime.utc(2027, 2), true),
+        'Ša’ban – Ramazan 1448',
+      );
+      expect(
+        calendar.subtitle(DateTime.utc(2027, 3), false),
+        'Ramadan – Shawwal 1448',
+      );
+      expect(
+        calendar.subtitle(DateTime.utc(2027, 6), true),
+        'Zul-hidždže 1448 – Muharrem 1449',
+      );
+      expect(calendar.subtitle(DateTime.utc(2025, 12), true), isEmpty);
+      expect(calendar.subtitle(DateTime.utc(2032, 1), true), isEmpty);
+      final threeMonths = HijriCalendar.parse({
+        'months': [
+          ['2026-12-03', 1448, 6],
+          ['2027-01-02', 1448, 7],
+          ['2027-01-31', 1448, 8],
+          ['2027-03-01', 1448, 9],
+        ],
+        'end': '2027-03-31',
+      });
+      expect(
+        threeMonths.subtitle(DateTime.utc(2027, 1), true),
+        'Džumadel-uhra – Redžeb – Ša’ban 1448',
+      );
+      expect(
+        () => HijriCalendar.parse({
+          'months': [
+            ['2027-02-30', 1448, 9],
+          ],
+          'end': '2027-03-30',
+        }),
+        throwsFormatException,
+      );
+      final preferences = await SharedPreferences.getInstance();
+      var calls = 0;
+      var invalid = false;
+      final repository = OccasionRepository(
+        preferences,
+        get: (uri) async {
+          expect(uri.path, '/api/v1/hijri.json');
+          calls++;
+          return invalid ? '{}' : jsonEncode(raw);
+        },
+      );
+      await repository.open();
+      final now = DateTime.utc(2026, 12, 3);
+      await Future.wait([
+        repository.refreshHijri(now),
+        repository.refreshHijri(now),
+      ]);
+      await repository.refreshHijri(now.add(const Duration(hours: 23)));
+      expect(calls, 1);
+      final saved = preferences.getString('calendar.hijri.v1');
+      final previous = repository.hijri;
+      invalid = true;
+      await repository.refreshHijri(now.add(const Duration(days: 1)));
+      expect(repository.hijri, same(previous));
+      expect(preferences.getString('calendar.hijri.v1'), saved);
+      final offline = OccasionRepository(
+        preferences,
+        get: (_) async => throw StateError('offline'),
+      );
+      await offline.open();
+      await offline.refreshHijri(now.add(const Duration(days: 2)));
+      expect(
+        offline.hijri!.subtitle(DateTime.utc(2027, 2), true),
+        'Ša’ban – Ramazan 1448',
+      );
+      repository.dispose();
+      offline.dispose();
+    },
+  );
+
+  test(
     'only the seven selected occasions, inclusive ranges and overlapping Qadr',
     () {
       final raw = bundled['2027'] as Map<String, dynamic>;
@@ -200,6 +305,9 @@ void main() {
         final occasions = OccasionRepository(
           preferences,
           get: (uri) async {
+            if (uri.path == '/api/v1/hijri.json') {
+              return rootBundle.loadString('assets/calendar/hijri.json');
+            }
             return jsonEncode(
               bundled[RegExp(r'(\d{4})\.json$').firstMatch(uri.path)![1]],
             );
@@ -247,7 +355,31 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
+        expect(
+          find.text(bs ? 'Ramazan – Ševval 1448' : 'Ramadan – Shawwal 1448'),
+          findsOneWidget,
+        );
         final todayButton = find.byKey(const ValueKey('calendar-today'));
+        final selectedDate = find.byKey(
+          const ValueKey('calendar-selected-date'),
+        );
+        expect(
+          tester
+              .widget<Text>(
+                find.byKey(const ValueKey('calendar-selected-hijri')),
+              )
+              .data,
+          contains(bs ? '26. Ramazan 1448.' : '26 Ramadan 1448'),
+        );
+        expect(
+          tester
+              .widget<Text>(
+                find.byKey(const ValueKey('calendar-hijri-subtitle')),
+              )
+              .style!
+              .fontFamily,
+          'Cormorant Garamond',
+        );
         expect(
           tester
               .widget<IconButton>(todayButton)
@@ -267,11 +399,44 @@ void main() {
         expect(
           tester.getCenter(todayButton).dy,
           tester
-              .getCenter(find.byKey(const ValueKey('calendar-month-picker')))
+              .getCenter(
+                find.byKey(const ValueKey('calendar-selected-date-panel')),
+              )
               .dy,
+        );
+        expect(
+          tester
+              .getSize(
+                find.byKey(const ValueKey('calendar-selected-date-panel')),
+              )
+              .height,
+          bs
+              ? greaterThanOrEqualTo(tester.getSize(todayButton).height)
+              : tester.getSize(todayButton).height,
+        );
+        expect(tester.widget<Text>(selectedDate).data, contains('2027'));
+        expect(
+          tester.getCenter(todayButton).dy,
+          greaterThan(
+            tester
+                .getBottomLeft(
+                  find.byKey(const ValueKey('calendar-month-picker')),
+                )
+                .dy,
+          ),
         );
         expect(find.text(bs ? 'Danas' : 'Today'), findsNothing);
         final grid = find.byKey(const ValueKey('calendar-grid'));
+        expect(
+          tester.getTopLeft(todayButton).dy,
+          greaterThan(
+            tester
+                .getBottomLeft(
+                  find.byKey(const ValueKey('calendar-day.2027-03-31')),
+                )
+                .dy,
+          ),
+        );
         expect(
           tester.getCenter(todayButton).dx,
           greaterThan(tester.getCenter(grid).dx),
@@ -357,6 +522,14 @@ void main() {
             .dy;
         await tester.tap(tomorrow);
         await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<Text>(
+                find.byKey(const ValueKey('calendar-selected-hijri')),
+              )
+              .data,
+          contains(bs ? '27. Ramazan 1448.' : '27 Ramadan 1448'),
+        );
         expect(
           tester
               .widget<IconButton>(todayButton)

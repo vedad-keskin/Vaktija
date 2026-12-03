@@ -154,6 +154,101 @@ List<Occasion> calendarOccasions(Iterable<OccasionYear> years) {
   return result..sort((a, b) => a.start.compareTo(b.start));
 }
 
+class HijriCalendar {
+  HijriCalendar._(this.months, this.end);
+
+  factory HijriCalendar.parse(Object? raw) {
+    if (raw is! Map || raw['months'] is! List) {
+      throw const FormatException('Invalid Hijri calendar');
+    }
+    final months = <(DateTime, int, int)>[];
+    final end = _parseDate(raw['end']);
+    for (final row in raw['months'] as List) {
+      if (row is! List ||
+          row.length != 3 ||
+          row[1] is! int ||
+          row[2] is! int ||
+          row[1] < 1 ||
+          row[2] < 1 ||
+          row[2] > 12) {
+        throw const FormatException('Invalid Hijri month');
+      }
+      final entry = (_parseDate(row[0]), row[1] as int, row[2] as int);
+      if (months.isNotEmpty) {
+        final previous = months.last;
+        final days = entry.$1.difference(previous.$1).inDays;
+        if ((days != 29 && days != 30) ||
+            entry.$3 != previous.$3 % 12 + 1 ||
+            entry.$2 != previous.$2 + (previous.$3 == 12 ? 1 : 0)) {
+          throw const FormatException('Invalid Hijri month sequence');
+        }
+      }
+      months.add(entry);
+    }
+    if (months.isEmpty ||
+        ![29, 30].contains(end.difference(months.last.$1).inDays)) {
+      throw const FormatException('Invalid Hijri coverage');
+    }
+    return HijriCalendar._(months, end);
+  }
+
+  final List<(DateTime, int, int)> months;
+  final DateTime end;
+
+  String subtitle(DateTime month, bool bs) {
+    final start = DateTime.utc(month.year, month.month);
+    final next = DateTime.utc(month.year, month.month + 1);
+    if (start.isBefore(months.first.$1) || next.isAfter(end)) return '';
+    final names = _monthNames(bs);
+    final matches = [
+      for (var i = 0; i < months.length; i++)
+        if (months[i].$1.isBefore(next) &&
+            (i + 1 < months.length ? months[i + 1].$1 : end).isAfter(start))
+          months[i],
+    ];
+    final sameYear = matches.first.$2 == matches.last.$2;
+    return '${matches.map((m) => '${names[m.$3 - 1]}${sameYear ? '' : ' ${m.$2}'}').join(' – ')}${sameYear ? ' ${matches.first.$2}' : ''}';
+  }
+
+  String dateLabel(DateTime date, bool bs) {
+    final day = calendarDate(date);
+    if (day.isBefore(months.first.$1) || !day.isBefore(end)) return '';
+    final month = months.lastWhere((month) => !month.$1.isAfter(day));
+    final number = day.difference(month.$1).inDays + 1;
+    return '$number${bs ? '.' : ''} ${_monthNames(bs)[month.$3 - 1]} ${month.$2}${bs ? '.' : ''}';
+  }
+
+  static List<String> _monthNames(bool bs) => bs
+      ? const [
+          'Muharrem',
+          'Safer',
+          'Rebiul-evvel',
+          'Rebiul-ahir',
+          'Džumadel-ula',
+          'Džumadel-uhra',
+          'Redžeb',
+          'Ša’ban',
+          'Ramazan',
+          'Ševval',
+          'Zul-ka’de',
+          'Zul-hidždže',
+        ]
+      : const [
+          'Muharram',
+          'Safar',
+          'Rabi al-Awwal',
+          'Rabi al-Thani',
+          'Jumada al-Ula',
+          'Jumada al-Thani',
+          'Rajab',
+          'Sha’ban',
+          'Ramadan',
+          'Shawwal',
+          'Dhu al-Qi’dah',
+          'Dhu al-Hijjah',
+        ];
+}
+
 class OccasionRepository extends ChangeNotifier {
   OccasionRepository(this.preferences, {Future<String> Function(Uri)? get})
     : _get = get ?? _readResponse;
@@ -164,12 +259,31 @@ class OccasionRepository extends ChangeNotifier {
   final checkedAt = <int, DateTime>{};
   final errors = <int>{};
   final _pending = <int, Future<void>>{};
+  HijriCalendar? hijri;
+  DateTime? _hijriCheckedAt;
+  Future<void>? _hijriPending;
   bool _disposed = false;
   bool loading(int year) => _pending.containsKey(year);
   List<Occasion> get occasions => calendarOccasions(years.values);
   static bool supports(int year) => year >= 2026 && year <= 2031;
 
   Future<void> open() async {
+    hijri = HijriCalendar.parse(
+      jsonDecode(await rootBundle.loadString('assets/calendar/hijri.json')),
+    );
+    try {
+      final cached = jsonDecode(
+        preferences.getString('calendar.hijri.v1') ?? 'null',
+      );
+      if (cached is Map) {
+        final parsed = HijriCalendar.parse(cached['data']);
+        final checked = DateTime.parse(cached['checkedAt'] as String);
+        hijri = parsed;
+        _hijriCheckedAt = checked;
+      }
+    } catch (_) {
+      // Keep the bundled month starts if the cache is damaged.
+    }
     final bundled =
         jsonDecode(
               await rootBundle.loadString('assets/calendar/occasions.json'),
@@ -234,6 +348,36 @@ class OccasionRepository extends ChangeNotifier {
         _notify();
       }
     });
+  }
+
+  Future<void> refreshHijri(DateTime now, {bool force = false}) {
+    if (_disposed) return Future.value();
+    final checked = _hijriCheckedAt;
+    if (!force &&
+        checked != null &&
+        !now.isBefore(checked) &&
+        now.difference(checked) < const Duration(days: 1)) {
+      return Future.value();
+    }
+    return _hijriPending ??= (() async {
+      await Future<void>.delayed(Duration.zero);
+      try {
+        final raw = jsonDecode(
+          await _get(Uri.https('time.bumba.tr', '/api/v1/hijri.json')),
+        );
+        hijri = HijriCalendar.parse(raw);
+        _hijriCheckedAt = now;
+        await preferences.setString(
+          'calendar.hijri.v1',
+          jsonEncode({'checkedAt': now.toUtc().toIso8601String(), 'data': raw}),
+        );
+      } catch (_) {
+        // Keep the last valid month starts while offline.
+      } finally {
+        _hijriPending = null;
+        _notify();
+      }
+    })();
   }
 
   void _notify() {
