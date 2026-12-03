@@ -424,18 +424,17 @@ class _QiblaPageState extends State<QiblaPage> {
                 _scene(colors),
                 const SizedBox(height: 24),
                 Divider(color: colors.border, height: 1),
-                const SizedBox(height: 22),
+                const SizedBox(height: 20),
                 Text(
                   _label('qiblaFaqTitle').toUpperCase(),
-                  textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: colors.text,
-                    fontSize: 15,
-                    letterSpacing: 1.5,
+                    color: colors.muted,
+                    fontSize: 9,
+                    letterSpacing: .8,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 for (final (index, item)
                     in qiblaCopy[widget.language]!.faq.indexed)
                   PageStorage(
@@ -912,7 +911,7 @@ class _QiblaPageState extends State<QiblaPage> {
       side: BorderSide(color: colors.border),
     );
     return Padding(
-      padding: const EdgeInsets.only(top: 10),
+      padding: EdgeInsets.only(top: index == 0 ? 0 : 10),
       child: ExpansionTile(
         key: PageStorageKey<int>(index),
         backgroundColor: colors.panel,
