@@ -541,8 +541,10 @@ void main() {
         expect(find.textContaining('Posljednja provjera'), findsNothing);
         expect(find.textContaining('Saat Tarih'), findsNothing);
         expect(
-          find.text(bs ? '27. noć ramazana' : '27th night of Ramadan'),
-          findsWidgets,
+          find.text(
+            bs ? '27. noć ramazana' : '27th night of Ramadan',
+          ),
+          findsNWidgets(2),
         );
         final nightDetails = find.byKey(
           const ValueKey('occasion.qadr.2027-03-05.day'),
@@ -566,14 +568,17 @@ void main() {
           ),
         );
         final semantics = tester.ensureSemantics();
+        final dayLabel = tester
+            .getSemantics(find.byKey(const ValueKey('calendar-day.2027-03-05')))
+            .getSemanticsData();
+        expect(dayLabel.hasAction(SemanticsAction.tap), isTrue);
         expect(
-          tester
-              .getSemantics(
-                find.byKey(const ValueKey('calendar-day.2027-03-05')),
-              )
-              .getSemanticsData()
-              .hasAction(SemanticsAction.tap),
-          isTrue,
+          dayLabel.label,
+          contains(bs ? 'Neparne noći ramazana' : 'Odd nights of Ramadan'),
+        );
+        expect(
+          dayLabel.label,
+          isNot(contains(bs ? 'neparna noć' : 'odd night')),
         );
         semantics.dispose();
         final qadrCell = tester.widget<InkWell>(
@@ -846,6 +851,12 @@ void main() {
         expect(
           find.byKey(const ValueKey('occasion.sacredMonths.2027-04-08.day')),
           findsOneWidget,
+        );
+        expect(
+          find.text(
+            bs ? 'Sveti mjesec · Zul-ka’de' : 'Sacred month · Dhu al-Qi’dah',
+          ),
+          findsNWidgets(2),
         );
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
