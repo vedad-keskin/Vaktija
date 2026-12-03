@@ -159,6 +159,9 @@ void main() {
       expect(find.text('Samija Bešić'), findsOneWidget);
       expect(find.text('Lead Developer'), findsOneWidget);
       expect(find.text('Content Research'), findsOneWidget);
+      expect(find.text('Saat Tarih'), findsOneWidget);
+      expect(find.text('Hijri Calendar Data'), findsOneWidget);
+      expect(find.byIcon(Icons.calendar_month_outlined), findsOneWidget);
       expect(find.text('v9.8.7'), findsOneWidget);
       expect(
         find.descendant(

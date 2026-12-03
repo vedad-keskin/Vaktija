@@ -102,17 +102,19 @@ class CreditsDialog extends StatefulWidget {
   State<CreditsDialog> createState() => _CreditsDialogState();
 }
 
-const _leadArrival = .50;
-const _researchArrival = .78;
+const _leadArrival = .40;
+const _researchArrival = .624;
+const _calendarArrival = .78;
 
 class _CreditsDialogState extends State<CreditsDialog>
     with TickerProviderStateMixin {
   final _chart = GlobalKey();
   final _leadName = GlobalKey();
   final _researchName = GlobalKey();
+  final _calendarName = GlobalKey();
   late final _entrance = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 3200),
+    duration: const Duration(milliseconds: 4000),
   );
   late final _rotation = AnimationController(
     vsync: this,
@@ -314,6 +316,7 @@ class _CreditsDialogState extends State<CreditsDialog>
                           root: _chart,
                           lead: _leadName,
                           research: _researchName,
+                          calendar: _calendarName,
                           colors: colors,
                         ),
                         child: Column(
@@ -358,6 +361,19 @@ class _CreditsDialogState extends State<CreditsDialog>
                               inset: 107 * unit,
                               arrival: _researchArrival,
                               icon: Icons.menu_book_outlined,
+                              iconSize: 12,
+                              colors: colors,
+                            ),
+                            SizedBox(height: 25 * unit),
+                            _credit(
+                              nameKey: _calendarName,
+                              name: 'Saat Tarih',
+                              role: widget.bosnian
+                                  ? 'Podaci hidžretskog kalendara'
+                                  : 'Hijri Calendar Data',
+                              inset: 62 * unit,
+                              arrival: _calendarArrival,
+                              icon: Icons.calendar_month_outlined,
                               iconSize: 12,
                               colors: colors,
                             ),
@@ -471,12 +487,13 @@ class _CreditsConstellation extends CustomPainter {
     required this.root,
     required this.lead,
     required this.research,
+    required this.calendar,
     required this.colors,
   }) : super(repaint: Listenable.merge([timeline, rotation]));
 
   final Animation<double> timeline;
   final Animation<double> rotation;
-  final GlobalKey root, lead, research;
+  final GlobalKey root, lead, research, calendar;
   final VaktijaPalette colors;
 
   void _dial(Canvas canvas, double time) {
@@ -596,20 +613,22 @@ class _CreditsConstellation extends CustomPainter {
     final origin = root.currentContext?.findRenderObject();
     final first = lead.currentContext?.findRenderObject();
     final second = research.currentContext?.findRenderObject();
+    final third = calendar.currentContext?.findRenderObject();
     if (origin is! RenderBox ||
         first is! RenderBox ||
         second is! RenderBox ||
+        third is! RenderBox ||
         size.isEmpty)
       return;
     final unit = size.width / 360;
-    // Work in chart coordinates, with the two endpoints following the actual text layout.
+    // Work in chart coordinates, with the endpoints following the actual text layout.
     Offset anchor(RenderBox name) =>
         name.localToGlobal(
           Offset(-24 * unit, name.size.height / 2),
           ancestor: origin,
         ) /
         unit;
-    final a = anchor(first), b = anchor(second);
+    final a = anchor(first), b = anchor(second), c = anchor(third);
     final time = timeline.value;
     canvas.save();
     canvas.clipRect(Offset.zero & size);
@@ -637,6 +656,12 @@ class _CreditsConstellation extends CustomPainter {
       Offset(b.dx - 14, b.dy - 18),
       b,
     ], const Interval(_leadArrival, _researchArrival).transform(time));
+    _trace(canvas, [
+      b,
+      Offset(b.dx - 7, c.dy - 33),
+      Offset(c.dx + 14, c.dy - 18),
+      c,
+    ], const Interval(_researchArrival, _calendarArrival).transform(time));
     canvas.drawCircle(mark, 30, Paint()..color = colors.sky);
     final ring = Paint()
       ..style = PaintingStyle.stroke
@@ -650,6 +675,7 @@ class _CreditsConstellation extends CustomPainter {
     );
     _star(canvas, a, time - _leadArrival);
     _star(canvas, b, time - _researchArrival);
+    _star(canvas, c, time - _calendarArrival);
     canvas.restore();
   }
 
@@ -660,5 +686,6 @@ class _CreditsConstellation extends CustomPainter {
       root != oldDelegate.root ||
       lead != oldDelegate.lead ||
       research != oldDelegate.research ||
+      calendar != oldDelegate.calendar ||
       colors.dark != oldDelegate.colors.dark;
 }
