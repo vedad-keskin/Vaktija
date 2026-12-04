@@ -179,6 +179,50 @@
     (touchstart)="onDrawerTouchStart($event)"
     (touchend)="onDrawerTouchEnd($event)"
   >
+    <div class="mobile-preferences">
+      <div class="mobile-preference">
+        <span class="mobile-control-title" id="mobile-language-title">{{
+          currentLang() === 'bs' ? 'Jezik' : 'Language'
+        }}</span>
+        <div
+          class="lang-switcher"
+          [class.en-active]="currentLang() === 'en'"
+          id="lang-switcher-mobile"
+          role="group"
+          aria-labelledby="mobile-language-title"
+        >
+          <div class="lang-slider"></div>
+          <button
+            type="button"
+            class="lang-btn"
+            [class.active]="currentLang() === 'bs'"
+            title="Bosanski"
+            (click)="setLang('bs')"
+          >
+            <img src="assets/icons/bih.png" alt="BiH" class="lang-flag" />
+            <span class="lang-code">BS</span>
+          </button>
+          <button
+            type="button"
+            class="lang-btn"
+            [class.active]="currentLang() === 'en'"
+            title="English"
+            (click)="setLang('en')"
+          >
+            <img src="assets/icons/uk.png" alt="UK" class="lang-flag" />
+            <span class="lang-code">EN</span>
+          </button>
+        </div>
+      </div>
+      <div class="mobile-preference">
+        <span class="mobile-control-title">{{ currentLang() === 'bs' ? 'Tema' : 'Theme' }}</span>
+        <app-theme-switcher [directSelect]="true" />
+      </div>
+    </div>
+    <div class="mobile-method">
+      <span class="mobile-control-title">{{ labels().methodGroupLabel }}</span>
+      <app-method-switcher [directSelect]="true" (picked)="closeMenu()" />
+    </div>
     <div class="mobile-page-links">
       <a
         routerLink="/duas"
@@ -303,39 +347,6 @@
           <span class="header-qibla-text">{{ labels().calendarTitle }}</span>
         </span>
       </a>
-    </div>
-    <app-method-switcher [directSelect]="true" (picked)="closeMenu()" />
-    <div class="mobile-preferences">
-      <app-theme-switcher [directSelect]="true" />
-      <div
-        class="lang-switcher"
-        [class.en-active]="currentLang() === 'en'"
-        id="lang-switcher-mobile"
-        role="group"
-        aria-label="Language"
-      >
-        <div class="lang-slider"></div>
-        <button
-          type="button"
-          class="lang-btn"
-          [class.active]="currentLang() === 'bs'"
-          title="Bosanski"
-          (click)="setLang('bs')"
-        >
-          <img src="assets/icons/bih.png" alt="BiH" class="lang-flag" />
-          <span class="lang-code">BS</span>
-        </button>
-        <button
-          type="button"
-          class="lang-btn"
-          [class.active]="currentLang() === 'en'"
-          title="English"
-          (click)="setLang('en')"
-        >
-          <img src="assets/icons/uk.png" alt="UK" class="lang-flag" />
-          <span class="lang-code">EN</span>
-        </button>
-      </div>
     </div>
   </div>
 </header>

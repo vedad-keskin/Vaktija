@@ -121,6 +121,8 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.5rem;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-color);
 }
 
 /* Page links inside hamburger drawer (mobile) */
@@ -162,10 +164,33 @@
 }
 
 .mobile-preferences {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+}
+
+.mobile-preference,
+.mobile-method {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mobile-control-title {
+  color: var(--text-secondary);
+  font: 600 11px / 1.4 var(--font-body);
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.mobile-preferences .lang-btn {
+  flex: 1;
+  justify-content: center;
+}
+
+.mobile-dropdown .header-qibla--active .header-qibla-pad {
+  box-shadow: none;
 }
 
 /* ===== Language Switcher ===== */

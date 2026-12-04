@@ -270,7 +270,7 @@
 :root
   :is(.prayer-times-page, .qibla-page, .duas-page, .calendar-page)
   .mobile-dropdown
-  :is(.theme-switcher, .method-switcher) {
+  :is(.lang-switcher, .theme-switcher, .method-switcher) {
   height: 48px;
 }
 :root :is(.prayer-times-page, .qibla-page, .duas-page, .calendar-page) .method-help-icon {
