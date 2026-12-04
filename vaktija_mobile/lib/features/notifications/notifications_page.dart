@@ -190,13 +190,13 @@ class _NotificationsPageState extends State<NotificationsPage>
                   children: [
                     _heading(colors),
                     const SizedBox(height: 22),
-                    TimetableNotificationSwitch(controller: _controller),
-                    const SizedBox(height: 12),
                     _soundPanel(colors),
                     if (_controller.supported) ...[
                       const SizedBox(height: 12),
                       _pause(colors),
                     ],
+                    const SizedBox(height: 12),
+                    TimetableNotificationSwitch(controller: _controller),
                     const SizedBox(height: 20),
                     _section(colors, _copy('Podsjetnici', 'Prayer reminders')),
                     const SizedBox(height: 8),

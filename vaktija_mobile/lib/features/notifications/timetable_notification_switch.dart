@@ -76,51 +76,41 @@ class TimetableNotificationSwitch extends StatelessWidget {
           borderRadius: BorderRadius.circular(20),
         ),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
-          child: Row(
-            children: [
-              Icon(Icons.view_agenda_outlined, color: colors.gold, size: 24),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _copy(
-                        'Prikaži vaktiju u obavijestima',
-                        'Show Vaktija in notifications',
-                      ),
-                      style: const TextStyle(
-                        fontSize: 17,
-                        height: 1.15,
-                        fontWeight: FontWeight.w600,
-                      ),
+          padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Row(
+              children: [
+                Icon(Icons.view_agenda_outlined, color: colors.gold, size: 24),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    _copy(
+                      'Vaktija u obavijestima',
+                      'Vaktija in notifications',
                     ),
-                    const SizedBox(height: 5),
-                    Text(
-                      _copy(
-                        'Namaska vremena i odbrojavanje, bez zvuka.',
-                        'Prayer times and countdown, without sound.',
-                      ),
-                      style: TextStyle(color: colors.secondary, fontSize: 13),
+                    style: const TextStyle(
+                      fontSize: 17,
+                      height: 1.15,
+                      fontWeight: FontWeight.w600,
                     ),
-                  ],
+                  ),
                 ),
-              ),
-              Switch.adaptive(
-                key: const ValueKey('timetable-notification'),
-                value: controller.timetableNotification,
-                onChanged:
-                    controller.supported &&
-                        !controller.savingTimetableNotification &&
-                        (controller.method != null ||
-                            controller.timetableNotification)
-                    ? (enabled) => _change(context, enabled)
-                    : null,
-                activeTrackColor: colors.accent,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-            ],
+                Switch.adaptive(
+                  key: const ValueKey('timetable-notification'),
+                  value: controller.timetableNotification,
+                  onChanged:
+                      controller.supported &&
+                          !controller.savingTimetableNotification &&
+                          (controller.method != null ||
+                              controller.timetableNotification)
+                      ? (enabled) => _change(context, enabled)
+                      : null,
+                  activeTrackColor: colors.accent,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ],
+            ),
           ),
         ),
       );

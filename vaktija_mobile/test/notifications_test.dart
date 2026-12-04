@@ -314,6 +314,19 @@ void main() {
     );
     await tester.pumpAndSettle();
     final ten = find.byKey(const ValueKey('notification-fajr-10'));
+    expect(
+      tester
+          .getTopLeft(find.byKey(const ValueKey('timetable-notification')))
+          .dy,
+      greaterThan(
+        tester.getBottomLeft(find.byKey(const ValueKey('pause-reminders'))).dy,
+      ),
+    );
+    expect(find.text('Vaktija in notifications'), findsOneWidget);
+    expect(
+      find.text('Prayer times and countdown, without sound.'),
+      findsNothing,
+    );
     await tester.ensureVisible(ten);
     await tester.tapAt(tester.getRect(ten).topLeft + const Offset(4, 4));
     await tester.pumpAndSettle();
@@ -529,6 +542,19 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(
+      tester
+          .getTopLeft(find.byKey(const ValueKey('timetable-notification')))
+          .dy,
+      greaterThan(
+        tester.getBottomLeft(find.byKey(const ValueKey('pause-reminders'))).dy,
+      ),
+    );
+    expect(find.text('Vaktija in notifications'), findsOneWidget);
+    expect(
+      find.text('Prayer times and countdown, without sound.'),
+      findsNothing,
+    );
     await tester.tap(find.byKey(const ValueKey('pause-reminders')));
     await tester.pumpAndSettle();
     expect(backend.paused, isTrue);

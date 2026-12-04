@@ -89,8 +89,6 @@ class SettingsPage extends StatelessWidget {
                     style: TextStyle(color: colors.secondary, fontSize: 14),
                   ),
                   const SizedBox(height: 22),
-                  TimetableNotificationSwitch(controller: reminders),
-                  const SizedBox(height: 12),
                   Material(
                     color: colors.panel,
                     shape: RoundedRectangleBorder(
@@ -177,6 +175,8 @@ class SettingsPage extends StatelessWidget {
                       ),
                     ),
                   ),
+                  const SizedBox(height: 12),
+                  TimetableNotificationSwitch(controller: reminders),
                   const SizedBox(height: 12),
                   Material(
                     color: colors.panel,
