@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 
 import '../../app/vaktija_palette.dart';
 import 'prayer_reminder_card.dart';
+import 'prayer_controls.dart';
 import 'prayer_reminders.dart';
 import 'timetable.dart';
 
@@ -31,6 +32,8 @@ class PrayerTimetableView extends StatelessWidget {
     this.countdownKey,
     this.reminderSelections = const {},
     this.remindersPaused = false,
+    this.onToggleRemindersPaused,
+    this.reminderError,
     this.onToggleReminder,
     required this.onToggleFullscreen,
   });
@@ -49,6 +52,8 @@ class PrayerTimetableView extends StatelessWidget {
   final Key? countdownKey;
   final Set<String> reminderSelections;
   final bool remindersPaused;
+  final VoidCallback? onToggleRemindersPaused;
+  final String? reminderError;
   final void Function(PrayerKind, PrayerReminder)? onToggleReminder;
   final VoidCallback onToggleFullscreen;
 
@@ -65,11 +70,11 @@ class PrayerTimetableView extends StatelessWidget {
     const regularTop = 14.0;
     const fullscreenTop = 8.0;
     final regularHeader = SliverToBoxAdapter(
-      child: _header(showCity: false, top: regularTop),
+      child: _header(context, showCity: false, top: regularTop),
     );
     final fullscreenCard = ColoredBox(
       color: VaktijaPalette.of(context).surface,
-      child: _header(showCity: true, top: fullscreenTop),
+      child: _header(context, showCity: true, top: fullscreenTop),
     );
     // ponytail: Allow space for a row below the card using a conservative
     // height estimate. Measure the sliver if tighter pinning is needed.
@@ -126,37 +131,58 @@ class PrayerTimetableView extends StatelessWidget {
     );
   }
 
-  Widget _header({required bool showCity, required double top}) {
+  Widget _header(
+    BuildContext context, {
+    required bool showCity,
+    required double top,
+  }) {
     final countdown = interval;
-    final toggle = _FullscreenButton(
-      fullscreen: fullscreen,
-      labels: labels,
-      onPressed: onToggleFullscreen,
-    );
     return Padding(
       padding: EdgeInsets.fromLTRB(12, top, 12, 0),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 650),
-          child: countdown != null
-              ? _Countdown(
-                  key: countdownKey,
-                  title: labels.prayer(countdown.next),
-                  date: labels.date(now),
-                  city: showCity ? city : null,
-                  interval: countdown,
-                  labels: labels,
-                  toggle: toggle,
-                  reminders: onToggleReminder != null
-                      ? _headerReminders(countdown.next)
-                      : null,
-                )
-              : Column(
-                  children: [
-                    Align(alignment: Alignment.centerRight, child: toggle),
-                    ?countdownFallback,
-                  ],
+          child: Column(
+            children: [
+              if (reminderError != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(reminderError!, textAlign: TextAlign.center),
+                  ),
                 ),
+              countdown != null
+                  ? _Countdown(
+                      key: countdownKey,
+                      title: labels.prayer(countdown.next),
+                      date: labels.date(now),
+                      city: showCity ? city : null,
+                      interval: countdown,
+                      labels: labels,
+                      fullscreen: fullscreen,
+                      paused: remindersPaused,
+                      onPause: onToggleRemindersPaused,
+                      onFullscreen: onToggleFullscreen,
+                      reminders: onToggleReminder != null
+                          ? _headerReminders(countdown.next)
+                          : null,
+                    )
+                  : Column(
+                      children: [
+                        if (fullscreen)
+                          PrayerControls(
+                            labels: labels,
+                            paused: remindersPaused,
+                            fullscreen: true,
+                            onPause: onToggleRemindersPaused,
+                            onFullscreen: onToggleFullscreen,
+                          ),
+                        ?countdownFallback,
+                      ],
+                    ),
+            ],
+          ),
         ),
       ),
     );
@@ -410,90 +436,6 @@ class PrayerTimetableView extends StatelessWidget {
   }
 }
 
-class _FullscreenButton extends StatelessWidget {
-  const _FullscreenButton({
-    required this.fullscreen,
-    required this.labels,
-    required this.onPressed,
-  });
-
-  final bool fullscreen;
-  final PrayerLabels labels;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = VaktijaPalette.of(context);
-    return IconButton(
-      onPressed: onPressed,
-      tooltip: fullscreen ? labels.exitFullscreen : labels.enterFullscreen,
-      icon: CustomPaint(
-        size: const Size.square(20),
-        painter: _LucideFullscreenGlyph(fullscreen, colors.heroGold),
-      ),
-      style: IconButton.styleFrom(
-        minimumSize: const Size.square(32),
-        fixedSize: const Size.square(32),
-        padding: EdgeInsets.zero,
-        tapTargetSize: MaterialTapTargetSize.padded,
-        foregroundColor: colors.heroGold,
-        backgroundColor: colors.sky,
-        side: BorderSide(color: colors.heroBorder),
-      ),
-    );
-  }
-}
-
-class _LucideFullscreenGlyph extends CustomPainter {
-  const _LucideFullscreenGlyph(this.fullscreen, this.color);
-
-  // Official Lucide 24×24 paths. See assets/branding/lucide-LICENSE.txt.
-  static final _maximize2 = Path()
-    ..moveTo(15, 3)
-    ..lineTo(21, 3)
-    ..lineTo(21, 9)
-    ..moveTo(21, 3)
-    ..lineTo(14, 10)
-    ..moveTo(3, 21)
-    ..lineTo(10, 14)
-    ..moveTo(9, 21)
-    ..lineTo(3, 21)
-    ..lineTo(3, 15);
-  static final _minimize2 = Path()
-    ..moveTo(14, 10)
-    ..lineTo(21, 3)
-    ..moveTo(20, 10)
-    ..lineTo(14, 10)
-    ..lineTo(14, 4)
-    ..moveTo(3, 21)
-    ..lineTo(10, 14)
-    ..moveTo(4, 14)
-    ..lineTo(10, 14)
-    ..lineTo(10, 20);
-
-  final bool fullscreen;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const grid = 24.0;
-    final stroke = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    canvas.save();
-    canvas.scale(size.width / grid, size.height / grid);
-    canvas.drawPath(fullscreen ? _minimize2 : _maximize2, stroke);
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_LucideFullscreenGlyph oldDelegate) =>
-      fullscreen != oldDelegate.fullscreen || color != oldDelegate.color;
-}
-
 class _Countdown extends StatelessWidget {
   const _Countdown({
     super.key,
@@ -502,7 +444,10 @@ class _Countdown extends StatelessWidget {
     required this.city,
     required this.interval,
     required this.labels,
-    required this.toggle,
+    required this.fullscreen,
+    required this.paused,
+    required this.onFullscreen,
+    this.onPause,
     this.reminders,
   });
 
@@ -510,8 +455,10 @@ class _Countdown extends StatelessWidget {
   final String? city;
   final PrayerInterval interval;
   final PrayerLabels labels;
-  final Widget toggle;
   final Widget? reminders;
+  final bool fullscreen, paused;
+  final VoidCallback onFullscreen;
+  final VoidCallback? onPause;
 
   @override
   Widget build(BuildContext context) {
@@ -586,7 +533,19 @@ class _Countdown extends StatelessWidget {
                   ),
                 ),
               ),
-              Positioned(top: 16, right: 9, child: toggle),
+              if (fullscreen)
+                Positioned(
+                  top: 8,
+                  left: 8,
+                  right: 8,
+                  child: PrayerControls(
+                    labels: labels,
+                    paused: paused,
+                    fullscreen: true,
+                    onPause: onPause,
+                    onFullscreen: onFullscreen,
+                  ),
+                ),
               if (reminders != null)
                 Positioned(
                   left: 0,
@@ -649,7 +608,6 @@ class _Countdown extends StatelessWidget {
       fontWeight: FontWeight.w500,
       color: colors.heroMuted,
     );
-    final dateLabel = Text(date, textAlign: TextAlign.center, style: dateStyle);
 
     return Padding(
       // Move 34 dp of vertical spacing into the footer without changing height.
@@ -658,22 +616,29 @@ class _Countdown extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 31),
-            child: city == null
-                ? dateLabel
-                : Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      // Keep the date line's height when adding the city.
-                      Opacity(opacity: 0, child: dateLabel),
-                      Positioned.fill(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text('$city · $date', style: dateStyle),
-                        ),
-                      ),
-                    ],
+            padding: EdgeInsets.symmetric(horizontal: city == null ? 31 : 52),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                // Reserve one line so shrinking the date never shifts the countdown.
+                Opacity(
+                  opacity: 0,
+                  child: Text(' ', maxLines: 1, style: dateStyle),
+                ),
+                Positioned.fill(
+                  child: FittedBox(
+                    key: const ValueKey('prayer-date-fit'),
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      city == null ? date : '$city \u00b7 $date',
+                      maxLines: 1,
+                      softWrap: false,
+                      style: dateStyle,
+                    ),
                   ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 7),
           Text(

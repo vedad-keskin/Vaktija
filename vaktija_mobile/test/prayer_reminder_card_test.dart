@@ -908,10 +908,7 @@ void main() {
           tester.getTopLeft(find.byWidget(element.widget)).dx,
       ];
       expect(lefts.length, greaterThan(1));
-      expect(
-        lefts.every((left) => (left - lefts.first).abs() < 0.5),
-        isTrue,
-      );
+      expect(lefts.every((left) => (left - lefts.first).abs() < 0.5), isTrue);
     }
 
     await pump(true);

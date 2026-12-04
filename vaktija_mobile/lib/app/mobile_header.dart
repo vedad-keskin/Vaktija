@@ -51,6 +51,7 @@ class MobileHeader extends StatelessWidget {
     required this.onCities,
     this.logoKey,
     this.showLogo = true,
+    this.footer,
   });
 
   final PrayerLabels labels;
@@ -62,6 +63,7 @@ class MobileHeader extends StatelessWidget {
   final VoidCallback onHome, onMenu, onCities;
   final GlobalKey? logoKey;
   final bool showLogo;
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
@@ -157,67 +159,74 @@ class MobileHeader extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 26, 16, 16),
-        child: Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Semantics(
-              button: true,
-              label: 'Vaktija',
-              child: CreditsTrigger(
-                onHome: onHome,
-                bosnian: labels.bosnian,
-                enabled: showLogo,
-                child: SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: OverflowBox(
-                    maxWidth: 62,
-                    maxHeight: 49,
-                    child: Opacity(
-                      opacity: showLogo ? 1 : 0,
-                      child: Image.asset(
-                        'assets/branding/logo.png',
-                        key: logoKey,
-                        width: 62,
-                        height: 49,
-                        color: colors.dark ? colors.text : null,
-                        filterQuality: FilterQuality.low,
-                        excludeFromSemantics: true,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(child: citySelector),
-            const SizedBox(width: 8),
-            _ControlFrame(
-              color: colors.surface,
-              border: menuOpen
-                  ? colors.accent
-                  : (colors.dark ? colors.secondary : colors.border),
-              child: Tooltip(
-                message: labels.bosnian ? 'Meni' : 'Menu',
-                child: Semantics(
-                  expanded: menuOpen,
-                  child: InkWell(
-                    onTap: onMenu,
+            Row(
+              children: [
+                Semantics(
+                  button: true,
+                  label: 'Vaktija',
+                  child: CreditsTrigger(
+                    onHome: onHome,
+                    bosnian: labels.bosnian,
+                    enabled: showLogo,
                     child: SizedBox(
-                      width: 42,
-                      height: 42,
-                      child: TweenAnimationBuilder<double>(
-                        tween: Tween(end: menuOpen ? 1 : 0),
-                        duration: _headerMotion(context),
-                        curve: Curves.fastOutSlowIn,
-                        builder: (context, progress, child) => CustomPaint(
-                          painter: _MenuGlyph(progress, colors.text),
+                      width: 48,
+                      height: 48,
+                      child: OverflowBox(
+                        maxWidth: 62,
+                        maxHeight: 49,
+                        child: Opacity(
+                          opacity: showLogo ? 1 : 0,
+                          child: Image.asset(
+                            'assets/branding/logo.png',
+                            key: logoKey,
+                            width: 62,
+                            height: 49,
+                            color: colors.dark ? colors.text : null,
+                            filterQuality: FilterQuality.low,
+                            excludeFromSemantics: true,
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
+                const SizedBox(width: 12),
+                Expanded(child: citySelector),
+                const SizedBox(width: 8),
+                _ControlFrame(
+                  color: colors.surface,
+                  border: menuOpen
+                      ? colors.accent
+                      : (colors.dark ? colors.secondary : colors.border),
+                  child: Tooltip(
+                    message: labels.bosnian ? 'Meni' : 'Menu',
+                    child: Semantics(
+                      expanded: menuOpen,
+                      child: InkWell(
+                        onTap: onMenu,
+                        child: SizedBox(
+                          width: 42,
+                          height: 42,
+                          child: TweenAnimationBuilder<double>(
+                            tween: Tween(end: menuOpen ? 1 : 0),
+                            duration: _headerMotion(context),
+                            curve: Curves.fastOutSlowIn,
+                            builder: (context, progress, child) => CustomPaint(
+                              painter: _MenuGlyph(progress, colors.text),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
+            if (footer != null) ...[const SizedBox(height: 12), footer!],
           ],
         ),
       ),

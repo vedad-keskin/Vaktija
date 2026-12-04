@@ -290,7 +290,7 @@ void main() {
     expect(find.text('Next prayer time unavailable'), findsOneWidget);
     expect(view().times.first.kind, PrayerKind.fajr);
     final beforeFullscreen = List.of(requests);
-    await tester.tap(find.byTooltip('Fullscreen'));
+    view().onToggleFullscreen();
     await tester.pumpAndSettle();
     expect(view().fullscreen, isTrue);
     expect(requests, beforeFullscreen);

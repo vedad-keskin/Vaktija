@@ -19,6 +19,7 @@ import '../features/qibla/qibla_page.dart';
 import '../features/settings/settings_page.dart';
 import '../features/widgets/widgets_page.dart';
 import 'mobile_header.dart';
+import '../features/prayer_times/prayer_controls.dart';
 import 'method_choice.dart';
 import 'vaktija_palette.dart';
 
@@ -145,7 +146,7 @@ class _AppShellState extends State<AppShell>
       method: _method,
       labels: _catalog.labels(_bosnian),
       onSaveError: () {
-        if (!mounted) return;
+        if (!mounted || _section == MobileSection.prayerTimes) return;
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(_reminderController.error!)));
@@ -409,6 +410,21 @@ class _AppShellState extends State<AppShell>
       city: _city,
       logoKey: widget.headerLogo,
       showLogo: widget.startupComplete,
+      footer: _section == MobileSection.prayerTimes
+          ? ListenableBuilder(
+              listenable: _reminderController,
+              builder: (context, _) => PrayerControls(
+                labels: labels,
+                paused: _reminderController.paused,
+                onPause: _reminderController.supported && _method != null
+                    ? () => _reminderController.setPaused(
+                        !_reminderController.paused,
+                      )
+                    : null,
+                onFullscreen: () => _setFullscreen(true),
+              ),
+            )
+          : null,
       menuOpen: _overlay == _Overlay.menu,
       citiesOpen: _overlay == _Overlay.cities,
       cityPopup: _cityPopup,

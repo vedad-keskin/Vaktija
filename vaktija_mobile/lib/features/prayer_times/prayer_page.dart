@@ -52,6 +52,7 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
   final _countdownKey = GlobalKey();
   double _regularOffset = 0;
   Timer? _clock;
+  String? _reminderError, _lastReminderError;
   late final _reminderController =
       widget.reminderController ??
       PrayerReminderController(
@@ -60,13 +61,19 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
         method: widget.method,
         labels: widget.labels,
         reminders: widget.reminders,
-        onSaveError: _showReminderSaveError,
       );
 
   bool get _supportsReminders => _reminderController.supported;
 
   void _remindersChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    final error = _reminderController.error;
+    if (widget.active && error != null && error != _lastReminderError) {
+      _reminderError = error;
+    }
+    if (error == null && _lastReminderError != null) _reminderError = null;
+    _lastReminderError = error;
+    setState(() {});
   }
 
   @override
@@ -145,15 +152,16 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
   }
 
   void _showReminderSaveError() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          widget.labels.bosnian
-              ? 'Nije moguće sačuvati obavijest.'
-              : 'Could not save the reminder.',
-        ),
-      ),
+    setState(
+      () => _reminderError = widget.labels.bosnian
+          ? 'Nije mogu\u0107e sa\u010duvati obavijest.'
+          : 'Could not save the reminder.',
     );
+  }
+
+  void _toggleRemindersPaused() {
+    _reminderError = null;
+    _reminderController.setPaused(!_reminderController.paused);
   }
 
   Future<void> _toggleReminder(PrayerKind kind, PrayerReminder reminder) async {
@@ -316,6 +324,10 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
       regularScroll: _regularScroll,
       regularOffset: _regularOffset,
       remindersPaused: _reminderController.paused,
+      reminderError: _reminderError,
+      onToggleRemindersPaused: _supportsReminders && widget.method != null
+          ? _toggleRemindersPaused
+          : null,
       reminderSelections: _supportsReminders
           ? _reminderController.selection
           : const {},

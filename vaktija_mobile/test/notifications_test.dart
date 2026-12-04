@@ -12,6 +12,7 @@ import 'package:vaktija/features/notifications/notifications_page.dart';
 import 'package:vaktija/features/settings/settings_page.dart';
 import 'package:vaktija/features/widgets/widgets_page.dart';
 import 'package:vaktija/features/prayer_times/prayer_page.dart';
+import 'package:vaktija/features/prayer_times/prayer_controls.dart';
 import 'package:vaktija/features/prayer_times/prayer_reminder_controller.dart';
 import 'package:vaktija/features/prayer_times/prayer_reminders.dart';
 import 'package:vaktija/features/prayer_times/prayer_repository.dart';
@@ -136,6 +137,11 @@ void main() {
     tester.view.physicalSize = const Size(384, 832);
     addTearDown(tester.view.reset);
     final repository = (await tester.runAsync(() async {
+      for (final file in ['vaktija-sans-400.ttf', 'vaktija-sans-600.ttf']) {
+        await (FontLoader(
+          'Vaktija Sans',
+        )..addFont(rootBundle.load('assets/fonts/$file'))).load();
+      }
       SharedPreferences.setMockInitialValues({});
       return PrayerRepository(
         await PrayerCatalog.load(),
@@ -158,21 +164,44 @@ void main() {
     );
     addTearDown(occasions.dispose);
     var index = 1;
+    var fullscreen = false;
     await tester.pumpWidget(
       MaterialApp(
+        theme: ThemeData(fontFamily: 'Vaktija Sans'),
         home: StatefulBuilder(
           builder: (context, changePage) => Scaffold(
             body: IndexedStack(
               index: index,
               children: [
-                PrayerPage(
-                  repository: repository,
-                  city: controller.city,
-                  method: controller.method,
-                  labels: controller.labels,
-                  reminderController: controller,
-                  onEnterFullscreen: () {},
-                  onExitFullscreen: () {},
+                Column(
+                  children: [
+                    if (!fullscreen)
+                      ListenableBuilder(
+                        listenable: controller,
+                        builder: (context, _) => PrayerControls(
+                          labels: controller.labels,
+                          paused: controller.paused,
+                          onPause: () =>
+                              controller.setPaused(!controller.paused),
+                          onFullscreen: () =>
+                              changePage(() => fullscreen = true),
+                        ),
+                      ),
+                    Expanded(
+                      child: PrayerPage(
+                        repository: repository,
+                        city: controller.city,
+                        method: controller.method,
+                        labels: controller.labels,
+                        reminderController: controller,
+                        fullscreen: fullscreen,
+                        onEnterFullscreen: () =>
+                            changePage(() => fullscreen = true),
+                        onExitFullscreen: () =>
+                            changePage(() => fullscreen = false),
+                      ),
+                    ),
+                  ],
                 ),
                 NotificationsPage(
                   hour12: true,
@@ -227,6 +256,51 @@ void main() {
           .reminderSelections,
       {'fajr.10'},
     );
+    final homePause = find.byKey(const ValueKey('home-pause-reminders'));
+    final countdown = find.byKey(const ValueKey('prayer-countdown'));
+    final originalSize = tester.getSize(countdown);
+    await tester.tap(homePause);
+    await tester.pumpAndSettle();
+    expect(backend.paused, isTrue);
+    expect(backend.enabled, {'fajr.10'});
+    expect(find.text('PAUSED'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text('PAUSED'), findsOneWidget);
+    expect(
+      tester
+          .widget<Switch>(
+            find.byKey(const ValueKey('pause-reminders'), skipOffstage: false),
+          )
+          .value,
+      isTrue,
+    );
+    await tester.tap(homePause);
+    await tester.pumpAndSettle();
+    expect(backend.paused, isFalse);
+    expect(find.text('UNPAUSED'), findsOneWidget);
+    expect(tester.getSize(countdown), originalSize);
+    await tester.tap(find.byTooltip(controller.labels.enterFullscreen));
+    await tester.pumpAndSettle();
+    expect(find.text('REMINDERS'), findsNothing);
+    expect(find.byTooltip(controller.labels.exitFullscreen), findsOneWidget);
+    await tester.tap(homePause);
+    await tester.pumpAndSettle();
+    expect(backend.paused, isTrue);
+    await tester.tap(homePause);
+    await tester.pumpAndSettle();
+    expect(backend.paused, isFalse);
+    await tester.tap(find.byTooltip(controller.labels.exitFullscreen));
+    await tester.pumpAndSettle();
+    expect(find.text('UNPAUSED'), findsOneWidget);
+    backend.failNextPause = true;
+    await tester.tap(homePause);
+    await tester.pumpAndSettle();
+    expect(controller.paused, isFalse);
+    expect(find.text('Could not save the reminder.'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text('Could not save the reminder.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await controller.toggle(PrayerKind.fajr, PrayerReminder.onTime);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Notifications tab'));
@@ -397,6 +471,7 @@ void main() {
 class _MemoryReminders extends PrayerReminders {
   _MemoryReminders(super.preferences);
   bool _paused = false;
+  bool failNextPause = false;
   @override
   bool get paused => _paused;
   @override
@@ -407,6 +482,10 @@ class _MemoryReminders extends PrayerReminders {
       ReminderPermission.granted;
   @override
   Future<void> saveOptions({required bool paused}) async {
+    if (failNextPause) {
+      failNextPause = false;
+      throw StateError('Could not save pause');
+    }
     _paused = paused;
   }
 

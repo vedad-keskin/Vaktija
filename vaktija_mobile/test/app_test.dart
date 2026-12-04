@@ -589,12 +589,12 @@ void main() {
     tester.view.viewPadding = tester.view.padding;
     await tester.pumpAndSettle();
     final regularHeader = tester.getRect(header);
-    final enterButton = find.ancestor(
+    final enterButton = find.descendant(
       of: enter,
-      matching: find.byType(IconButton),
+      matching: find.byType(TextButton),
     );
-    expect(tester.getSize(enter), const Size.square(32));
-    expect(tester.getSize(enterButton), const Size.square(48));
+    expect(tester.getSize(enter).shortestSide, greaterThanOrEqualTo(48));
+    expect(tester.getSize(enterButton).shortestSide, greaterThanOrEqualTo(48));
     await tester.tapAt(tester.getTopLeft(enterButton) + const Offset(4, 24));
     await tester.pump();
     expect(tester.getRect(header), regularHeader);
@@ -731,7 +731,7 @@ void main() {
     expect(tester.state(find.byType(PrayerPage)), same(pageState));
     await tester.tap(enter);
     await tester.pumpAndSettle();
-    await tester.tap(exit);
+    await tester.tap(find.byKey(const ValueKey('home-fullscreen')));
     await tester.pumpAndSettle();
     expect(enter.hitTestable(), findsOneWidget);
     expect(bars, [true, false, true, false]);
@@ -878,7 +878,7 @@ void main() {
     await tester.tap(enter);
     await tester.pumpAndSettle();
     expect(exit.hitTestable(), findsOneWidget);
-    await tester.tap(exit);
+    await tester.tap(find.byKey(const ValueKey('home-fullscreen')));
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox.shrink());
   });
