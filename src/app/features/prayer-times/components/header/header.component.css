@@ -178,9 +178,9 @@
 }
 
 .mobile-control-title {
-  color: var(--text-secondary);
-  font: 600 11px / 1.4 var(--font-body);
-  letter-spacing: 0.6px;
+  color: var(--text-muted);
+  font: 700 9px / 1.4 var(--font-body);
+  letter-spacing: 0.8px;
   text-transform: uppercase;
 }
 
