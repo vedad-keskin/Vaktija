@@ -1210,8 +1210,8 @@ class _CalendarPageState extends State<CalendarPage>
                       child: Text(
                         [
                           _copy(
-                            '${_occasions.hijri!.monthName(event.start, true)} je jedan od četiri sveta mjeseca. U njemu se treba čuvati loših djela i činiti dobra.',
-                            '${_occasions.hijri!.monthName(event.start, false)} is one of the four sacred months. In it one should guard against wrong deeds and do good.',
+                            '${_occasions.hijri!.monthName(event.start, true)} je jedan od četiri sveta mjeseca. U njemu se treba posebno čuvati loših djela i činiti dobra.',
+                            '${_occasions.hijri!.monthName(event.start, false)} is one of the four sacred months. In it one should especially guard against wrong deeds and do good.',
                           ),
                           if (_occasions.hijri!.monthNumber(event.start) == 1)
                             _copy(

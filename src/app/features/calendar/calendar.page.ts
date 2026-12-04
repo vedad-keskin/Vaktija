@@ -345,8 +345,8 @@ export class CalendarPage {
       case 'sacredMonths':
         return (
           this.copy(
-            `${this.hijriMonthName(event)} je jedan od četiri sveta mjeseca. U njemu se treba čuvati loših djela i činiti dobra.`,
-            `${this.hijriMonthName(event)} is one of the four sacred months. In it one should guard against wrong deeds and do good.`,
+            `${this.hijriMonthName(event)} je jedan od četiri sveta mjeseca. U njemu se treba posebno čuvati loših djela i činiti dobra.`,
+            `${this.hijriMonthName(event)} is one of the four sacred months. In it one should especially guard against wrong deeds and do good.`,
           ) +
           (hijriMonth(this.calendar.hijri(), event.start)?.[2] === 1
             ? this.copy(
