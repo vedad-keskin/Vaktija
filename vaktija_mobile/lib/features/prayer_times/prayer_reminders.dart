@@ -141,14 +141,20 @@ class PrayerReminders {
 
   Future<ReminderPermission> requestPermission() => _permission(prompt: true);
 
-  Future<ReminderPermission> _permission({required bool prompt}) async {
+  Future<ReminderPermission> requestTimetablePermission() =>
+      _permission(prompt: true, channelId: 'prayer_timetable');
+
+  Future<ReminderPermission> _permission({
+    required bool prompt,
+    String channelId = _channelId,
+  }) async {
     if (!await _notificationAccess(prompt: prompt)) {
       return ReminderPermission.notifications;
     }
     final channels = await _android.getNotificationChannels();
     if (channels?.any(
           (channel) =>
-              channel.id == _channelId && channel.importance == Importance.none,
+              channel.id == channelId && channel.importance == Importance.none,
         ) ==
         true) {
       return ReminderPermission.notifications;

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/vaktija_ornaments.dart';
 import '../../app/vaktija_palette.dart';
+import '../notifications/timetable_notification_switch.dart';
 import '../prayer_times/prayer_reminder_controller.dart';
 import '../prayer_times/timetable.dart';
 
@@ -88,6 +89,8 @@ class SettingsPage extends StatelessWidget {
                     style: TextStyle(color: colors.secondary, fontSize: 14),
                   ),
                   const SizedBox(height: 22),
+                  TimetableNotificationSwitch(controller: reminders),
+                  const SizedBox(height: 12),
                   Material(
                     color: colors.panel,
                     shape: RoundedRectangleBorder(

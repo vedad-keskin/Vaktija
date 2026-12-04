@@ -15,6 +15,9 @@ const _configurationKey = 'vaktija.widgets.configuration';
 const _workTag = 'vaktija.widgets';
 const _syncTask = 'vaktija.widgets.sync';
 const _dailyTask = 'vaktija.widgets.daily';
+const _notificationKey = 'vaktija.notification.enabled';
+const _notificationReceiver =
+    'com.vaktija.app.widgets.PrayerTimetableNotification';
 const _providers = [
   'com.vaktija.app.widgets.PrayerListWidget',
   'com.vaktija.app.widgets.PrayerGridWidget',
@@ -194,6 +197,51 @@ class PrayerWidgets {
 
   static bool get supported => !kIsWeb && Platform.isAndroid;
 
+  static Future<bool> get notificationEnabled async =>
+      await HomeWidget.getWidgetData<bool>(_notificationKey) == true;
+
+  static Future<bool> _hasConsumers() async =>
+      await notificationEnabled ||
+      (await HomeWidget.getInstalledWidgets()).isNotEmpty;
+
+  Future<void> setNotificationEnabled(
+    bool enabled,
+    PrayerCity city,
+    PrayerMethod? method,
+    PrayerLabels labels,
+  ) async {
+    await initialize();
+    final previous = await notificationEnabled;
+    if (await HomeWidget.saveWidgetData(_notificationKey, enabled) != true) {
+      throw StateError('Could not save the timetable notification');
+    }
+    try {
+      if (enabled) {
+        await configure(
+          city,
+          method,
+          labels,
+          hour12: repository.preferences.getString('clock') == '12',
+        );
+        if (!await refresh()) {
+          throw StateError('Could not prepare the timetable notification');
+        }
+      } else {
+        await HomeWidget.updateWidget(
+          qualifiedAndroidName: _notificationReceiver,
+        );
+        if (!await _hasConsumers()) await Workmanager().cancelByTag(_workTag);
+      }
+    } catch (_) {
+      await HomeWidget.saveWidgetData(_notificationKey, previous);
+      await HomeWidget.updateWidget(
+        qualifiedAndroidName: _notificationReceiver,
+      );
+      if (!await _hasConsumers()) await Workmanager().cancelByTag(_workTag);
+      rethrow;
+    }
+  }
+
   static Future<void> initialize() async {
     if (!supported) return;
     try {
@@ -209,7 +257,7 @@ class PrayerWidgets {
 
   static Future<void> requestRefresh() async {
     if (!supported) return;
-    if ((await HomeWidget.getInstalledWidgets()).isEmpty) return;
+    if (!await _hasConsumers()) return;
     await Workmanager().registerPeriodicTask(
       _dailyTask,
       _dailyTask,
@@ -256,7 +304,7 @@ class PrayerWidgets {
             await _updateProviders();
           });
       await _configurationWrites;
-      if ((await HomeWidget.getInstalledWidgets()).isEmpty) return;
+      if (!await _hasConsumers()) return;
       await requestRefresh();
       await repository.preferences.reload();
       if (method != null) {
@@ -269,7 +317,7 @@ class PrayerWidgets {
   }
 
   Future<bool> refresh() async {
-    if ((await HomeWidget.getInstalledWidgets()).isEmpty) return true;
+    if (!await _hasConsumers()) return true;
     final configuration = await _readConfiguration();
     if (configuration?.method == null) {
       await _updateProviders();
@@ -281,7 +329,7 @@ class PrayerWidgets {
     var complete = true;
     for (var offset = 0; offset <= 7; offset++) {
       if (!active.sameSelection(await _readConfiguration())) return false;
-      if ((await HomeWidget.getInstalledWidgets()).isEmpty) return true;
+      if (!await _hasConsumers()) return true;
       try {
         final prepared = await _publishDay(active, sarajevoDay(day, offset));
         complete = complete && prepared;
@@ -385,5 +433,6 @@ class PrayerWidgets {
     for (final provider in _providers) {
       await HomeWidget.updateWidget(qualifiedAndroidName: provider);
     }
+    await HomeWidget.updateWidget(qualifiedAndroidName: _notificationReceiver);
   }
 }

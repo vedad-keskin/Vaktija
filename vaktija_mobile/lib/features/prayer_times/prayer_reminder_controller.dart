@@ -14,8 +14,10 @@ class PrayerReminderController extends ChangeNotifier {
     required this.method,
     required this.labels,
     PrayerReminders? reminders,
+    PrayerWidgets? widgets,
     this.onSaveError,
   }) : _service = reminders ?? PrayerReminders(repository.preferences),
+       _widgets = widgets ?? PrayerWidgets(repository),
        supported = reminders != null || PrayerReminders.supported {
     selection = {..._service.enabled};
     paused = _service.paused;
@@ -28,6 +30,7 @@ class PrayerReminderController extends ChangeNotifier {
 
   final PrayerRepository repository;
   final PrayerReminders _service;
+  final PrayerWidgets _widgets;
   final bool supported;
   final VoidCallback? onSaveError;
   PrayerCity city;
@@ -42,6 +45,8 @@ class PrayerReminderController extends ChangeNotifier {
   ReminderPermission? permission;
   String? error;
   bool saving = false;
+  bool timetableNotification = false;
+  bool savingTimetableNotification = false;
   bool _requested = false;
   bool _refresh = false;
   bool _requestingPermission = false;
@@ -99,6 +104,15 @@ class PrayerReminderController extends ChangeNotifier {
     }
     final check = ++_statusCheck;
     try {
+      if (PrayerWidgets.supported && !savingTimetableNotification) {
+        final enabled = await PrayerWidgets.notificationEnabled;
+        if (!_disposed &&
+            check == _statusCheck &&
+            !savingTimetableNotification) {
+          timetableNotification = enabled;
+          notifyListeners();
+        }
+      }
       final result = await _service.checkPermission();
       if (_disposed || check != _statusCheck) return;
       final changed = result != permission;
@@ -157,6 +171,31 @@ class PrayerReminderController extends ChangeNotifier {
     error = null;
     _queueSave();
     notifyListeners();
+  }
+
+  Future<ReminderPermission> setTimetableNotification(bool enabled) async {
+    if (!supported ||
+        savingTimetableNotification ||
+        (enabled && method == null)) {
+      return ReminderPermission.notifications;
+    }
+    savingTimetableNotification = true;
+    _statusCheck++;
+    notifyListeners();
+    try {
+      if (enabled) {
+        final permission = await _service.requestTimetablePermission();
+        if (permission != ReminderPermission.granted) return permission;
+      }
+      if (_disposed) return ReminderPermission.notifications;
+      await _widgets.setNotificationEnabled(enabled, city, method, labels);
+      timetableNotification = enabled;
+      return ReminderPermission.granted;
+    } finally {
+      savingTimetableNotification = false;
+      _statusCheck++;
+      if (!_disposed) notifyListeners();
+    }
   }
 
   Future<Map<String, dynamic>> soundSettings() =>

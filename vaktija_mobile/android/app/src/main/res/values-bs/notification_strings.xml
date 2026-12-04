@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_timetable_channel">Vaktija u obavijestima</string>
+    <string name="notification_timetable_next">Sljedeće</string>
+    <string name="notification_timetable_remaining">Preostalo</string>
+    <string name="notification_timetable_tomorrow">sutra</string>
+    <string name="notification_timetable_unavailable">Namaska vremena nisu dostupna</string>
+    <string name="notification_timetable_open">Otvorite Vaktiju za osvježavanje namaskih vremena</string>
+</resources>

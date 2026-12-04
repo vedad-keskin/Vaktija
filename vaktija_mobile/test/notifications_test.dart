@@ -16,11 +16,69 @@ import 'package:vaktija/features/prayer_times/prayer_controls.dart';
 import 'package:vaktija/features/prayer_times/prayer_reminder_controller.dart';
 import 'package:vaktija/features/prayer_times/prayer_reminders.dart';
 import 'package:vaktija/features/prayer_times/prayer_repository.dart';
+import 'package:vaktija/features/prayer_times/prayer_widgets.dart';
 import 'package:vaktija/features/prayer_times/prayer_timetable_view.dart';
 import 'package:vaktija/features/prayer_times/timetable.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'timetable switch respects permissions, survives failures and ignores reminder pause',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final repository = PrayerRepository(
+        await PrayerCatalog.load(),
+        await SharedPreferences.getInstance(),
+      );
+      final backend = _MemoryReminders(repository.preferences);
+      final widgets = _MemoryWidgets(repository);
+      final controller = PrayerReminderController(
+        repository,
+        city: repository.catalog.city(77),
+        method: PrayerMethod.iz,
+        labels: repository.catalog.labels(false),
+        reminders: backend,
+        widgets: widgets,
+      );
+      addTearDown(controller.dispose);
+      expect(controller.timetableNotification, isFalse);
+      for (final permission in [
+        ReminderPermission.notifications,
+        ReminderPermission.exactAlarms,
+      ]) {
+        backend.timetablePermission = permission;
+        expect(await controller.setTimetableNotification(true), permission);
+        expect(controller.timetableNotification, isFalse);
+        expect(widgets.enabled, isFalse);
+      }
+      backend.timetablePermission = ReminderPermission.granted;
+      expect(
+        await controller.setTimetableNotification(true),
+        ReminderPermission.granted,
+      );
+      expect(controller.timetableNotification, isTrue);
+      expect(widgets.enabled, isTrue);
+      controller.setPaused(true);
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.paused, isTrue);
+      expect(controller.timetableNotification, isTrue);
+      widgets.failNext = true;
+      await expectLater(
+        controller.setTimetableNotification(false),
+        throwsStateError,
+      );
+      expect(controller.timetableNotification, isTrue);
+      expect(controller.savingTimetableNotification, isFalse);
+      backend.timetablePermission = ReminderPermission.notifications;
+      expect(
+        await controller.setTimetableNotification(false),
+        ReminderPermission.granted,
+      );
+      expect(controller.timetableNotification, isFalse);
+      expect(widgets.enabled, isFalse);
+    },
+  );
 
   testWidgets(
     'menu keeps Widgets right of Notifications and opens both screens',
@@ -102,6 +160,14 @@ void main() {
       expect(find.text('Adjust Vaktija.'), findsOneWidget);
       expect(find.text('Clock format'), findsOneWidget);
       expect(find.text('Pause all reminders'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('timetable-notification')),
+        findsOneWidget,
+      );
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('intro-animation')),
+        100,
+      );
       expect(find.text('Opening animation'), findsOneWidget);
       final intro = find.byKey(const ValueKey('intro-animation'));
       await tester.ensureVisible(intro);
@@ -111,6 +177,10 @@ void main() {
       await tester.tap(intro);
       await tester.pumpAndSettle();
       expect(repository.preferences.getBool('intro'), isTrue);
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('clock-12')),
+        -100,
+      );
       await tester.tap(find.byKey(const ValueKey('clock-12')));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Back to prayer times'));
@@ -472,6 +542,10 @@ class _MemoryReminders extends PrayerReminders {
   _MemoryReminders(super.preferences);
   bool _paused = false;
   bool failNextPause = false;
+  ReminderPermission timetablePermission = ReminderPermission.granted;
+  @override
+  Future<ReminderPermission> requestTimetablePermission() async =>
+      timetablePermission;
   @override
   bool get paused => _paused;
   @override
@@ -506,4 +580,24 @@ class _MemoryReminders extends PrayerReminders {
     'enabled': true,
     'vibrates': true,
   };
+}
+
+class _MemoryWidgets extends PrayerWidgets {
+  _MemoryWidgets(super.repository);
+  bool enabled = false;
+  bool failNext = false;
+
+  @override
+  Future<void> setNotificationEnabled(
+    bool value,
+    PrayerCity city,
+    PrayerMethod? method,
+    PrayerLabels labels,
+  ) async {
+    if (failNext) {
+      failNext = false;
+      throw StateError('Notification update failed');
+    }
+    enabled = value;
+  }
 }

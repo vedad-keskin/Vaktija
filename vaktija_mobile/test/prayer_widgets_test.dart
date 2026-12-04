@@ -1,11 +1,88 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vaktija/features/prayer_times/prayer_repository.dart';
 import 'package:vaktija/features/prayer_times/prayer_widgets.dart';
 import 'package:vaktija/features/prayer_times/timetable.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'notification refresh prepares the week without installed widgets',
+    () async {
+      const channel = MethodChannel('home_widget');
+      final stored = <String, dynamic>{'vaktija.notification.enabled': true};
+      final updates = <String>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        final args = call.arguments as Map?;
+        switch (call.method) {
+          case 'getWidgetData':
+            return stored[args!['id']];
+          case 'saveWidgetData':
+            stored[args!['id'] as String] = args['data'];
+            return true;
+          case 'getInstalledWidgets':
+            return <dynamic>[];
+          case 'updateWidget':
+            updates.add(args!['qualifiedAndroidName'] as String);
+            return true;
+          default:
+            throw StateError('Unexpected home widget call: ${call.method}');
+        }
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      SharedPreferences.setMockInitialValues({});
+      final catalog = await PrayerCatalog.load();
+      final configuration = PrayerWidgetConfiguration(
+        catalog.city(77),
+        PrayerMethod.iz,
+        true,
+      );
+      stored['vaktija.widgets.configuration'] = jsonEncode(
+        configuration.toJson(),
+      );
+      final repository = PrayerRepository(
+        catalog,
+        await SharedPreferences.getInstance(),
+        clock: () => DateTime.utc(2026, 12, 4, 2, 49),
+      );
+      final widgets = PrayerWidgets(repository);
+      expect(await widgets.refresh(), isTrue);
+      expect(
+        stored.keys.where((key) => key.startsWith('vaktija.widgets.day.')),
+        hasLength(8),
+      );
+      expect(
+        updates,
+        contains('com.vaktija.app.widgets.PrayerTimetableNotification'),
+      );
+      final today = jsonDecode(
+        stored['vaktija.widgets.day.${configuration.key}.2026-12-04'] as String,
+      );
+      expect(
+        (today['calendarRows'] as List).where(
+          (row) => !['midnight', 'lastthird'].contains(row['kind']),
+        ),
+        hasLength(6),
+      );
+      stored['vaktija.notification.enabled'] = false;
+      stored.removeWhere(
+        (key, value) => key.startsWith('vaktija.widgets.day.'),
+      );
+      updates.clear();
+      expect(await widgets.refresh(), isTrue);
+      expect(updates, isEmpty);
+      expect(
+        stored.keys.where((key) => key.startsWith('vaktija.widgets.day.')),
+        isEmpty,
+      );
+    },
+  );
 
   test(
     'widgets follow the homepage date order and keep the six daytime entries when compact',

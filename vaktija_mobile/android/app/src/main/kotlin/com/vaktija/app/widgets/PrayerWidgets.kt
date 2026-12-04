@@ -106,7 +106,8 @@ abstract class PrayerWidgetProvider internal constructor(
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
         HomeWidgetScheduler.cancel(context, javaClass.name)
-        if (prayerWidgetProviders.keys.all { widgetIds(context, it).isEmpty() }) {
+        if (!PrayerTimetableNotification.enabled(context) &&
+            prayerWidgetProviders.keys.all { widgetIds(context, it).isEmpty() }) {
             WorkManager.getInstance(context).cancelAllWorkByTag("vaktija.widgets")
         }
     }
@@ -117,6 +118,7 @@ class PrayerWidgetRecovery : BroadcastReceiver() {
         if (intent.action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED) {
             if (PrayerCountdown.canSchedulePreciseUpdates(context)) {
                 PrayerWidgetRenderer.refreshInstalled(context)
+                PrayerTimetableNotification.update(context)
             }
             return
         }
@@ -127,6 +129,7 @@ class PrayerWidgetRecovery : BroadcastReceiver() {
                 Intent.ACTION_TIMEZONE_CHANGED,
             )) return
         PrayerWidgetRenderer.refreshInstalled(context)
+        PrayerTimetableNotification.update(context)
         requestPrayerWidgetRefresh(context, includeReminders = true)
     }
 }
@@ -140,9 +143,10 @@ private val prayerWidgetProviders = mapOf(
 private fun widgetIds(context: Context, provider: Class<*>) =
     AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, provider))
 
-private fun requestPrayerWidgetRefresh(context: Context, includeReminders: Boolean = false) {
+internal fun requestPrayerWidgetRefresh(context: Context, includeReminders: Boolean = false) {
     if (HomeWidgetPlugin.getDispatcherHandle(context) == 0L) return
-    if (!includeReminders && prayerWidgetProviders.keys.all { widgetIds(context, it).isEmpty() }) return
+    if (!includeReminders && !PrayerTimetableNotification.enabled(context) &&
+        prayerWidgetProviders.keys.all { widgetIds(context, it).isEmpty() }) return
     try {
         val host = if (includeReminders) "maintenance" else "widgets"
         HomeWidgetBackgroundIntent.getBroadcast(context, Uri.parse("vaktija://$host/sync")).send()
@@ -156,7 +160,7 @@ internal data class WidgetPrayer(
     val kind: String, val name: String, val time: String?, val nextDay: Boolean, val eventDate: String,
     val timestamp: String?,
 )
-private data class WidgetDay(
+internal data class WidgetDay(
     val day: String, val weekday: String, val date: String, val shortDate: String,
     val rows: List<WidgetPrayer>, val complete: Boolean, val previousIsha: String,
 )
@@ -784,7 +788,7 @@ internal object PrayerWidgetRenderer {
         return target
     }
 
-    private fun readSettings(data: SharedPreferences): WidgetSettings? {
+    internal fun readSettings(data: SharedPreferences): WidgetSettings? {
         return try {
             val raw = data.getString(configurationKey, null) ?: return null
             if (raw.length > 4096) return null
@@ -805,7 +809,7 @@ internal object PrayerWidgetRenderer {
         }
     }
 
-    private fun readDay(data: SharedPreferences, settings: WidgetSettings, day: String): WidgetDay? {
+    internal fun readDay(data: SharedPreferences, settings: WidgetSettings, day: String): WidgetDay? {
         return try {
             val raw = data.getString("vaktija.widgets.day.${settings.key}.$day", null) ?: return null
             if (raw.length > 32768) return null
@@ -837,7 +841,7 @@ internal object PrayerWidgetRenderer {
         }
     }
 
-    private fun dayKey(offset: Int, now: Long = System.currentTimeMillis()): String {
+    internal fun dayKey(offset: Int, now: Long = System.currentTimeMillis()): String {
         val calendar = Calendar.getInstance(zone).apply {
             timeInMillis = now
             add(Calendar.DATE, offset)

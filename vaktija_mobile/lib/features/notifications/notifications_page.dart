@@ -11,6 +11,7 @@ import '../prayer_times/prayer_reminder_card.dart';
 import '../prayer_times/prayer_reminder_controller.dart';
 import '../prayer_times/prayer_reminders.dart';
 import '../prayer_times/timetable.dart';
+import 'timetable_notification_switch.dart';
 
 const _bellColumn = 68.0;
 const _bellHit = 48.0;
@@ -189,6 +190,8 @@ class _NotificationsPageState extends State<NotificationsPage>
                   children: [
                     _heading(colors),
                     const SizedBox(height: 22),
+                    TimetableNotificationSwitch(controller: _controller),
+                    const SizedBox(height: 12),
                     _soundPanel(colors),
                     if (_controller.supported) ...[
                       const SizedBox(height: 12),

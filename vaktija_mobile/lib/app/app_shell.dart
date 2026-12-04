@@ -142,6 +142,7 @@ class _AppShellState extends State<AppShell>
     _showIntro = preferences.getBool('intro') != false;
     _reminderController = PrayerReminderController(
       widget.repository,
+      widgets: _widgets,
       city: _city,
       method: _method,
       labels: _catalog.labels(_bosnian),
