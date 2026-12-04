@@ -10,6 +10,7 @@ import 'package:vaktija/app/vaktija_palette.dart';
 import 'package:vaktija/features/calendar/calendar_page.dart';
 import 'package:vaktija/features/calendar/occasions.dart';
 import 'package:vaktija/features/prayer_times/prayer_repository.dart';
+import 'package:vaktija/features/prayer_times/prayer_reminder_controller.dart';
 import 'package:vaktija/features/prayer_times/timetable.dart';
 
 void main() {
@@ -375,6 +376,12 @@ void main() {
         );
         final labels = catalog.labels(bs);
         final palette = VaktijaPalette(bs);
+        final reminders = PrayerReminderController(
+          prayers,
+          city: catalog.city(77),
+          method: PrayerMethod.iz,
+          labels: labels,
+        );
         await tester.pumpWidget(
           MaterialApp(
             theme: ThemeData(
@@ -394,6 +401,7 @@ void main() {
                   key: ValueKey(bs),
                   header: const SizedBox.shrink(),
                   repository: prayers,
+                  reminderController: reminders,
                   city: catalog.city(77),
                   method: PrayerMethod.iz,
                   labels: labels,
@@ -411,7 +419,12 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(
-          find.text(bs ? 'Neparne noći ramazana' : 'Odd nights of Ramadan'),
+          find.descendant(
+            of: find.byKey(const ValueKey('calendar-legend.qadr')),
+            matching: find.text(
+              bs ? 'Neparne noći ramazana' : 'Odd nights of Ramadan',
+            ),
+          ),
           findsOneWidget,
         );
         expect(
@@ -892,7 +905,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('${labels.month(4)} 2027'), findsOneWidget);
         expect(
-          find.text(bs ? 'Sveti mjeseci' : 'Sacred months'),
+          find.descendant(
+            of: find.byKey(const ValueKey('calendar-legend.sacredMonths')),
+            matching: find.text(bs ? 'Sveti mjeseci' : 'Sacred months'),
+          ),
           findsOneWidget,
         );
         expect(find.textContaining('Početak redžeba'), findsNothing);
@@ -997,7 +1013,10 @@ void main() {
             : 'The Day of Arafah is the day the pilgrims stand at Arafah.';
         final arafah = find.byKey(const ValueKey('upcoming.arafah.2027-05-15'));
         expect(
-          find.descendant(of: arafah, matching: find.textContaining(arafahNote)),
+          find.descendant(
+            of: arafah,
+            matching: find.textContaining(arafahNote),
+          ),
           findsOneWidget,
         );
         expect(
@@ -1059,9 +1078,36 @@ void main() {
           findsOneWidget,
         );
         expect(find.text(bs ? 'Dan Ašure' : 'Day of Ashura'), findsWidgets);
+        final reminderHeading = find.text(
+          bs ? 'Kalendarski podsjetnici' : 'Calendar reminders',
+        );
+        final sourceNote = find.textContaining(
+          bs
+              ? 'Datumi odabranih mubarek dana određeni'
+              : 'The dates of the selected blessed days',
+        );
+        await tester.ensureVisible(reminderHeading);
+        await tester.pumpAndSettle();
+        expect(
+          tester.getTopLeft(reminderHeading).dy,
+          greaterThan(tester.getBottomLeft(ashura).dy),
+        );
+        expect(
+          tester.getTopLeft(sourceNote).dy,
+          greaterThan(tester.getBottomLeft(ashura).dy),
+        );
+        expect(
+          tester.getBottomLeft(sourceNote).dy,
+          lessThan(tester.getTopLeft(reminderHeading).dy),
+        );
+        expect(
+          find.byKey(const ValueKey('calendar.ramadan.dayBefore')),
+          findsOneWidget,
+        );
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
         occasions.dispose();
+        reminders.dispose();
       }
     },
   );

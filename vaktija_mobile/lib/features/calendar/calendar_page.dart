@@ -8,8 +8,10 @@ import '../../app/method_choice.dart';
 import '../../app/vaktija_dialog.dart';
 import '../../app/vaktija_ornaments.dart';
 import '../../app/vaktija_palette.dart';
+import '../prayer_times/prayer_reminder_controller.dart';
 import '../prayer_times/prayer_repository.dart';
 import '../prayer_times/timetable.dart';
+import 'calendar_reminders_panel.dart';
 import 'occasions.dart';
 
 class CalendarPage extends StatefulWidget {
@@ -17,6 +19,7 @@ class CalendarPage extends StatefulWidget {
     super.key,
     required this.header,
     required this.repository,
+    required this.reminderController,
     required this.city,
     required this.method,
     required this.labels,
@@ -27,6 +30,7 @@ class CalendarPage extends StatefulWidget {
   });
   final Widget header;
   final PrayerRepository repository;
+  final PrayerReminderController reminderController;
   final PrayerCity city;
   final PrayerMethod? method;
   final PrayerLabels labels;
@@ -742,6 +746,15 @@ class _CalendarPageState extends State<CalendarPage>
                       ),
                     const SizedBox(height: 12),
                     _sourceNote(),
+                    const SizedBox(height: 24),
+                    _heading(
+                      _copy('Kalendarski podsjetnici', 'Calendar reminders'),
+                    ),
+                    const SizedBox(height: 12),
+                    CalendarRemindersPanel(
+                      controller: widget.reminderController,
+                      hour12: widget.hour12,
+                    ),
                   ],
                 ),
               ),

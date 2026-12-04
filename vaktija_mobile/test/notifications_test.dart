@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vaktija/app/app_shell.dart';
 import 'package:vaktija/features/calendar/calendar_page.dart';
+import 'package:vaktija/features/calendar/occasions.dart';
 import 'package:vaktija/app/mobile_header.dart';
 import 'package:vaktija/features/notifications/notifications_page.dart';
 import 'package:vaktija/features/settings/settings_page.dart';
@@ -128,7 +129,7 @@ void main() {
     },
   );
 
-  testWidgets('both screens share selections and pause keeps them', (
+  testWidgets('prayer, notifications and calendar share selections and pause', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -151,6 +152,11 @@ void main() {
       reminders: backend,
     );
     addTearDown(controller.dispose);
+    final occasions = OccasionRepository(
+      repository.preferences,
+      get: (_) async => throw StateError('offline'),
+    );
+    addTearDown(occasions.dispose);
     var index = 1;
     await tester.pumpWidget(
       MaterialApp(
@@ -174,6 +180,17 @@ void main() {
                   controller: controller,
                   onBack: () => changePage(() => index = 0),
                 ),
+                CalendarPage(
+                  header: const SizedBox.shrink(),
+                  repository: repository,
+                  reminderController: controller,
+                  city: controller.city,
+                  method: controller.method,
+                  labels: controller.labels,
+                  hour12: true,
+                  occasions: occasions,
+                  onBack: () => changePage(() => index = 0),
+                ),
               ],
             ),
             bottomNavigationBar: Wrap(
@@ -185,6 +202,10 @@ void main() {
                 TextButton(
                   onPressed: () => changePage(() => index = 1),
                   child: const Text('Notifications tab'),
+                ),
+                TextButton(
+                  onPressed: () => changePage(() => index = 2),
+                  child: const Text('Calendar tab'),
                 ),
               ],
             ),
@@ -285,6 +306,49 @@ void main() {
           .isToggled,
       Tristate.isTrue,
     );
+    await tester.tap(find.text('Calendar tab'));
+    await tester.pumpAndSettle();
+    expect(find.text('Calendar reminders'), findsOneWidget);
+    await tester.ensureVisible(calendarBell);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .getSemantics(calendarBell)
+          .getSemanticsData()
+          .flagsCollection
+          .isToggled,
+      Tristate.isTrue,
+    );
+    expect(
+      find.descendant(of: calendarBell, matching: find.text('Z')),
+      findsOneWidget,
+    );
+    await tester.tap(calendarBell);
+    await tester.pumpAndSettle();
+    expect(backend.enabled, isNot(contains('calendar.ramadan.dayBefore')));
+    final onDate = find.byKey(const ValueKey('calendar.ramadan.onDate'));
+    await tester.tap(onDate);
+    await tester.pumpAndSettle();
+    expect(backend.enabled, contains('calendar.ramadan.onDate'));
+    expect(backend.paused, isTrue);
+    expect(find.textContaining('Day before at 8:00 AM'), findsOneWidget);
+    await tester.tap(find.text('Notifications tab'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(calendarBell);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .getSemantics(calendarBell)
+          .getSemanticsData()
+          .flagsCollection
+          .isToggled,
+      Tristate.isFalse,
+    );
+    expect(
+      tester.getSemantics(onDate).getSemanticsData().flagsCollection.isToggled,
+      Tristate.isTrue,
+    );
+    expect(tester.takeException(), isNull);
     semantics.dispose();
     await tester.pumpWidget(const SizedBox.shrink());
   });

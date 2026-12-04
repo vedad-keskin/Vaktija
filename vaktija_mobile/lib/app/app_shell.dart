@@ -597,6 +597,7 @@ class _AppShellState extends State<AppShell>
                                 else if (section == _section &&
                                     section == MobileSection.calendar)
                                   CalendarPage(
+                                    reminderController: _reminderController,
                                     initialDate: _calendarDate,
                                     header: sectionHeader,
                                     repository: widget.repository,
