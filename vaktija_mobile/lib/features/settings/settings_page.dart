@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/components/vaktija_card.dart';
 import '../../app/components/vaktija_page_heading.dart';
+import '../../app/components/vaktija_segmented_control.dart';
 import '../../app/components/vaktija_switch_tile.dart';
 import '../../app/components/vaktija_tile_label.dart';
 import '../../app/vaktija_palette.dart';
@@ -78,7 +79,20 @@ class SettingsPage extends StatelessWidget {
                               title: _copy('Format sata', 'Clock format'),
                             ),
                           ),
-                          _HourSlider(hour12: hour12, onClock: onClock),
+                          VaktijaSegmentedControl<bool>(
+                            value: hour12,
+                            onChanged: onClock,
+                            segments: const [
+                              ButtonSegment(
+                                value: false,
+                                label: Text('24', key: ValueKey('clock-24')),
+                              ),
+                              ButtonSegment(
+                                value: true,
+                                label: Text('12', key: ValueKey('clock-12')),
+                              ),
+                            ],
+                          ),
                         ],
                       ),
                     ),
@@ -122,86 +136,6 @@ class SettingsPage extends StatelessWidget {
           ],
         );
       },
-    );
-  }
-}
-
-class _HourSlider extends StatelessWidget {
-  const _HourSlider({required this.hour12, required this.onClock});
-
-  final bool hour12;
-  final ValueChanged<bool> onClock;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = VaktijaPalette.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border.all(color: colors.border),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(3),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _side(
-              colors,
-              label: '24',
-              selected: !hour12,
-              onTap: () => onClock(false),
-            ),
-            _side(
-              colors,
-              label: '12',
-              selected: hour12,
-              onTap: () => onClock(true),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _side(
-    VaktijaPalette colors, {
-    required String label,
-    required bool selected,
-    required VoidCallback onTap,
-  }) {
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      excludeSemantics: true,
-      child: InkWell(
-        key: ValueKey('clock-$label'),
-        onTap: selected ? null : onTap,
-        borderRadius: BorderRadius.circular(9),
-        child: Ink(
-          width: 58,
-          height: 48,
-          decoration: BoxDecoration(
-            color: selected ? colors.selected : null,
-            borderRadius: BorderRadius.circular(9),
-            border: selected ? Border.all(color: colors.border) : null,
-          ),
-          child: Center(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                label,
-                style: TextStyle(
-                  color: selected ? colors.accent : colors.secondary,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
