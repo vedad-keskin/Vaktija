@@ -7,6 +7,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../app/method_choice.dart';
 import '../../app/components/vaktija_button.dart';
 import '../../app/components/vaktija_card.dart';
+import '../../app/components/vaktija_table.dart';
+import '../../app/components/vaktija_legend_item.dart';
 import '../../app/components/vaktija_dialog.dart';
 import '../../app/components/vaktija_page_heading.dart';
 import '../../app/vaktija_palette.dart';
@@ -539,99 +541,46 @@ class _CalendarPageState extends State<CalendarPage>
                                 ),
                               );
                             }
-                            return VaktijaCard(
-                              padding: const EdgeInsets.all(16),
-                              child: Column(
-                                children: [
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 4),
-                                    child: Row(
-                                      children: [
-                                        Expanded(
+                            return VaktijaTable(
+                              headers: [_copy('Vrijeme', 'Time')],
+                              cellWidth: 88,
+                              rows: [
+                                for (final time in snapshot.data!)
+                                  (
+                                    label: Padding(
+                                      padding: const EdgeInsets.only(right: 8),
+                                      child: Text(
+                                        widget.labels.prayer(time),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    cells: <Widget>[
+                                      Center(
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
                                           child: Text(
-                                            _copy('Namaz', 'Prayer'),
+                                            formatClock(
+                                              time.at,
+                                              hour12: widget.hour12,
+                                            ),
+                                            textAlign: TextAlign.center,
                                             style: TextStyle(
-                                              color: colors.muted,
-                                              fontSize: 11,
-                                              height: 1.1,
-                                              fontWeight: FontWeight.w700,
+                                              color: colors.text,
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w600,
+                                              fontFeatures: const [
+                                                FontFeature.tabularFigures(),
+                                              ],
                                             ),
                                           ),
                                         ),
-                                        SizedBox(
-                                          width: 88,
-                                          height: 18,
-                                          child: Center(
-                                            child: Text(
-                                              _copy('Vrijeme', 'Time'),
-                                              style: TextStyle(
-                                                color: colors.muted,
-                                                fontSize: 11,
-                                                height: 1.1,
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                                      ),
+                                    ],
                                   ),
-                                  for (final time in snapshot.data!) ...[
-                                    Divider(
-                                      height: 1,
-                                      thickness: 1,
-                                      color: colors.border,
-                                    ),
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 2,
-                                      ),
-                                      child: SizedBox(
-                                        height: 48,
-                                        child: Row(
-                                          children: [
-                                            Expanded(
-                                              child: Text(
-                                                widget.labels.prayer(time),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  color: colors.text,
-                                                  fontSize: 15,
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            SizedBox(
-                                              width: 88,
-                                              child: Center(
-                                                child: FittedBox(
-                                                  fit: BoxFit.scaleDown,
-                                                  child: Text(
-                                                    formatClock(
-                                                      time.at,
-                                                      hour12: widget.hour12,
-                                                    ),
-                                                    textAlign: TextAlign.center,
-                                                    style: TextStyle(
-                                                      color: colors.text,
-                                                      fontSize: 15,
-                                                      fontWeight:
-                                                          FontWeight.w600,
-                                                      fontFeatures: const [
-                                                        FontFeature.tabularFigures(),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ],
+                              ],
+                              footer: Column(
+                                children: [
                                   if (selectedEvents.isNotEmpty) ...[
                                     Divider(
                                       height: 24,
@@ -938,49 +887,19 @@ class _CalendarPageState extends State<CalendarPage>
             runSpacing: 3,
             children: [
               for (final kind in OccasionKind.values)
-                InkWell(
+                VaktijaLegendItem(
                   key: ValueKey('calendar-legend.${kind.name}'),
+                  highlightKey: ValueKey(
+                    'calendar-legend-highlight.${kind.name}',
+                  ),
+                  label: kind.title(widget.labels.bosnian),
+                  color: _color(kind),
+                  selected: markedEvents.any(
+                    (event) => event.kind == kind && event.contains(_selected),
+                  ),
                   onTap: markedEvents.any((event) => event.kind == kind)
                       ? () => _selectKind(kind, markedEvents)
                       : null,
-                  borderRadius: BorderRadius.circular(6),
-                  child: Container(
-                    key: ValueKey('calendar-legend-highlight.${kind.name}'),
-                    constraints: const BoxConstraints(minHeight: 24),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 3,
-                    ),
-                    decoration:
-                        markedEvents.any(
-                          (event) =>
-                              event.kind == kind && event.contains(_selected),
-                        )
-                        ? BoxDecoration(
-                            color: _color(kind).withValues(alpha: .15),
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(
-                              color: _color(kind).withValues(alpha: .6),
-                            ),
-                          )
-                        : null,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _dot(_color(kind)),
-                        const SizedBox(width: 5),
-                        Flexible(
-                          child: Text(
-                            kind.title(widget.labels.bosnian),
-                            style: TextStyle(
-                              color: colors.secondary,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                 ),
             ],
           ),

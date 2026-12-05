@@ -3,18 +3,24 @@ import 'package:flutter/material.dart';
 import '../vaktija_palette.dart';
 import 'vaktija_card.dart';
 
-class VaktijaReminderTable extends StatelessWidget {
-  const VaktijaReminderTable({
+class VaktijaTable extends StatelessWidget {
+  const VaktijaTable({
     super.key,
     required this.headers,
     required this.rows,
     this.rowPadding = const EdgeInsets.symmetric(vertical: 2),
     this.headerPadding = const EdgeInsets.only(bottom: 4),
+    this.labelHeader,
+    this.cellWidth = 68,
+    this.footer,
   });
 
   final List<String> headers;
   final List<({Widget label, List<Widget> cells})> rows;
   final EdgeInsetsGeometry rowPadding, headerPadding;
+  final String? labelHeader;
+  final double cellWidth;
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
@@ -27,10 +33,22 @@ class VaktijaReminderTable extends StatelessWidget {
             padding: headerPadding,
             child: Row(
               children: [
-                const Expanded(child: SizedBox.shrink()),
+                Expanded(
+                  child: labelHeader == null
+                      ? const SizedBox.shrink()
+                      : Text(
+                          labelHeader!,
+                          style: TextStyle(
+                            color: colors.muted,
+                            fontSize: 11,
+                            height: 1.1,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                ),
                 for (final header in headers)
                   SizedBox(
-                    width: 68,
+                    width: cellWidth,
                     height: 18,
                     child: Center(
                       child: FittedBox(
@@ -68,11 +86,12 @@ class VaktijaReminderTable extends StatelessWidget {
                     ),
                   ),
                   for (final cell in row.cells)
-                    SizedBox(width: 68, height: 48, child: cell),
+                    SizedBox(width: cellWidth, height: 48, child: cell),
                 ],
               ),
             ),
           ],
+          ?footer,
         ],
       ),
     );

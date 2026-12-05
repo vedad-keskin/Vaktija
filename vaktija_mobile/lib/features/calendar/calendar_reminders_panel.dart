@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../app/components/vaktija_reminder_table.dart';
+import '../../app/components/vaktija_table.dart';
 import '../../app/vaktija_palette.dart';
 import '../prayer_times/prayer_reminder_card.dart';
 import '../prayer_times/prayer_reminder_controller.dart';
@@ -34,7 +34,7 @@ class CalendarRemindersPanel extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          VaktijaReminderTable(
+          VaktijaTable(
             headerPadding: EdgeInsets.zero,
             rowPadding: EdgeInsets.zero,
             headers: [

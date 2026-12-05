@@ -8,7 +8,7 @@ import '../../app/components/vaktija_action_tile.dart';
 import '../../app/components/vaktija_card.dart';
 import '../../app/components/vaktija_page_heading.dart';
 import '../../app/components/vaktija_section_heading.dart';
-import '../../app/components/vaktija_reminder_table.dart';
+import '../../app/components/vaktija_table.dart';
 import '../../app/vaktija_palette.dart';
 import '../../app/components/vaktija_switch_tile.dart';
 import '../calendar/calendar_reminders_panel.dart';
@@ -299,7 +299,7 @@ class _NotificationsPageState extends State<NotificationsPage>
     ),
   );
 
-  Widget _reminders(List<PrayerTime> times) => VaktijaReminderTable(
+  Widget _reminders(List<PrayerTime> times) => VaktijaTable(
     headers: [
       for (final reminder in PrayerReminder.values)
         reminder == PrayerReminder.onTime
