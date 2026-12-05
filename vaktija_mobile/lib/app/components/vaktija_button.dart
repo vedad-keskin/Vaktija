@@ -6,17 +6,31 @@ class VaktijaButton extends StatelessWidget {
   const VaktijaButton({
     super.key,
     required this.label,
-    required this.icon,
+    this.icon,
     required this.onPressed,
     this.width,
     this.pill = false,
+    this.color,
+    this.minimumHeight = 46,
+    this.fontSize,
+    this.iconSize = 20,
+    this.outline,
+    this.backgroundColor,
   });
 
   final String label;
-  final IconData icon;
+  final IconData? icon;
+  final Color? color;
   final VoidCallback? onPressed;
   final double? width;
   final bool pill;
+  final double minimumHeight;
+  final double? fontSize;
+  final double iconSize;
+
+  /// Override the border color/width, or use BorderSide.none to hide it.
+  final BorderSide? outline;
+  final Color? backgroundColor;
 
   @override
   Widget build(BuildContext context) {
@@ -26,21 +40,25 @@ class VaktijaButton extends StatelessWidget {
       child: OutlinedButton(
         onPressed: onPressed,
         style: OutlinedButton.styleFrom(
-          foregroundColor: pill ? colors.heroGold : colors.heroText,
-          backgroundColor: pill ? colors.sky : null,
-          minimumSize: const Size(0, 46),
+          foregroundColor: color ?? (pill ? colors.heroGold : colors.heroText),
+          backgroundColor: backgroundColor ?? (pill ? colors.sky : null),
+          minimumSize: Size(0, minimumHeight),
           padding: EdgeInsets.symmetric(
             horizontal: pill ? 18 : 10,
             vertical: 8,
           ),
-          side: BorderSide(
-            color: colors.heroGold.withValues(alpha: pill ? 1 : .5),
-          ),
+          side:
+              outline ??
+              BorderSide(
+                color: (color ?? colors.heroGold).withValues(
+                  alpha: pill ? 1 : .5,
+                ),
+              ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(pill ? 99 : 10),
           ),
           textStyle: TextStyle(
-            fontSize: pill ? 13 : 14,
+            fontSize: fontSize ?? (pill ? 13 : 14),
             letterSpacing: pill ? 1 : 0,
             fontWeight: FontWeight.w700,
           ),
@@ -49,8 +67,10 @@ class VaktijaButton extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 20),
-            const SizedBox(width: 6),
+            if (icon != null) ...[
+              Icon(icon, size: iconSize),
+              const SizedBox(width: 6),
+            ],
             Flexible(child: Text(label, textAlign: TextAlign.center)),
           ],
         ),

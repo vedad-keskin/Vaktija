@@ -3,6 +3,73 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vaktija/app/components/vaktija_button.dart';
 
 void main() {
+  testWidgets('pill supports custom sizing and optional outline', (
+    tester,
+  ) async {
+    for (final outline in [
+      const BorderSide(color: Colors.red, width: 2),
+      BorderSide.none,
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: VaktijaButton(
+              label: 'Select',
+              icon: Icons.check,
+              onPressed: () {},
+              pill: true,
+              width: 240,
+              minimumHeight: 60,
+              fontSize: 18,
+              iconSize: 24,
+              outline: outline,
+              backgroundColor: Colors.transparent,
+            ),
+          ),
+        ),
+      );
+      final button = tester.widget<OutlinedButton>(find.byType(OutlinedButton));
+      final shape = button.style!.shape!.resolve({})! as RoundedRectangleBorder;
+      expect(shape.borderRadius, BorderRadius.circular(99));
+      expect(button.style!.side!.resolve({}), outline);
+      expect(button.style!.backgroundColor!.resolve({}), Colors.transparent);
+      expect(button.style!.textStyle!.resolve({})!.fontSize, 18);
+      expect(tester.widget<Icon>(find.byType(Icon)).size, 24);
+      final size = tester.getSize(find.byType(OutlinedButton));
+      expect(size.width, 240);
+      expect(size.height, greaterThanOrEqualTo(60));
+    }
+  });
+
+  testWidgets(
+    'text-only button uses a custom outline color and responds to taps',
+    (tester) async {
+      var taps = 0;
+      const color = Color(0xff256047);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: VaktijaButton(
+              label: 'Select',
+              color: color,
+              onPressed: () => taps++,
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(Icon), findsNothing);
+      final button = tester.widget<OutlinedButton>(find.byType(OutlinedButton));
+      expect(button.style!.foregroundColor!.resolve({}), color);
+      expect(button.style!.backgroundColor?.resolve({}), isNull);
+      expect(
+        button.style!.side!.resolve({})!.color,
+        color.withValues(alpha: .5),
+      );
+      await tester.tap(find.text('Select'));
+      expect(taps, 1);
+    },
+  );
+
   testWidgets(
     'button supports content, fixed and full widths with large text',
     (tester) async {

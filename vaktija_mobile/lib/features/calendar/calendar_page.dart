@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/method_choice.dart';
+import '../../app/components/vaktija_button.dart';
 import '../../app/components/vaktija_card.dart';
 import '../../app/components/vaktija_dialog.dart';
 import '../../app/components/vaktija_page_heading.dart';
@@ -334,14 +335,23 @@ class _CalendarPageState extends State<CalendarPage>
             ],
           ),
           actions: [
-            TextButton(
+            VaktijaButton(
+              label: _copy('Odustani', 'Cancel'),
+              width: 120,
+              pill: true,
+              backgroundColor: Colors.transparent,
+              color: colors.secondary,
               onPressed: () => Navigator.pop(context),
-              child: Text(_copy('Odustani', 'Cancel')),
             ),
-            FilledButton(
+            VaktijaButton(
+              label: _copy('Odaberi', 'Select'),
+              width: 120,
+              pill: true,
+              backgroundColor: colors.accent,
+              color: colors.surface,
+              outline: BorderSide(color: colors.accent),
               onPressed: () =>
                   Navigator.pop(context, DateTime.utc(year, month)),
-              child: Text(_copy('Odaberi', 'Select')),
             ),
           ],
         ),
