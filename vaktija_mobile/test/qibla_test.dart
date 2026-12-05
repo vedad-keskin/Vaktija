@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaktija/app/vaktija_dialog.dart';
+import 'package:vaktija/app/components/vaktija_dialog.dart';
 import 'package:vaktija/app/vaktija_palette.dart';
 import 'package:vaktija/features/prayer_times/timetable.dart';
 import 'package:vaktija/features/qibla/qibla_calibration.dart';

@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../app/vaktija_ornaments.dart';
+import '../../app/components/vaktija_ornaments.dart';
 import '../../app/vaktija_palette.dart';
 import '../notifications/timetable_notification_switch.dart';
 import '../prayer_times/prayer_reminder_controller.dart';

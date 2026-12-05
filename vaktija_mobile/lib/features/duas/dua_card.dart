@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../app/vaktija_ornaments.dart';
+import '../../app/components/vaktija_ornaments.dart';
 import '../../app/vaktija_palette.dart';
 import 'dua_catalog.dart';
 

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaktija/app/vaktija_color_picker.dart';
+import 'package:vaktija/app/components/vaktija_color_picker.dart';
 
 const colors = [
   (label: 'Sky', color: Color(0xff3388dd)),

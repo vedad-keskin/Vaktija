@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../app/vaktija_card.dart';
-import '../../app/vaktija_color_picker.dart';
+import '../../app/components/vaktija_card.dart';
+import '../../app/components/vaktija_color_picker.dart';
 import '../../app/vaktija_palette.dart';
-import '../../app/vaktija_switch_tile.dart';
+import '../../app/components/vaktija_switch_tile.dart';
 import '../prayer_times/prayer_reminder_controller.dart';
 import '../prayer_times/prayer_reminders.dart';
 import '../prayer_times/prayer_widgets.dart';

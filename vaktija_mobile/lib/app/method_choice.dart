@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../features/prayer_times/timetable.dart';
-import 'vaktija_dialog.dart';
+import 'components/vaktija_dialog.dart';
 import 'vaktija_palette.dart';
 
 String methodTitle(PrayerLabels labels, PrayerMethod method) =>

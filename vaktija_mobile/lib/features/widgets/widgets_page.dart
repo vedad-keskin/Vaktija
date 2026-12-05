@@ -4,8 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../app/vaktija_dialog.dart';
-import '../../app/vaktija_ornaments.dart';
+import '../../app/components/vaktija_dialog.dart';
+import '../../app/components/vaktija_ornaments.dart';
 import '../../app/vaktija_palette.dart';
 import '../prayer_times/timetable.dart';
 

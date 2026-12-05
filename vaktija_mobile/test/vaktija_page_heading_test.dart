@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaktija/app/vaktija_page_heading.dart';
+import 'package:vaktija/app/components/vaktija_page_heading.dart';
 
 void main() {
   testWidgets(

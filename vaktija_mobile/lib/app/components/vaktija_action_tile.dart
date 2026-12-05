@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'vaktija_palette.dart';
+import '../vaktija_palette.dart';
 import 'vaktija_tile_label.dart';
 
 /// A settings action row. Place inside a Material surface.

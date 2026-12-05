@@ -7,8 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:geomag/geomag.dart';
 import 'package:intl/intl.dart';
 
-import '../../app/vaktija_dialog.dart';
-import '../../app/vaktija_ornaments.dart';
+import '../../app/components/vaktija_dialog.dart';
+import '../../app/components/vaktija_ornaments.dart';
 import '../../app/vaktija_palette.dart';
 import '../prayer_times/timetable.dart';
 import 'qibla_calibration.dart';

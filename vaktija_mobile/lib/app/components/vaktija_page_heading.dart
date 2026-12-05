@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'vaktija_ornaments.dart';
-import 'vaktija_palette.dart';
+import '../vaktija_palette.dart';
 
 class VaktijaPageHeading extends StatelessWidget {
   const VaktijaPageHeading({

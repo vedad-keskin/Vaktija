@@ -3,7 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../app/vaktija_ornaments.dart';
+import '../../app/components/vaktija_ornaments.dart';
 import '../../app/vaktija_palette.dart';
 import 'dua_card.dart';
 import 'dua_catalog.dart';

@@ -4,11 +4,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../app/vaktija_action_tile.dart';
-import '../../app/vaktija_card.dart';
-import '../../app/vaktija_page_heading.dart';
+import '../../app/components/vaktija_action_tile.dart';
+import '../../app/components/vaktija_card.dart';
+import '../../app/components/vaktija_page_heading.dart';
+import '../../app/components/vaktija_section_heading.dart';
 import '../../app/vaktija_palette.dart';
-import '../../app/vaktija_switch_tile.dart';
+import '../../app/components/vaktija_switch_tile.dart';
 import '../calendar/calendar_reminders_panel.dart';
 import '../prayer_times/prayer_reminder_card.dart';
 import '../prayer_times/prayer_reminder_controller.dart';
@@ -209,7 +210,9 @@ class _NotificationsPageState extends State<NotificationsPage>
                       showOptions: true,
                     ),
                     const SizedBox(height: 20),
-                    _section(colors, _copy('Podsjetnici', 'Prayer reminders')),
+                    VaktijaSectionHeading(
+                      title: _copy('Podsjetnici', 'Prayer reminders'),
+                    ),
                     const SizedBox(height: 8),
                     FutureBuilder<List<PrayerTime>>(
                       future: _controller.times,
@@ -252,9 +255,11 @@ class _NotificationsPageState extends State<NotificationsPage>
                       },
                     ),
                     const SizedBox(height: 24),
-                    _section(
-                      colors,
-                      _copy('Kalendarski podsjetnici', 'Calendar reminders'),
+                    VaktijaSectionHeading(
+                      title: _copy(
+                        'Kalendarski podsjetnici',
+                        'Calendar reminders',
+                      ),
                     ),
                     const SizedBox(height: 12),
                     CalendarRemindersPanel(
@@ -269,16 +274,6 @@ class _NotificationsPageState extends State<NotificationsPage>
         },
       );
     },
-  );
-
-  Widget _section(VaktijaPalette colors, String label) => Text(
-    label.toUpperCase(),
-    style: TextStyle(
-      color: colors.muted,
-      fontSize: 9,
-      letterSpacing: .8,
-      fontWeight: FontWeight.w700,
-    ),
   );
 
   Widget _pause(VaktijaPalette colors) => VaktijaCard(

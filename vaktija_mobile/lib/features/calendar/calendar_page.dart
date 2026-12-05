@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/method_choice.dart';
-import '../../app/vaktija_dialog.dart';
-import '../../app/vaktija_ornaments.dart';
+import '../../app/components/vaktija_dialog.dart';
+import '../../app/components/vaktija_ornaments.dart';
 import '../../app/vaktija_palette.dart';
 import '../prayer_times/prayer_reminder_controller.dart';
 import '../prayer_times/prayer_repository.dart';

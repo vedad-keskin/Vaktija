@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaktija/app/vaktija_palette.dart';
-import 'package:vaktija/app/vaktija_switch_tile.dart';
+import 'package:vaktija/app/components/vaktija_switch_tile.dart';
 
 void main() {
   testWidgets(

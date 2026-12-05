@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import 'vaktija_palette.dart';
+import '../vaktija_palette.dart';
 
 const vaktijaRosetteAsset = 'assets/prayer_times/dua-crescent-rosette.webp';
 

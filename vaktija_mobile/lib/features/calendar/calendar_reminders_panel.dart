@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../app/vaktija_card.dart';
+import '../../app/components/vaktija_card.dart';
 import '../../app/vaktija_palette.dart';
 import '../prayer_times/prayer_reminder_card.dart';
 import '../prayer_times/prayer_reminder_controller.dart';

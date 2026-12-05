@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaktija/app/vaktija_action_tile.dart';
-import 'package:vaktija/app/vaktija_switch_tile.dart';
-import 'package:vaktija/app/vaktija_tile_label.dart';
+import 'package:vaktija/app/components/vaktija_action_tile.dart';
+import 'package:vaktija/app/components/vaktija_switch_tile.dart';
+import 'package:vaktija/app/components/vaktija_tile_label.dart';
 
 void main() {
   testWidgets('action and switch share optional subtitle spacing and taps', (

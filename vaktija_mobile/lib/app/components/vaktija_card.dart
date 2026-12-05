@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'vaktija_palette.dart';
+import '../vaktija_palette.dart';
 
 class VaktijaCard extends StatelessWidget {
   const VaktijaCard({
