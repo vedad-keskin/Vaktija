@@ -72,11 +72,20 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      Finder option(TimetableNotificationOption value) =>
-          find.byKey(ValueKey('timetable-option-${value.name}'));
-      final mainSwitch = find.byKey(const ValueKey('timetable-notification'));
+      Finder option(TimetableNotificationOption value) => find
+          .descendant(
+            of: find.byKey(ValueKey('timetable-option-${value.name}')),
+            matching: find.byType(SwitchListTile),
+          )
+          .first;
+      final mainSwitch = find
+          .descendant(
+            of: find.byKey(const ValueKey('timetable-notification')),
+            matching: find.byType(SwitchListTile),
+          )
+          .first;
       await show();
-      expect(find.byType(SwitchListTile), findsNothing);
+      expect(find.byType(SwitchListTile), findsOneWidget);
       await tester.tap(mainSwitch);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 90));
@@ -89,10 +98,15 @@ void main() {
         expandingHeight,
         lessThan(tester.getSize(find.byType(AnimatedSize).first).height),
       );
-      expect(find.byType(SwitchListTile), findsNWidgets(3));
+      expect(find.byType(SwitchListTile), findsNWidgets(4));
       expect(find.text('Istakni trenutni namaz'), findsOneWidget);
       expect(find.text('Istakni sljedeći namaz'), findsOneWidget);
       expect(find.text('Uključi noćna vremena'), findsOneWidget);
+      final optionStyle = tester
+          .widget<Text>(find.text('Istakni trenutni namaz'))
+          .style!;
+      expect(optionStyle.fontSize, 15);
+      expect(optionStyle.fontWeight, FontWeight.w400);
       for (final value in TimetableNotificationOption.values) {
         expect(tester.widget<SwitchListTile>(option(value)).value, isFalse);
       }
@@ -106,9 +120,12 @@ void main() {
       }
       expect(find.text('Sistem'), findsNWidgets(2));
       expect(find.text('Žuta'), findsNWidgets(2));
-      final ring = tester.widget<Container>(
-        find.byKey(const ValueKey('timetable-ring-highlightCurrent-blue')),
+      Finder colorControl(String option, String control) => find.descendant(
+        of: find.byKey(ValueKey('timetable-colors-$option')),
+        matching: find.byKey(ValueKey(control)),
       );
+      final blueRing = colorControl('highlightCurrent', 'color-ring-1');
+      final ring = tester.widget<Container>(blueRing);
       final ringDecoration = ring.decoration! as BoxDecoration;
       expect(ringDecoration.color, isNull);
       expect(ringDecoration.shape, BoxShape.circle);
@@ -117,18 +134,9 @@ void main() {
         (ringDecoration.border! as Border).top.color,
         const Color(0xff377aff),
       );
-      expect(
-        tester.getSize(
-          find.byKey(const ValueKey('timetable-ring-highlightCurrent-blue')),
-        ),
-        const Size(28, 28),
-      );
-      final currentRed = find.byKey(
-        const ValueKey('timetable-color-highlightCurrent-red'),
-      );
-      final nextBlue = find.byKey(
-        const ValueKey('timetable-color-highlightNext-blue'),
-      );
+      expect(tester.getSize(blueRing), const Size(28, 28));
+      final currentRed = colorControl('highlightCurrent', 'color-option-4');
+      final nextBlue = colorControl('highlightNext', 'color-option-1');
       await tester.tap(currentRed);
       await tester.pumpAndSettle();
       expect(
@@ -182,7 +190,7 @@ void main() {
       expect(find.text('Nije moguće sačuvati postavku.'), findsOneWidget);
       await tester.tap(mainSwitch);
       await tester.pumpAndSettle();
-      expect(find.byType(SwitchListTile), findsNothing);
+      expect(find.byType(SwitchListTile), findsOneWidget);
       await tester.tap(mainSwitch);
       await tester.pumpAndSettle();
       expect(
@@ -199,7 +207,7 @@ void main() {
             .highlightCurrent],
         TimetableHighlightColor.red,
       );
-      expect(find.byType(SwitchListTile), findsNothing);
+      expect(find.byType(SwitchListTile), findsOneWidget);
       expect(tester.takeException(), isNull);
       await show(reduceMotion: true);
       expect(find.byType(AnimatedSize), findsNothing);
@@ -536,7 +544,14 @@ void main() {
     expect(
       tester
           .widget<Switch>(
-            find.byKey(const ValueKey('pause-reminders'), skipOffstage: false),
+            find.descendant(
+              of: find.byKey(
+                const ValueKey('pause-reminders'),
+                skipOffstage: false,
+              ),
+              matching: find.byType(Switch, skipOffstage: false),
+              skipOffstage: false,
+            ),
           )
           .value,
       isTrue,
@@ -593,7 +608,7 @@ void main() {
     tester.state<ScrollableState>(scroll).position.jumpTo(0);
     await tester.pumpAndSettle();
     await tester.ensureVisible(pause);
-    await tester.tap(pause);
+    await tester.tap(find.text('Pause all reminders'));
     await tester.pumpAndSettle();
     expect(backend.paused, isTrue);
     expect(backend.enabled, {'fajr.0', 'fajr.10'});
@@ -602,6 +617,9 @@ void main() {
     expect(find.text('System default'), findsOneWidget);
     expect(find.text('Vibration on'), findsOneWidget);
     expect(find.byTooltip('Change sound and vibration'), findsOneWidget);
+    await tester.tap(find.text('System default'));
+    await tester.pumpAndSettle();
+    expect(backend.soundOpened, isTrue);
     expect(find.text('Daily timetable'), findsNothing);
     expect(find.text('Send test now'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -751,6 +769,7 @@ void main() {
 class _MemoryReminders extends PrayerReminders {
   _MemoryReminders(super.preferences);
   bool _paused = false;
+  bool soundOpened = false;
   bool failNextPause = false;
   ReminderPermission timetablePermission = ReminderPermission.granted;
   @override
@@ -790,6 +809,12 @@ class _MemoryReminders extends PrayerReminders {
     'enabled': true,
     'vibrates': true,
   };
+
+  @override
+  Future<bool> openSoundSettings(PrayerLabels labels) async {
+    soundOpened = true;
+    return true;
+  }
 }
 
 class _MemoryWidgets extends PrayerWidgets {

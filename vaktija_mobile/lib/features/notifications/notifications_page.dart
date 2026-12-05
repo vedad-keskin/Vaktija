@@ -4,8 +4,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../app/vaktija_action_tile.dart';
 import '../../app/vaktija_ornaments.dart';
 import '../../app/vaktija_palette.dart';
+import '../../app/vaktija_switch_tile.dart';
 import '../calendar/calendar_reminders_panel.dart';
 import '../prayer_times/prayer_reminder_card.dart';
 import '../prayer_times/prayer_reminder_controller.dart';
@@ -15,13 +17,7 @@ import 'timetable_notification_switch.dart';
 
 const _bellColumn = 68.0;
 const _bellHit = 48.0;
-const _summaryHeight = 56.0;
 const _summaryPadding = EdgeInsets.fromLTRB(12, 6, 8, 6);
-const _summaryTitle = TextStyle(
-  fontSize: 17,
-  height: 1.15,
-  fontWeight: FontWeight.w600,
-);
 
 class NotificationsPage extends StatefulWidget {
   const NotificationsPage({
@@ -336,7 +332,6 @@ class _NotificationsPageState extends State<NotificationsPage>
     Widget child, {
     Key? key,
     EdgeInsetsGeometry padding = const EdgeInsets.all(16),
-    VoidCallback? onTap,
   }) {
     final shape = RoundedRectangleBorder(
       side: BorderSide(color: colors.border),
@@ -346,11 +341,7 @@ class _NotificationsPageState extends State<NotificationsPage>
       key: key,
       color: colors.panel,
       shape: shape,
-      child: InkWell(
-        onTap: onTap,
-        customBorder: shape,
-        child: Padding(padding: padding, child: child),
-      ),
+      child: Padding(padding: padding, child: child),
     );
   }
 
@@ -359,39 +350,24 @@ class _NotificationsPageState extends State<NotificationsPage>
     Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(
-          height: _summaryHeight,
-          child: Row(
-            children: [
-              Icon(
-                Icons.notifications_paused_outlined,
-                color: colors.gold,
-                size: 24,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  _copy('Pauziraj sve podsjetnike', 'Pause all reminders'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: _summaryTitle,
-                ),
-              ),
-              Switch.adaptive(
-                key: const ValueKey('pause-reminders'),
-                value: _controller.paused,
-                onChanged: _controller.setPaused,
-                activeTrackColor: colors.accent,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-            ],
-          ),
+        VaktijaSwitchTile(
+          key: const ValueKey('pause-reminders'),
+          title: _copy('Pauziraj sve podsjetnike', 'Pause all reminders'),
+          icon: Icons.notifications_paused_outlined,
+          value: _controller.paused,
+          onChanged: _controller.setPaused,
         ),
         if (_controller.error case final String error)
-          Text(error, style: TextStyle(color: colors.text, fontSize: 14)),
+          Padding(
+            padding: _summaryPadding,
+            child: Text(
+              error,
+              style: TextStyle(color: colors.text, fontSize: 14),
+            ),
+          ),
       ],
     ),
-    padding: _summaryPadding,
+    padding: EdgeInsets.zero,
   );
 
   Widget _reminders(VaktijaPalette colors, List<PrayerTime> times) => _panel(
@@ -523,45 +499,16 @@ class _NotificationsPageState extends State<NotificationsPage>
       ),
       child: _panel(
         colors,
-        ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: _summaryHeight),
-          child: Row(
-            children: [
-              Icon(Icons.volume_up_outlined, color: colors.gold, size: 24),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _sound?['name'] as String? ??
-                          _copy('Sistemski zvuk', 'System sound'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: _summaryTitle,
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      detail,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: colors.secondary,
-                        fontSize: 13,
-                        height: 1.15,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(Icons.tune_rounded, size: 26, color: colors.secondary),
-            ],
-          ),
+        VaktijaActionTile(
+          title:
+              _sound?['name'] as String? ??
+              _copy('Sistemski zvuk', 'System sound'),
+          subtitle: detail,
+          icon: Icons.volume_up_outlined,
+          trailingIcon: Icons.tune_rounded,
+          onTap: _controller.supported ? _changeSound : null,
         ),
-        padding: _summaryPadding,
-        onTap: _controller.supported ? _changeSound : null,
+        padding: EdgeInsets.zero,
       ),
     );
   }
