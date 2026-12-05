@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaktija/app/components/vaktija_page_heading.dart';
+import 'package:vaktija/app/components/vaktija_ornaments.dart';
 
 void main() {
   testWidgets(
@@ -33,6 +34,28 @@ void main() {
             find.text('Choose a reminder.'),
             description == null ? findsNothing : findsOneWidget,
           );
+          if (description != null) {
+            final titleStyle = tester
+                .widget<Text>(find.text('Notifications'))
+                .style!;
+            final descriptionStyle = tester
+                .widget<Text>(find.text(description))
+                .style!;
+            expect(descriptionStyle.fontFamily, titleStyle.fontFamily);
+            expect(descriptionStyle.fontWeight, titleStyle.fontWeight);
+            expect(descriptionStyle.fontSize, 18);
+            final ornament = find.byType(VaktijaDivider);
+            expect(
+              tester.getTopLeft(ornament).dy -
+                  tester.getBottomLeft(find.text('Notifications')).dy,
+              closeTo(12, .01),
+            );
+            expect(
+              tester.getTopLeft(find.text(description)).dy -
+                  tester.getBottomLeft(ornament).dy,
+              closeTo(12, .01),
+            );
+          }
           final before = backTaps;
           await tester.tap(find.byTooltip('Back to prayer times'));
           await tester.pumpAndSettle();

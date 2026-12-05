@@ -50,7 +50,7 @@ class VaktijaPageHeading extends StatelessWidget {
           FittedBox(fit: BoxFit.scaleDown, child: heading),
         ] else
           Stack(
-            alignment: Alignment.center,
+            alignment: Alignment.bottomCenter,
             children: [
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 48),
@@ -67,7 +67,12 @@ class VaktijaPageHeading extends StatelessWidget {
           Text(
             description!,
             textAlign: TextAlign.center,
-            style: TextStyle(color: colors.secondary, fontSize: 14),
+            style: TextStyle(
+              fontFamily: 'Cormorant Garamond',
+              fontWeight: FontWeight.w600,
+              color: colors.secondary,
+              fontSize: 18,
+            ),
           ),
       ],
     );
