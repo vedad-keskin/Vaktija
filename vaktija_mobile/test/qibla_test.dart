@@ -301,6 +301,60 @@ void main() {
     }
   });
 
+  testWidgets('open FAQ survives leaving and recreating the Qibla screen', (
+    tester,
+  ) async {
+    var visible = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (context, update) => Scaffold(
+            body: Column(
+              children: [
+                TextButton(
+                  onPressed: () => update(() => visible = !visible),
+                  child: const Text('Toggle Qibla'),
+                ),
+                Expanded(
+                  child: visible
+                      ? QiblaPage(
+                          header: const SizedBox.shrink(),
+                          city: const PrayerCity(
+                            1,
+                            'Jablanica',
+                            43.6603,
+                            17.7617,
+                          ),
+                          language: 'en',
+                          onBack: () => update(() => visible = false),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final faq = qiblaCopy['en']!.faq.first;
+    final question = find.text(faq.question);
+    await tester.scrollUntilVisible(question, 180);
+    await tester.ensureVisible(question);
+    await tester.tap(question);
+    await tester.pumpAndSettle();
+    expect(find.text(faq.answer), findsOneWidget);
+    await tester.tap(find.text('Toggle Qibla'));
+    await tester.pumpAndSettle();
+    expect(find.byType(QiblaPage), findsNothing);
+    await tester.tap(find.text('Toggle Qibla'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(question, 180);
+    await tester.pumpAndSettle();
+    expect(find.text(faq.answer), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final outcome in ['enabled', 'cancelled', 'disposed', 'background']) {
     testWidgets('native location prompt: $outcome', (tester) async {
       const location = MethodChannel('vaktija/qibla');

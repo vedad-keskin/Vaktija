@@ -7,8 +7,11 @@ import 'package:flutter/services.dart';
 import 'package:geomag/geomag.dart';
 import 'package:intl/intl.dart';
 
+import '../../app/components/vaktija_button.dart';
 import '../../app/components/vaktija_dialog.dart';
-import '../../app/components/vaktija_ornaments.dart';
+import '../../app/components/vaktija_expandable_tile.dart';
+import '../../app/components/vaktija_page_heading.dart';
+import '../../app/components/vaktija_section_heading.dart';
 import '../../app/vaktija_palette.dart';
 import '../prayer_times/timetable.dart';
 import 'qibla_calibration.dart';
@@ -71,7 +74,6 @@ class _QiblaPageState extends State<QiblaPage> {
     heading: null as double?,
   ));
   final _filter = QiblaHeading();
-  final _faqStorage = PageStorageBucket();
   final _time = Stopwatch()..start();
   late final AppLifecycleListener _lifecycle;
 
@@ -419,27 +421,28 @@ class _QiblaPageState extends State<QiblaPage> {
             ),
             sliver: SliverList.list(
               children: [
-                _heading(colors),
+                VaktijaPageHeading(
+                  title: _label('qiblaSectionTitle'),
+                  backLabel: _label('qiblaBackToTimes'),
+                  onBack: widget.onBack,
+                  description: _label('qiblaTileSubtitle'),
+                ),
                 const SizedBox(height: 20),
                 _scene(colors),
                 const SizedBox(height: 24),
                 Divider(color: colors.border, height: 1),
                 const SizedBox(height: 20),
-                Text(
-                  _label('qiblaFaqTitle').toUpperCase(),
-                  style: TextStyle(
-                    color: colors.muted,
-                    fontSize: 9,
-                    letterSpacing: .8,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+                VaktijaSectionHeading(title: _label('qiblaFaqTitle')),
                 const SizedBox(height: 8),
                 for (final (index, item)
                     in qiblaCopy[widget.language]!.faq.indexed)
-                  PageStorage(
-                    bucket: _faqStorage,
-                    child: _faqItem(colors, index, item.question, item.answer),
+                  Padding(
+                    padding: EdgeInsets.only(top: index == 0 ? 0 : 10),
+                    child: VaktijaExpandableTile(
+                      key: PageStorageKey('qibla-faq-$index'),
+                      title: item.question,
+                      child: Text(item.answer),
+                    ),
                   ),
               ],
             ),
@@ -462,46 +465,6 @@ class _QiblaPageState extends State<QiblaPage> {
     fontSize: 11,
     letterSpacing: 1.7,
     fontWeight: FontWeight.w700,
-  );
-
-  Widget _heading(VaktijaPalette colors) => Stack(
-    children: [
-      Positioned(
-        top: 0,
-        left: 0,
-        child: IconButton(
-          tooltip: _label('qiblaBackToTimes'),
-          onPressed: widget.onBack,
-          color: colors.secondary,
-          icon: const Icon(Icons.arrow_back, size: 20),
-        ),
-      ),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 48),
-        child: Column(
-          children: [
-            Center(
-              child: Semantics(
-                header: true,
-                child: Text(
-                  _label('qiblaSectionTitle'),
-                  textAlign: TextAlign.center,
-                  style: _displayText(colors.heroText, 36),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            const VaktijaDivider(width: 120),
-            const SizedBox(height: 12),
-            Text(
-              _label('qiblaTileSubtitle'),
-              textAlign: TextAlign.center,
-              style: TextStyle(color: colors.secondary, fontSize: 14),
-            ),
-          ],
-        ),
-      ),
-    ],
   );
 
   Widget _scene(VaktijaPalette colors) {
@@ -549,15 +512,14 @@ class _QiblaPageState extends State<QiblaPage> {
                     _locationPanel(colors),
                     const SizedBox(height: 24),
                     if (_supported) ...[
-                      _action(
-                        colors,
-                        Icons.explore_outlined,
-                        _label(
+                      VaktijaButton(
+                        icon: Icons.explore_outlined,
+                        label: _label(
                           _startRequested
                               ? 'qiblaRecalibrate'
                               : 'qiblaEnableCompass',
                         ).toUpperCase(),
-                        _showCalibration,
+                        onPressed: _showCalibration,
                         pill: true,
                       ),
                       const SizedBox(height: 12),
@@ -579,15 +541,14 @@ class _QiblaPageState extends State<QiblaPage> {
         ? widget.city.name
         : _label('qiblaLocationGps');
     final gps = _mobile
-        ? _action(
-            colors,
-            Icons.my_location,
-            _label(
+        ? VaktijaButton(
+            icon: Icons.my_location,
+            label: _label(
               location == null && !_locating
                   ? 'qiblaLocationGps'
                   : 'qiblaUseCity',
             ),
-            _toggleLocation,
+            onPressed: _toggleLocation,
           )
         : null;
     final title = Text(cityName, style: _displayText(colors.heroText, 28));
@@ -708,40 +669,6 @@ class _QiblaPageState extends State<QiblaPage> {
             fontWeight: FontWeight.w600,
           ),
         ),
-      ],
-    ),
-  );
-
-  Widget _action(
-    VaktijaPalette colors,
-    IconData icon,
-    String text,
-    VoidCallback onTap, {
-    bool pill = false,
-  }) => OutlinedButton(
-    onPressed: onTap,
-    style: OutlinedButton.styleFrom(
-      foregroundColor: pill ? colors.heroGold : colors.heroText,
-      backgroundColor: pill ? colors.sky : null,
-      minimumSize: const Size(0, 46),
-      padding: EdgeInsets.symmetric(horizontal: pill ? 18 : 10, vertical: 8),
-      side: BorderSide(color: colors.heroGold.withValues(alpha: pill ? 1 : .5)),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(pill ? 99 : 10),
-      ),
-      textStyle: TextStyle(
-        fontSize: pill ? 13 : 14,
-        letterSpacing: pill ? 1 : 0,
-        fontWeight: FontWeight.w700,
-      ),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(icon, size: 20),
-        const SizedBox(width: 6),
-        Flexible(child: Text(text, textAlign: TextAlign.center)),
       ],
     ),
   );
@@ -897,49 +824,6 @@ class _QiblaPageState extends State<QiblaPage> {
           label: Text(_label('qiblaCalibrateDone')),
         ),
       ],
-    );
-  }
-
-  Widget _faqItem(
-    VaktijaPalette colors,
-    int index,
-    String question,
-    String answer,
-  ) {
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(12),
-      side: BorderSide(color: colors.border),
-    );
-    return Padding(
-      padding: EdgeInsets.only(top: index == 0 ? 0 : 10),
-      child: ExpansionTile(
-        key: PageStorageKey<int>(index),
-        backgroundColor: colors.panel,
-        collapsedBackgroundColor: colors.panel,
-        shape: shape,
-        collapsedShape: shape,
-        textColor: colors.text,
-        collapsedTextColor: colors.text,
-        iconColor: colors.secondary,
-        collapsedIconColor: colors.secondary,
-        tilePadding: const EdgeInsets.symmetric(horizontal: 17, vertical: 3),
-        childrenPadding: const EdgeInsets.fromLTRB(17, 0, 17, 16),
-        expandedCrossAxisAlignment: CrossAxisAlignment.start,
-        title: Text(
-          question,
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-        ),
-        children: [
-          Text(
-            answer,
-            style: TextStyle(
-              color: colors.secondary,
-              fontSize: 16,
-              height: 1.55,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
