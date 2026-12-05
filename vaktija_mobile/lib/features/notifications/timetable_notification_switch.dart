@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../app/vaktija_card.dart';
 import '../../app/vaktija_color_picker.dart';
 import '../../app/vaktija_palette.dart';
 import '../../app/vaktija_switch_tile.dart';
@@ -168,12 +169,8 @@ class TimetableNotificationSwitch extends StatelessWidget {
     listenable: controller,
     builder: (context, _) {
       final colors = VaktijaPalette.of(context);
-      return Material(
-        color: colors.panel,
-        shape: RoundedRectangleBorder(
-          side: BorderSide(color: colors.border),
-          borderRadius: BorderRadius.circular(20),
-        ),
+      return VaktijaCard(
+        padding: EdgeInsets.zero,
         child: VaktijaSwitchTile(
           key: const ValueKey('timetable-notification'),
           title: _copy('Vaktija u obavijestima', 'Vaktija in notifications'),

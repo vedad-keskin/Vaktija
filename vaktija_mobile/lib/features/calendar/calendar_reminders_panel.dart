@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../app/vaktija_card.dart';
 import '../../app/vaktija_palette.dart';
 import '../prayer_times/prayer_reminder_card.dart';
 import '../prayer_times/prayer_reminder_controller.dart';
@@ -33,60 +34,52 @@ class CalendarRemindersPanel extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Material(
-            color: colors.panel,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-              side: BorderSide(color: colors.border),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      const Expanded(child: SizedBox.shrink()),
-                      for (final reminder in CalendarReminder.values)
-                        SizedBox(
-                          width: 68,
-                          height: 18,
-                          child: Center(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                reminder.label(controller.labels.bosnian),
-                                style: TextStyle(
-                                  color: colors.muted,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                ),
+          VaktijaCard(
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    const Expanded(child: SizedBox.shrink()),
+                    for (final reminder in CalendarReminder.values)
+                      SizedBox(
+                        width: 68,
+                        height: 18,
+                        child: Center(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              reminder.label(controller.labels.bosnian),
+                              style: TextStyle(
+                                color: colors.muted,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
                         ),
-                    ],
-                  ),
-                  for (final kind in OccasionKind.values) ...[
-                    Divider(height: 1, thickness: 1, color: colors.border),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            kind.title(controller.labels.bosnian),
-                            style: TextStyle(
-                              color: colors.text,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                            ),
+                      ),
+                  ],
+                ),
+                for (final kind in OccasionKind.values) ...[
+                  Divider(height: 1, thickness: 1, color: colors.border),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          kind.title(controller.labels.bosnian),
+                          style: TextStyle(
+                            color: colors.text,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                        for (final reminder in CalendarReminder.values)
-                          _bell(context, kind, reminder),
-                      ],
-                    ),
-                  ],
+                      ),
+                      for (final reminder in CalendarReminder.values)
+                        _bell(context, kind, reminder),
+                    ],
+                  ),
                 ],
-              ),
+              ],
             ),
           ),
           const SizedBox(height: 8),

@@ -5,7 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/vaktija_action_tile.dart';
-import '../../app/vaktija_ornaments.dart';
+import '../../app/vaktija_card.dart';
+import '../../app/vaktija_page_heading.dart';
 import '../../app/vaktija_palette.dart';
 import '../../app/vaktija_switch_tile.dart';
 import '../calendar/calendar_reminders_panel.dart';
@@ -184,9 +185,20 @@ class _NotificationsPageState extends State<NotificationsPage>
                 padding: EdgeInsets.fromLTRB(gutter, 22, gutter, 32),
                 sliver: SliverList.list(
                   children: [
-                    _heading(colors),
+                    VaktijaPageHeading(
+                      title: _copy('Obavijesti', 'Notifications'),
+                      backLabel: _copy(
+                        'Nazad na vaktiju',
+                        'Back to prayer times',
+                      ),
+                      onBack: widget.onBack,
+                      description: _copy(
+                        'Odaberite kada želite podsjetnik.',
+                        'Choose when you want a reminder.',
+                      ),
+                    ),
                     const SizedBox(height: 22),
-                    _soundPanel(colors),
+                    _soundPanel(),
                     if (_controller.supported) ...[
                       const SizedBox(height: 12),
                       _pause(colors),
@@ -203,9 +215,8 @@ class _NotificationsPageState extends State<NotificationsPage>
                       future: _controller.times,
                       builder: (context, snapshot) {
                         if (_controller.method == null || snapshot.hasError) {
-                          return _panel(
-                            colors,
-                            Column(
+                          return VaktijaCard(
+                            child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
@@ -260,63 +271,6 @@ class _NotificationsPageState extends State<NotificationsPage>
     },
   );
 
-  Widget _heading(VaktijaPalette colors) {
-    final title = Semantics(
-      header: true,
-      child: Text(
-        _copy('Obavijesti', 'Notifications'),
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          fontFamily: 'Cormorant Garamond',
-          fontSize: 36,
-          fontWeight: FontWeight.w600,
-          height: 1.1,
-          color: colors.heroText,
-        ),
-      ),
-    );
-    final back = Align(
-      alignment: Alignment.centerLeft,
-      child: IconButton(
-        tooltip: _copy('Nazad na vaktiju', 'Back to prayer times'),
-        onPressed: widget.onBack,
-        color: colors.secondary,
-        icon: const Icon(Icons.arrow_back_rounded, size: 22),
-      ),
-    );
-    final largeText = MediaQuery.textScalerOf(context).scale(36) > 48;
-    return Column(
-      children: [
-        if (largeText) ...[
-          back,
-          FittedBox(fit: BoxFit.scaleDown, child: title),
-        ] else
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 48),
-                child: title,
-              ),
-              back,
-            ],
-          ),
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 12),
-          child: VaktijaDivider(width: 140),
-        ),
-        Text(
-          _copy(
-            'Odaberite kada želite podsjetnik.',
-            'Choose when you want a reminder.',
-          ),
-          textAlign: TextAlign.center,
-          style: TextStyle(color: colors.secondary, fontSize: 14),
-        ),
-      ],
-    );
-  }
-
   Widget _section(VaktijaPalette colors, String label) => Text(
     label.toUpperCase(),
     style: TextStyle(
@@ -327,27 +281,9 @@ class _NotificationsPageState extends State<NotificationsPage>
     ),
   );
 
-  Widget _panel(
-    VaktijaPalette colors,
-    Widget child, {
-    Key? key,
-    EdgeInsetsGeometry padding = const EdgeInsets.all(16),
-  }) {
-    final shape = RoundedRectangleBorder(
-      side: BorderSide(color: colors.border),
-      borderRadius: BorderRadius.circular(20),
-    );
-    return Material(
-      key: key,
-      color: colors.panel,
-      shape: shape,
-      child: Padding(padding: padding, child: child),
-    );
-  }
-
-  Widget _pause(VaktijaPalette colors) => _panel(
-    colors,
-    Column(
+  Widget _pause(VaktijaPalette colors) => VaktijaCard(
+    padding: EdgeInsets.zero,
+    child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         VaktijaSwitchTile(
@@ -367,47 +303,46 @@ class _NotificationsPageState extends State<NotificationsPage>
           ),
       ],
     ),
-    padding: EdgeInsets.zero,
   );
 
-  Widget _reminders(VaktijaPalette colors, List<PrayerTime> times) => _panel(
-    colors,
-    Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: Row(
-            children: [
-              const Expanded(child: SizedBox.shrink()),
-              for (final reminder in PrayerReminder.values)
-                _bellSlot(
-                  height: 18,
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      reminder == PrayerReminder.onTime
-                          ? _copy('U vrijeme', 'At time')
-                          : reminder.label(_controller.labels),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: colors.muted,
-                        fontSize: 11,
-                        height: 1.1,
-                        fontWeight: FontWeight.w700,
+  Widget _reminders(VaktijaPalette colors, List<PrayerTime> times) =>
+      VaktijaCard(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(
+                children: [
+                  const Expanded(child: SizedBox.shrink()),
+                  for (final reminder in PrayerReminder.values)
+                    _bellSlot(
+                      height: 18,
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          reminder == PrayerReminder.onTime
+                              ? _copy('U vrijeme', 'At time')
+                              : reminder.label(_controller.labels),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: colors.muted,
+                            fontSize: 11,
+                            height: 1.1,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
+                ],
+              ),
+            ),
+            for (final time in times) ...[
+              Divider(height: 1, thickness: 1, color: colors.border),
+              _prayer(time),
             ],
-          ),
+          ],
         ),
-        for (final time in times) ...[
-          Divider(height: 1, thickness: 1, color: colors.border),
-          _prayer(time),
-        ],
-      ],
-    ),
-  );
+      );
 
   Widget _prayer(PrayerTime time) {
     final name = _controller.labels.prayer(time);
@@ -471,7 +406,7 @@ class _NotificationsPageState extends State<NotificationsPage>
     child: Center(child: child),
   );
 
-  Widget _soundPanel(VaktijaPalette colors) {
+  Widget _soundPanel() {
     final detail = !_controller.supported
         ? _copy(
             'Postavke zvuka su dostupne na Androidu.',
@@ -497,9 +432,9 @@ class _NotificationsPageState extends State<NotificationsPage>
         'Promijeni zvuk i vibraciju',
         'Change sound and vibration',
       ),
-      child: _panel(
-        colors,
-        VaktijaActionTile(
+      child: VaktijaCard(
+        padding: EdgeInsets.zero,
+        child: VaktijaActionTile(
           title:
               _sound?['name'] as String? ??
               _copy('Sistemski zvuk', 'System sound'),
@@ -508,7 +443,6 @@ class _NotificationsPageState extends State<NotificationsPage>
           trailingIcon: Icons.tune_rounded,
           onTap: _controller.supported ? _changeSound : null,
         ),
-        padding: EdgeInsets.zero,
       ),
     );
   }
