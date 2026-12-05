@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../app/components/vaktija_ornaments.dart';
 import '../../app/components/vaktija_button.dart';
 import '../../app/components/vaktija_dialog.dart';
+import '../../app/components/vaktija_source_link.dart';
 import '../../app/vaktija_palette.dart';
 import 'dua_catalog.dart';
 
@@ -319,39 +320,10 @@ class DuaCard extends StatelessWidget {
       child: Column(
         children: [
           Divider(height: 1, color: colors.border),
-          Semantics(
-            link: true,
-            child: InkWell(
-              onTap: open,
-              onLongPress: () => _copy(context, source.copyText(language)),
-              borderRadius: BorderRadius.circular(8),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 44),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 10,
-                    horizontal: 5,
-                  ),
-                  child: Wrap(
-                    alignment: WrapAlignment.center,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 6,
-                    children: [
-                      Text(
-                        '${labels['duasSource']} · ${source.reference[language]}',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: colors.muted, fontSize: 13),
-                      ),
-                      Icon(
-                        Icons.open_in_new_rounded,
-                        size: 14,
-                        color: colors.muted,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+          VaktijaSourceLink(
+            label: '${labels['duasSource']} · ${source.reference[language]}',
+            onTap: open,
+            onLongPress: () => _copy(context, source.copyText(language)),
           ),
         ],
       ),

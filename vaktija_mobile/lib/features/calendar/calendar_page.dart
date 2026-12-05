@@ -8,6 +8,7 @@ import '../../app/method_choice.dart';
 import '../../app/components/vaktija_button.dart';
 import '../../app/components/vaktija_card.dart';
 import '../../app/components/vaktija_footer_text.dart';
+import '../../app/components/vaktija_source_link.dart';
 import '../../app/components/vaktija_table.dart';
 import '../../app/components/vaktija_legend_item.dart';
 import '../../app/components/vaktija_dialog.dart';
@@ -975,29 +976,16 @@ class _CalendarPageState extends State<CalendarPage>
   Widget _occasionSources(List<(String, String)> sources) {
     final colors = VaktijaPalette.of(context);
     final style = TextStyle(color: colors.muted, fontSize: 11);
-    Widget link(String reference, String url) => Semantics(
-      link: true,
-      child: InkWell(
-        onTap: () async {
-          try {
-            await launchUrl(
-              Uri.parse(url),
-              mode: LaunchMode.externalApplication,
-            );
-          } catch (_) {
-            // Leave the reference visible when no browser can open it.
-          }
-        },
-        borderRadius: BorderRadius.circular(6),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(reference, style: style),
-            const SizedBox(width: 2),
-            Icon(Icons.open_in_new_rounded, size: 12, color: colors.muted),
-          ],
-        ),
-      ),
+    Widget link(String reference, String url) => VaktijaSourceLink(
+      label: reference,
+      compact: true,
+      onTap: () async {
+        try {
+          await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+        } catch (_) {
+          // Leave the reference visible when no browser can open it.
+        }
+      },
     );
     Widget dot() => Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6),

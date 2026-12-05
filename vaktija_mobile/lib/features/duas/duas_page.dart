@@ -8,6 +8,7 @@ import '../../app/components/vaktija_button.dart';
 import '../../app/components/vaktija_page_heading.dart';
 import '../../app/components/vaktija_card.dart';
 import '../../app/components/vaktija_search_field.dart';
+import '../../app/components/vaktija_filter_chip.dart';
 import '../../app/vaktija_palette.dart';
 import 'dua_card.dart';
 import 'dua_catalog.dart';
@@ -37,11 +38,6 @@ class DuasPage extends StatefulWidget {
 
 class _DuasPageState extends State<DuasPage> {
   static const _pageSize = 10;
-  static const _pillTextStyle = TextStyle(
-    fontSize: 14,
-    fontWeight: FontWeight.w600,
-  );
-
   final _query = TextEditingController();
   final _searchFocus = FocusNode();
   late final Set<String> _saved;
@@ -174,7 +170,7 @@ class _DuasPageState extends State<DuasPage> {
                 onChanged: (_) => setState(() => _visibleCount = _pageSize),
               ),
               const SizedBox(height: 10),
-              _filters(context, catalog, labels, colors, category),
+              _filters(context, catalog, labels, category),
             ],
           ),
         ),
@@ -218,7 +214,6 @@ class _DuasPageState extends State<DuasPage> {
     BuildContext context,
     DuaCatalog catalog,
     DuaLabels labels,
-    VaktijaPalette colors,
     DuaCategory? category,
   ) {
     final textScaler = MediaQuery.textScalerOf(context);
@@ -233,7 +228,7 @@ class _DuasPageState extends State<DuasPage> {
       (width, label) =>
           width +
           TextPainter.computeWidth(
-            text: TextSpan(text: label, style: _pillTextStyle),
+            text: TextSpan(text: label, style: VaktijaFilterChip.textStyle),
             textDirection: direction,
             textScaler: textScaler,
             maxLines: 1,
@@ -244,61 +239,34 @@ class _DuasPageState extends State<DuasPage> {
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 180);
-    final all = _pill(
-      colors,
-      active: _scope == 'all',
+    final all = VaktijaFilterChip(
+      label: allLabel,
+      selected: _scope == 'all',
       onPressed: () => _showScope('all'),
-      child: Text(allLabel),
     );
-    final saved = _pill(
-      colors,
-      active: _scope == 'saved',
+    final saved = VaktijaFilterChip(
+      selected: _scope == 'saved',
       onPressed: () => _showScope('saved'),
-      child: Semantics(
-        label: '${labels['duasSaved']}, ${_saved.length}',
-        excludeSemantics: true,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              _scope == 'saved'
-                  ? Icons.bookmark_rounded
-                  : Icons.bookmark_border_rounded,
-              size: 17,
-            ),
-            const SizedBox(width: 8),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.surface,
-                shape: BoxShape.circle,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                child: Text(savedCount, style: TextStyle(color: colors.gold)),
-              ),
-            ),
-          ],
-        ),
-      ),
+      semanticLabel: '${labels['duasSaved']}, ${_saved.length}',
+      icon: _scope == 'saved'
+          ? Icons.bookmark_rounded
+          : Icons.bookmark_border_rounded,
+      count: _saved.length,
     );
     final categories = Semantics(
       expanded: _categoriesOpen,
-      child: _pill(
-        colors,
-        active: category != null,
+      child: VaktijaFilterChip(
+        label: categoryName,
+        selected: category != null,
+        expandLabel: true,
         onPressed: () {
           _searchFocus.unfocus();
           setState(() => _categoriesOpen = !_categoriesOpen);
         },
-        child: Row(
-          children: [
-            Expanded(child: Text(categoryName, textAlign: TextAlign.center)),
-            AnimatedRotation(
-              turns: _categoriesOpen ? .5 : 0,
-              duration: duration,
-              child: const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
-            ),
-          ],
+        trailing: AnimatedRotation(
+          turns: _categoriesOpen ? .5 : 0,
+          duration: duration,
+          child: const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
         ),
       ),
     );
@@ -345,11 +313,10 @@ class _DuasPageState extends State<DuasPage> {
                         for (final category in catalog.orderedCategories(
                           _language,
                         ))
-                          _pill(
-                            colors,
-                            active: _scope == category.id,
+                          VaktijaFilterChip(
+                            selected: _scope == category.id,
                             onPressed: () => _showScope(category.id),
-                            child: Text(category.label[_language]!),
+                            label: category.label[_language]!,
                           ),
                       ],
                     ),
@@ -410,27 +377,4 @@ class _DuasPageState extends State<DuasPage> {
           ],
         ),
       );
-
-  Widget _pill(
-    VaktijaPalette colors, {
-    required Widget child,
-    required VoidCallback onPressed,
-    bool active = false,
-  }) => Semantics(
-    selected: active,
-    child: TextButton(
-      onPressed: onPressed,
-      style: TextButton.styleFrom(
-        minimumSize: const Size(0, 44),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        backgroundColor: active ? colors.selected : colors.panel,
-        foregroundColor: active ? colors.text : colors.secondary,
-        side: BorderSide(color: active ? colors.gold : colors.border),
-        shape: const StadiumBorder(),
-        textStyle: _pillTextStyle,
-      ),
-      child: child,
-    ),
-  );
 }
