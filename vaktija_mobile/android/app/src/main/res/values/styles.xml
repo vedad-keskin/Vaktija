@@ -39,7 +39,7 @@
     <color name="widget_gold_button">#856020</color>
     <color name="widget_gold_button_text">#FAF7ED</color>
 
-    <style name="WidgetGoldButton" parent="@android:style/Widget.Material.Button">
+    <style name="VaktijaGoldButton" parent="@android:style/Widget.Material.Button">
         <item name="android:background">@drawable/widget_gold_button</item>
         <item name="android:backgroundTint">@color/widget_gold_button</item>
         <item name="android:textColor">@color/widget_gold_button_text</item>
@@ -49,7 +49,7 @@
         <item name="android:elevation">0dp</item>
     </style>
 
-    <style name="CountdownRadioOption" parent="@android:style/Widget.Material.CompoundButton.RadioButton">
+    <style name="VaktijaRadioOptionTile" parent="@android:style/Widget.Material.CompoundButton.RadioButton">
         <item name="android:background">@null</item>
         <item name="android:button">@null</item>
         <item name="android:drawableEnd">?android:attr/listChoiceIndicatorSingle</item>
@@ -58,5 +58,23 @@
         <item name="android:gravity">center_vertical</item>
         <item name="android:minHeight">56dp</item>
         <item name="android:textColor">@color/countdown_option_text</item>
+    </style>
+    <color name="vaktija_settings_heading">#123D33</color>
+    <color name="vaktija_settings_muted">#5D695E</color>
+    <color name="vaktija_switch_off">#DDE5DF</color>
+    <color name="vaktija_switch_outline">#727970</color>
+    <color name="vaktija_switch_on_thumb">#FFFFFF</color>
+
+    <style name="VaktijaSettingsCard">
+        <item name="android:background">@drawable/countdown_settings_card</item>
+        <item name="android:padding">16dp</item>
+    </style>
+    <style name="VaktijaSectionHeading">
+        <item name="android:textSize">10sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:letterSpacing">0.08</item>
+        <item name="android:textColor">@color/vaktija_settings_muted</item>
+        <item name="android:accessibilityHeading">true</item>
     </style>
 </resources>

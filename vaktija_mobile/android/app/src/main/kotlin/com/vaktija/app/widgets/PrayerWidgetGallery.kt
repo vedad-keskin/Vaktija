@@ -109,17 +109,6 @@ internal object PrayerWidgetGallery {
                         layout.name to bytes
                     })
                 }
-                "customize" -> {
-                    val layout = PrayerWidgetLayout.entries.firstOrNull { it.name == call.arguments }
-                        ?: throw IllegalArgumentException("Unknown widget layout")
-                    if (!canPin(activity)) {
-                        result.success(false)
-                    } else {
-                        activity.startActivity(Intent(activity, CountdownSettingsActivity::class.java)
-                            .putExtra(extraLayout, layout.name))
-                        result.success(true)
-                    }
-                }
                 else -> result.notImplemented()
             }
         } catch (error: Exception) {

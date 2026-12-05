@@ -11,7 +11,7 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingEnd="16dp">
+        android:paddingEnd="0dp">
 
         <ImageButton
             android:id="@+id/widget_countdown_back"
@@ -64,22 +64,17 @@
             </FrameLayout>
 
             <LinearLayout
+                style="@style/VaktijaSettingsCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:background="@drawable/countdown_settings_card"
-                android:orientation="vertical"
-                android:paddingStart="18dp"
-                android:paddingTop="14dp"
-                android:paddingEnd="18dp"
-                android:paddingBottom="6dp">
+                android:orientation="vertical">
 
                 <TextView
+                    style="@style/VaktijaSectionHeading"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/widget_countdown_appearance"
-                    android:textAppearance="@android:style/TextAppearance.Material.Body1"
-                    android:textColor="?android:attr/textColorSecondary" />
+                    android:text="@string/widget_countdown_appearance" />
 
                 <RadioGroup
                     android:id="@+id/widget_countdown_theme_options"
@@ -90,7 +85,7 @@
 
                     <RadioButton
                         android:id="@+id/widget_countdown_theme_system"
-                        style="@style/CountdownRadioOption"
+                        style="@style/VaktijaRadioOptionTile"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:saveEnabled="false"
@@ -98,7 +93,7 @@
 
                     <RadioButton
                         android:id="@+id/widget_countdown_theme_light"
-                        style="@style/CountdownRadioOption"
+                        style="@style/VaktijaRadioOptionTile"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:saveEnabled="false"
@@ -106,7 +101,7 @@
 
                     <RadioButton
                         android:id="@+id/widget_countdown_theme_dark"
-                        style="@style/CountdownRadioOption"
+                        style="@style/VaktijaRadioOptionTile"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:saveEnabled="false"
@@ -123,6 +118,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
+                        android:id="@+id/widget_countdown_transparency_label"
                         android:labelFor="@+id/widget_countdown_transparency"
                         android:text="@string/widget_countdown_transparency"
                         android:textAppearance="@android:style/TextAppearance.Material.Body1"
@@ -149,23 +145,18 @@
             </LinearLayout>
 
             <LinearLayout
+                style="@style/VaktijaSettingsCard"
                 android:id="@+id/widget_countdown_ring_card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:background="@drawable/countdown_settings_card"
-                android:orientation="vertical"
-                android:paddingStart="18dp"
-                android:paddingTop="14dp"
-                android:paddingEnd="18dp"
-                android:paddingBottom="6dp">
+                android:orientation="vertical">
 
                 <TextView
+                    style="@style/VaktijaSectionHeading"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/widget_countdown_ring"
-                    android:textAppearance="@android:style/TextAppearance.Material.Body1"
-                    android:textColor="?android:attr/textColorSecondary" />
+                    android:text="@string/widget_countdown_ring" />
 
                 <RadioGroup
                     android:id="@+id/widget_countdown_ring_modes"
@@ -176,7 +167,7 @@
 
                     <RadioButton
                         android:id="@+id/widget_countdown_ring_solid"
-                        style="@style/CountdownRadioOption"
+                        style="@style/VaktijaRadioOptionTile"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:saveEnabled="false"
@@ -193,7 +184,7 @@
 
                     <RadioButton
                         android:id="@+id/widget_countdown_ring_time_based"
-                        style="@style/CountdownRadioOption"
+                        style="@style/VaktijaRadioOptionTile"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:saveEnabled="false"
@@ -209,23 +200,18 @@
             </LinearLayout>
 
             <LinearLayout
+                style="@style/VaktijaSettingsCard"
                 android:id="@+id/widget_ring_thickness_card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:background="@drawable/countdown_settings_card"
-                android:orientation="vertical"
-                android:paddingStart="18dp"
-                android:paddingTop="14dp"
-                android:paddingEnd="18dp"
-                android:paddingBottom="14dp">
+                android:orientation="vertical">
 
                 <TextView
+                    style="@style/VaktijaSectionHeading"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/widget_ring_thickness"
-                    android:textAppearance="@android:style/TextAppearance.Material.Body1"
-                    android:textColor="?android:attr/textColorSecondary" />
+                    android:text="@string/widget_ring_thickness" />
                 <RadioGroup
                     android:id="@+id/widget_ring_thickness"
                     android:layout_width="match_parent"
@@ -236,23 +222,18 @@
             </LinearLayout>
 
             <LinearLayout
+                style="@style/VaktijaSettingsCard"
                 android:id="@+id/widget_countdown_display_card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:background="@drawable/countdown_settings_card"
-                android:orientation="vertical"
-                android:paddingStart="18dp"
-                android:paddingTop="14dp"
-                android:paddingEnd="18dp"
-                android:paddingBottom="6dp">
+                android:orientation="vertical">
 
                 <TextView
+                    style="@style/VaktijaSectionHeading"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/widget_countdown_display"
-                    android:textAppearance="@android:style/TextAppearance.Material.Body1"
-                    android:textColor="?android:attr/textColorSecondary" />
+                    android:text="@string/widget_countdown_display" />
 
                 <Switch
                     android:id="@+id/widget_countdown_show_prayer_time"
@@ -377,24 +358,19 @@
             </LinearLayout>
 
             <LinearLayout
+                style="@style/VaktijaSettingsCard"
                 android:id="@+id/widget_updates_card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:background="@drawable/countdown_settings_card"
                 android:orientation="vertical"
-                android:paddingStart="18dp"
-                android:paddingTop="14dp"
-                android:paddingEnd="18dp"
-                android:paddingBottom="16dp"
                 android:visibility="gone">
 
                 <TextView
+                    style="@style/VaktijaSectionHeading"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/widget_updates_title"
-                    android:textAppearance="@android:style/TextAppearance.Material.Body1"
-                    android:textColor="?android:attr/textColorSecondary" />
+                    android:text="@string/widget_updates_title" />
 
                 <Switch
                     android:id="@+id/widget_precise_updates"
@@ -410,6 +386,7 @@
                     android:textColor="@color/countdown_option_text" />
 
                 <TextView
+                    android:id="@+id/widget_precise_updates_info"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/widget_precise_updates_info"
@@ -421,7 +398,7 @@
     </ScrollView>
     <Button
         android:id="@+id/widget_add_to_home"
-        style="@style/WidgetGoldButton"
+        style="@style/VaktijaGoldButton"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_margin="16dp"

@@ -9,7 +9,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.drawable.BitmapDrawable
-import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -22,6 +21,7 @@ import android.transition.TransitionSet
 import android.util.SizeF
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.RadioButton
@@ -34,6 +34,8 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
 import com.vaktija.app.R
+import com.vaktija.app.components.VaktijaSettingsControls
+import com.vaktija.app.components.VaktijaSettingsUi
 import es.antonborri.home_widget.HomeWidgetPlugin
 import io.flutter.plugins.sharedpreferences.SHARED_PREFERENCES_NAME
 import java.text.NumberFormat
@@ -104,10 +106,57 @@ class CountdownSettingsActivity : Activity() {
         var refreshRingSamples: (() -> Unit)? = null
 
         setContentView(R.layout.prayer_countdown_settings)
+        val settingsContent = findViewById<ViewGroup>(R.id.widget_countdown_settings_content)
+        for (index in 0 until settingsContent.childCount) {
+            val card = settingsContent.getChildAt(index)
+            if (card is LinearLayout) VaktijaSettingsControls.sectionCard(card)
+        }
+        VaktijaSettingsUi.pageHeading(
+            findViewById(R.id.widget_countdown_toolbar),
+            findViewById(R.id.widget_countdown_settings_title),
+            findViewById(R.id.widget_countdown_back),
+        )
+        val subtitles = mapOf(
+            R.id.widget_countdown_show_prayer_time to R.id.widget_countdown_display_size_note,
+            R.id.widget_countdown_show_prayer_icon to R.id.widget_timetable_pictures_info,
+            R.id.widget_timetable_include_night_times to R.id.widget_timetable_night_times_info,
+            R.id.widget_precise_updates to R.id.widget_precise_updates_info,
+        )
+        val expandedOptions = mapOf(
+            R.id.widget_timetable_highlight_current to R.id.widget_timetable_highlight_current_colors,
+            R.id.widget_timetable_highlight_next to R.id.widget_timetable_highlight_colors,
+        )
+        for (switchId in subtitles.keys + expandedOptions.keys + R.id.widget_timetable_show_app_logo) {
+            VaktijaSettingsUi.switchTile(
+                findViewById(switchId),
+                subtitles[switchId]?.let { findViewById(it) },
+                expandedOptions[switchId]?.let { findViewById(it) },
+            )
+        }
+        for (id in subtitles.values) VaktijaSettingsControls.footer(findViewById(id))
+        for (id in listOf(R.id.widget_countdown_theme_system, R.id.widget_countdown_theme_light,
+            R.id.widget_countdown_theme_dark, R.id.widget_countdown_ring_solid, R.id.widget_countdown_ring_time_based)) {
+            VaktijaSettingsControls.radioTile(findViewById(id))
+        }
+        VaktijaSettingsControls.goldButton(findViewById(R.id.widget_add_to_home))
+        VaktijaSettingsControls.sliderTile(
+            findViewById(R.id.widget_countdown_transparency_label),
+            findViewById(R.id.widget_countdown_transparency_value),
+            findViewById(R.id.widget_countdown_transparency),
+        )
+        fun fillColors(group: RadioGroup, selected: CountdownRingColor, pick: (CountdownRingColor) -> Unit) {
+            val options = CountdownRingColor.entries.map { color ->
+                VaktijaSettingsControls.ColorOption(
+                    getString(if (color == CountdownRingColor.SYSTEM) R.string.widget_countdown_ring_auto else color.label),
+                    color.resolve(this),
+                )
+            }
+            VaktijaSettingsControls.colorPicker(group, options, CountdownRingColor.entries.indexOf(selected)) {
+                pick(CountdownRingColor.entries[it])
+            }
+        }
         findViewById<View>(R.id.widget_countdown_back).setOnClickListener { finish() }
         findViewById<TextView>(R.id.widget_countdown_settings_title).apply {
-            typeface = Typeface.createFromAsset(assets, "flutter_assets/assets/fonts/cormorant-garamond-600.ttf")
-            textSize = 28f
             if (draft) setText(when (layout) {
                 PrayerWidgetLayout.LIST -> R.string.widget_list_name
                 PrayerWidgetLayout.GRID -> R.string.widget_grid_name
@@ -243,7 +292,7 @@ class CountdownSettingsActivity : Activity() {
 
         fun animateOptions() {
             TransitionManager.beginDelayedTransition(
-                findViewById(R.id.widget_countdown_settings_content),
+                settingsContent,
                 AutoTransition().apply {
                     duration = 180L
                     setOrdering(TransitionSet.ORDERING_TOGETHER)
@@ -302,46 +351,24 @@ class CountdownSettingsActivity : Activity() {
             }
             val currentColors = findViewById<RadioGroup>(R.id.widget_timetable_highlight_current_colors)
             val nextColors = findViewById<RadioGroup>(R.id.widget_timetable_highlight_colors)
-            fun showHighlightColors() {
-                currentColors.visibility = if (appearance.highlightCurrent) View.VISIBLE else View.GONE
-                nextColors.visibility = if (appearance.highlightNext) View.VISIBLE else View.GONE
-            }
-            fun RadioGroup.fill(selected: CountdownRingColor, pick: (CountdownRingColor) -> CountdownAppearance) {
-                for (color in CountdownRingColor.entries) {
-                    addView(RadioButton(this@CountdownSettingsActivity).apply {
-                        this.id = View.generateViewId()
-                        isSaveEnabled = false
-                        buttonDrawable = null
-                        val label = getString(if (color == CountdownRingColor.SYSTEM) R.string.widget_countdown_ring_auto else color.label)
-                        showRing(label, color, 1f)
-                        contentDescription = getString(color.label)
-                        setBackgroundResource(R.drawable.countdown_ring_swatch_selection)
-                        isChecked = color == selected
-                        setOnClickListener { changeAppearance(pick(color)) }
-                    }, RadioGroup.LayoutParams(0, RadioGroup.LayoutParams.MATCH_PARENT, 1f))
-                }
-            }
             findViewById<Switch>(R.id.widget_timetable_highlight_current).apply {
                 visibility = View.VISIBLE
-                isChecked = appearance.highlightCurrent
-                setOnCheckedChangeListener { _, checked ->
+                VaktijaSettingsUi.expandableSwitch(
+                    settingsContent, this, currentColors, appearance.highlightCurrent,
+                ) { checked ->
                     changeAppearance(appearance.copy(highlightCurrent = checked))
-                    animateOptions()
-                    showHighlightColors()
                 }
             }
             findViewById<Switch>(R.id.widget_timetable_highlight_next).apply {
                 visibility = View.VISIBLE
-                isChecked = appearance.highlightNext
-                setOnCheckedChangeListener { _, checked ->
+                VaktijaSettingsUi.expandableSwitch(
+                    settingsContent, this, nextColors, appearance.highlightNext,
+                ) { checked ->
                     changeAppearance(appearance.copy(highlightNext = checked))
-                    animateOptions()
-                    showHighlightColors()
                 }
             }
-            currentColors.fill(appearance.highlightCurrentColor) { appearance.copy(highlightCurrentColor = it) }
-            nextColors.fill(appearance.highlightNextColor) { appearance.copy(highlightNextColor = it) }
-            showHighlightColors()
+            fillColors(currentColors, appearance.highlightCurrentColor) { changeAppearance(appearance.copy(highlightCurrentColor = it)) }
+            fillColors(nextColors, appearance.highlightNextColor) { changeAppearance(appearance.copy(highlightNextColor = it)) }
             findViewById<View>(R.id.widget_timetable_night_times_info).visibility = View.VISIBLE
             findViewById<View>(R.id.widget_timetable_pictures_info).visibility = View.VISIBLE
             refreshPreview = object : Runnable {
@@ -361,20 +388,7 @@ class CountdownSettingsActivity : Activity() {
             animateOptions()
             showRingOptions(timeBased)
         }
-        for (color in CountdownRingColor.entries) {
-            val swatch = RadioButton(this).apply {
-                this.id = View.generateViewId()
-                isSaveEnabled = false
-                buttonDrawable = null
-                val label = getString(if (color == CountdownRingColor.SYSTEM) R.string.widget_countdown_ring_auto else color.label)
-                showRing(label, color, 1f)
-                contentDescription = getString(color.label)
-                setBackgroundResource(R.drawable.countdown_ring_swatch_selection)
-                isChecked = color == appearance.color
-                setOnClickListener { changeAppearance(appearance.copy(color = color)) }
-            }
-            colorRow.addView(swatch, RadioGroup.LayoutParams(0, RadioGroup.LayoutParams.MATCH_PARENT, 1f))
-        }
+        fillColors(colorRow, appearance.color) { changeAppearance(appearance.copy(color = it)) }
         for (minutes in listOf(20, 10, 3)) {
             val sample = TextView(this).apply {
                 val color = PrayerCountdown.timeColor(minutes * PrayerCountdown.minute)
@@ -398,10 +412,6 @@ class CountdownSettingsActivity : Activity() {
             thicknessRow.addView(option, RadioGroup.LayoutParams(0, -1, 1f))
         }
         refreshRingSamples = {
-            for ((index, color) in CountdownRingColor.entries.withIndex()) {
-                val swatch = colorRow.getChildAt(index) as TextView
-                swatch.showRing(swatch.text.toString(), color, 1f)
-            }
             for ((index, minutes) in listOf(20, 10, 3).withIndex()) {
                 val sample = timeSamples.getChildAt(index) as TextView
                 sample.showRing(sample.text.toString(), PrayerCountdown.timeColor(minutes * PrayerCountdown.minute), 1f - minutes / 30f)

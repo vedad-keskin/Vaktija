@@ -9,6 +9,8 @@ import android.os.Bundle
 import android.provider.Settings
 import com.vaktija.app.widgets.PrayerWidgetGallery
 import com.vaktija.app.widgets.CountdownRingColor
+import com.vaktija.app.widgets.CountdownSettingsActivity
+import com.vaktija.app.widgets.PrayerWidgetLayout
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -24,6 +26,11 @@ class MainActivity : FlutterActivity() {
     private var qiblaDevice: QiblaDevice? = null
     private var appChannel: MethodChannel? = null
     private var widgetsChannel: MethodChannel? = null
+    private var widgetSettingsReply: MethodChannel.Result? = null
+
+    private companion object {
+        const val WIDGET_SETTINGS_REQUEST = 7310
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,7 +48,10 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         qiblaDevice = QiblaDevice(this, flutterEngine.dartExecutor.binaryMessenger)
         widgetsChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vaktija/widgets").apply {
-            setMethodCallHandler { call, result -> PrayerWidgetGallery.handle(this@MainActivity, call, result) }
+            setMethodCallHandler { call, result ->
+                if (call.method == "customize") customizeWidget(call.arguments as? String, result)
+                else PrayerWidgetGallery.handle(this@MainActivity, call, result)
+            }
         }
         appChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vaktija/app")
         appChannel?.setMethodCallHandler { call, result ->
@@ -101,6 +111,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        widgetSettingsReply?.error("widget_settings_closed", "Widget settings connection closed", null)
+        widgetSettingsReply = null
         appChannel?.setMethodCallHandler(null)
         appChannel = null
         widgetsChannel?.setMethodCallHandler(null)
@@ -139,12 +151,39 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == WIDGET_SETTINGS_REQUEST) {
+            val reply = widgetSettingsReply
+            widgetSettingsReply = null
+            reply?.success(true)
+        }
         if (requestCode == QiblaDevice.LOCATION_SETTINGS_REQUEST) qiblaDevice?.settingsResult(resultCode)
     }
 
     override fun onPostResume() {
         super.onPostResume()
         if (fullscreen) updateSystemBars()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun customizeWidget(name: String?, result: MethodChannel.Result) {
+        if (widgetSettingsReply != null) {
+            result.error("widget_settings_busy", "Widget settings are already open", null)
+            return
+        }
+        try {
+            val layout = PrayerWidgetLayout.entries.firstOrNull { it.name == name }
+                ?: throw IllegalArgumentException("Unknown widget layout")
+            if (!PrayerWidgetGallery.canPin(this)) {
+                result.success(false)
+                return
+            }
+            widgetSettingsReply = result
+            startActivityForResult(Intent(this, CountdownSettingsActivity::class.java)
+                .putExtra(PrayerWidgetGallery.extraLayout, layout.name), WIDGET_SETTINGS_REQUEST)
+        } catch (error: Exception) {
+            widgetSettingsReply = null
+            result.error("widget_settings", error.message, null)
+        }
     }
 
     private fun updateSystemBars() {

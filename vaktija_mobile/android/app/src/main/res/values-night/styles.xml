@@ -26,4 +26,9 @@
         <item name="android:statusBarColor">?android:attr/colorBackground</item>
         <item name="android:navigationBarColor">?android:attr/colorBackground</item>
     </style>
+    <color name="vaktija_settings_heading">#FFF8E7</color>
+    <color name="vaktija_settings_muted">#A0BAAC</color>
+    <color name="vaktija_switch_off">#344B43</color>
+    <color name="vaktija_switch_outline">#8D938C</color>
+    <color name="vaktija_switch_on_thumb">#003823</color>
 </resources>

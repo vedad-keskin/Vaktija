@@ -1,0 +1,103 @@
+package com.vaktija.app.widgets
+
+import android.content.Context
+import android.content.res.Configuration
+import android.util.TypedValue
+import android.view.ContextThemeWrapper
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.Switch
+import android.widget.TextView
+import com.vaktija.app.R
+import com.vaktija.app.components.VaktijaSettingsUi
+import com.vaktija.app.components.VaktijaSettingsControls
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+internal object VaktijaSettingsCheck {
+    fun run(target: Context) {
+        for (night in listOf(Configuration.UI_MODE_NIGHT_NO, Configuration.UI_MODE_NIGHT_YES)) {
+            val configuration = Configuration(target.resources.configuration).apply {
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or night
+                fontScale = 2f
+            }
+            val context = ContextThemeWrapper(target.createConfigurationContext(configuration), R.style.CountdownSettingsTheme)
+            val root = LayoutInflater.from(context).inflate(R.layout.prayer_countdown_settings, null) as ViewGroup
+            val title = root.findViewById<TextView>(R.id.widget_countdown_settings_title)
+            VaktijaSettingsUi.pageHeading(
+                root.findViewById(R.id.widget_countdown_toolbar),
+                title,
+                root.findViewById(R.id.widget_countdown_back),
+            )
+            val titlePixels = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 36f, context.resources.displayMetrics)
+            check(abs(title.textSize - titlePixels) < .01f)
+            val card = root.findViewById<LinearLayout>(R.id.widget_countdown_display_card)
+            check(card.background != null && card.paddingLeft == (16 * context.resources.displayMetrics.density).roundToInt())
+            val heading = card.getChildAt(0)
+            VaktijaSettingsControls.sectionCard(card)
+            val section = root.findViewById<LinearLayout>(R.id.widget_countdown_display_card)
+            check(section.getChildAt(0) === heading && section.getChildAt(1) === card)
+            check(heading.parent !== card && section.background == null)
+            check(card.paddingTop == card.paddingBottom - (6 * context.resources.displayMetrics.density).roundToInt())
+            val control = root.findViewById<Switch>(R.id.widget_timetable_highlight_current)
+            val options = root.findViewById<View>(R.id.widget_timetable_highlight_current_colors)
+            VaktijaSettingsUi.switchTile(control, options = options)
+            check(!control.includeFontPadding)
+            check(control.parent === options.parent)
+            check(control.trackDrawable != null && control.thumbDrawable != null)
+            var selected = false
+            VaktijaSettingsUi.expandableSwitch(
+                root.findViewById(R.id.widget_countdown_settings_content),
+                control, options, false,
+            ) { selected = it }
+            check(options.visibility == View.GONE)
+            control.performClick()
+            check(selected && options.visibility == View.VISIBLE)
+            control.performClick()
+            check(!selected && options.visibility == View.GONE)
+            val pictures = root.findViewById<Switch>(R.id.widget_countdown_show_prayer_icon)
+            val subtitle = root.findViewById<TextView>(R.id.widget_timetable_pictures_info)
+            VaktijaSettingsUi.switchTile(pictures, subtitle)
+            check(pictures.parent === subtitle.parent)
+            check((subtitle.parent as LinearLayout).childCount == 2)
+            VaktijaSettingsControls.footer(subtitle)
+            val label = root.findViewById<TextView>(R.id.widget_countdown_transparency_label)
+            val value = root.findViewById<TextView>(R.id.widget_countdown_transparency_value)
+            val slider = root.findViewById<android.widget.SeekBar>(R.id.widget_countdown_transparency)
+            VaktijaSettingsControls.sliderTile(label, value, slider)
+            check(label.labelFor == slider.id)
+            check((label.parent as View).minimumHeight == (56 * context.resources.displayMetrics.density).roundToInt())
+            val radio = root.findViewById<android.widget.RadioButton>(R.id.widget_countdown_theme_system)
+            VaktijaSettingsControls.radioTile(radio, "Follows your device theme")
+            check(radio.text.contains("Follows your device theme"))
+            check(radio.minHeight == (label.parent as View).minimumHeight)
+            VaktijaSettingsControls.goldButton(root.findViewById(R.id.widget_add_to_home))
+            var picked = -1
+            VaktijaSettingsControls.colorPicker(options as android.widget.RadioGroup,
+                List(5) { VaktijaSettingsControls.ColorOption("Color $it", android.graphics.Color.BLUE) }, 1,
+            ) { picked = it }
+            check(options.childCount == 5)
+            check((options.getChildAt(1) as android.widget.RadioButton).isChecked)
+            options.getChildAt(3).performClick()
+            check(picked == 3 && (options.getChildAt(3) as android.widget.RadioButton).isChecked)
+            val pickerWidth = (300 * context.resources.displayMetrics.density).roundToInt()
+            options.measure(View.MeasureSpec.makeMeasureSpec(pickerWidth, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            options.layout(0, 0, pickerWidth, options.measuredHeight)
+            val cellWidth = (pickerWidth - options.paddingLeft - options.paddingRight) / 5f
+            for (index in 0..4) check(abs(options.getChildAt(index).width - cellWidth) <= 1)
+            check(options.getChildAt(0).left == options.paddingLeft)
+            check(options.getChildAt(4).right == pickerWidth - options.paddingRight)
+            control.visibility = View.VISIBLE
+            control.measure(View.MeasureSpec.makeMeasureSpec((320 * context.resources.displayMetrics.density).roundToInt(), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            control.layout(0, 0, control.measuredWidth, control.measuredHeight)
+            val bitmap = android.graphics.Bitmap.createBitmap(control.width, control.height, android.graphics.Bitmap.Config.ARGB_8888)
+            control.draw(android.graphics.Canvas(bitmap))
+            check(abs(control.trackDrawable.bounds.width() / context.resources.displayMetrics.density - 52f) < 1f) { "Switch track must stay 52dp wide" }
+            bitmap.recycle()
+        }
+    }
+}

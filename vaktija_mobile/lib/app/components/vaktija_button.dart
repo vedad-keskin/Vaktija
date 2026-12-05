@@ -16,6 +16,7 @@ class VaktijaButton extends StatelessWidget {
     this.iconSize = 20,
     this.outline,
     this.backgroundColor,
+    this.loading = false,
   });
 
   final String label;
@@ -31,17 +32,22 @@ class VaktijaButton extends StatelessWidget {
   /// Override the border color/width, or use BorderSide.none to hide it.
   final BorderSide? outline;
   final Color? backgroundColor;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
     final colors = VaktijaPalette.of(context);
+    final foreground = color ?? (pill ? colors.heroGold : colors.heroText);
+    final background = backgroundColor ?? (pill ? colors.sky : null);
     return SizedBox(
       width: width,
       child: OutlinedButton(
-        onPressed: onPressed,
+        onPressed: loading ? null : onPressed,
         style: OutlinedButton.styleFrom(
-          foregroundColor: color ?? (pill ? colors.heroGold : colors.heroText),
-          backgroundColor: backgroundColor ?? (pill ? colors.sky : null),
+          foregroundColor: foreground,
+          backgroundColor: background,
+          disabledForegroundColor: loading ? foreground : null,
+          disabledBackgroundColor: loading ? background : null,
           minimumSize: Size(0, minimumHeight),
           padding: EdgeInsets.symmetric(
             horizontal: pill ? 18 : 10,
@@ -67,8 +73,17 @@ class VaktijaButton extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            if (icon != null) ...[
-              Icon(icon, size: iconSize),
+            if (loading || icon != null) ...[
+              if (loading)
+                SizedBox.square(
+                  dimension: iconSize,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: foreground,
+                  ),
+                )
+              else
+                Icon(icon, size: iconSize),
               const SizedBox(width: 6),
             ],
             Flexible(child: Text(label, textAlign: TextAlign.center)),

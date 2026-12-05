@@ -15,14 +15,20 @@ import java.util.concurrent.FutureTask
 
 // adb shell am instrument -w app.vaktija.test/com.vaktija.app.widgets.CountdownLabelsCheck
 class CountdownLabelsCheck : Instrumentation() {
+    private var settingsOnly = false
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
+        settingsOnly = arguments?.getString("settingsOnly") == "true"
         start()
     }
 
     override fun onStart() {
         try {
             val checks = FutureTask {
+                if (settingsOnly) {
+                    VaktijaSettingsCheck.run(targetContext)
+                    return@FutureTask
+                }
                 val context = targetContext
                 val widgetManager = android.appwidget.AppWidgetManager.getInstance(context)
                 for (layout in PrayerWidgetLayout.entries) {
@@ -125,7 +131,8 @@ class CountdownLabelsCheck : Instrumentation() {
             runOnMainSync(checks)
             checks.get()
             finish(Activity.RESULT_OK, Bundle().apply {
-                putString("stream", "\nWidget states passed. Timetable gear passed (5 cases). Countdown labels passed (32 cases). Highlight color persistence passed (5 colors).\n")
+                putString("stream", if (settingsOnly) "\nWidget settings controls passed in both themes at large text.\n"
+                    else "\nWidget states passed. Timetable gear passed (5 cases). Countdown labels passed (32 cases). Highlight color persistence passed (5 colors).\n")
             })
         } catch (error: Throwable) {
             finish(Activity.RESULT_CANCELED, Bundle().apply { putString("stream", error.stackTraceToString()) })

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaktija/features/prayer_times/timetable.dart';
 import 'package:vaktija/features/widgets/widgets_page.dart';
+import 'package:vaktija/app/components/vaktija_button.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -26,6 +28,7 @@ void main() {
       var fail = false;
       var pinSupported = true;
       var preparations = 0;
+      Completer<bool>? settingsResult;
       const channel = MethodChannel('vaktija/widgets');
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
         call,
@@ -37,7 +40,7 @@ void main() {
           };
         }
         selections.add(call.arguments as String);
-        return pinSupported;
+        return settingsResult?.future ?? Future.value(pinSupported);
       });
       addTearDown(
         () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -81,6 +84,34 @@ void main() {
         await tester.pumpAndSettle();
       }
       expect(selections, ['LIST', 'GRID', 'COUNTDOWN']);
+      settingsResult = Completer<bool>();
+      final countdownButton = find.byKey(const ValueKey('customize-COUNTDOWN'));
+      final scroll = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position;
+      final offset = scroll.pixels;
+      await tester.tap(countdownButton);
+      await tester.pump();
+      expect(tester.widget<VaktijaButton>(countdownButton).loading, isTrue);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      final calls = selections.length;
+      await tester.tap(countdownButton);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(selections.length, calls);
+      expect(preparations, 1);
+      expect(scroll.pixels, offset);
+      settingsResult.complete(true);
+      await tester.pumpAndSettle();
+      expect(tester.widget<VaktijaButton>(countdownButton).loading, isFalse);
+      expect(
+        tester.widget<VaktijaButton>(countdownButton).onPressed,
+        isNotNull,
+      );
+      expect(preparations, 1);
+      expect(scroll.pixels, offset);
+      settingsResult = null;
       pinSupported = false;
       await tester.tap(find.byKey(const ValueKey('customize-COUNTDOWN')));
       await tester.pumpAndSettle();
@@ -99,6 +130,7 @@ void main() {
         find.text('Pregled nije dostupan. Pokušajte ponovo.'),
         findsOneWidget,
       );
+      expect(find.byType(Image), findsNWidgets(3));
       fail = false;
       await tester.ensureVisible(find.text('Pokušaj ponovo'));
       await tester.pumpAndSettle();

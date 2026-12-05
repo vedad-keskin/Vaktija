@@ -35,7 +35,9 @@ class WidgetsPage extends StatefulWidget {
 class _WidgetsPageState extends State<WidgetsPage> with WidgetsBindingObserver {
   static const _channel = MethodChannel('vaktija/widgets');
   late Future<Map<String, Uint8List>> _previews;
-  bool _opening = false;
+  String? _openingLayout;
+  Map<String, Uint8List> _previewImages = {};
+  DateTime? _previewDate;
 
   bool get _supported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -59,7 +61,11 @@ class _WidgetsPageState extends State<WidgetsPage> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _reload();
+    if (state == AppLifecycleState.resumed &&
+        _previewDate != null &&
+        !DateUtils.isSameDay(_previewDate, DateTime.now())) {
+      _reload();
+    }
   }
 
   @override
@@ -83,11 +89,12 @@ class _WidgetsPageState extends State<WidgetsPage> with WidgetsBindingObserver {
   });
 
   Future<void> _customize(String layout) async {
-    if (_opening) return;
-    setState(() => _opening = true);
+    if (_openingLayout != null) return;
+    setState(() => _openingLayout = layout);
     try {
       final opened = await _channel.invokeMethod<bool>('customize', layout);
       if (!mounted || opened == true) return;
+      setState(() => _openingLayout = null);
       await showDialog<void>(
         context: context,
         builder: (context) => VaktijaDialog(
@@ -123,7 +130,7 @@ class _WidgetsPageState extends State<WidgetsPage> with WidgetsBindingObserver {
         );
       }
     } finally {
-      if (mounted) setState(() => _opening = false);
+      if (mounted) setState(() => _openingLayout = null);
     }
   }
 
@@ -164,36 +171,48 @@ class _WidgetsPageState extends State<WidgetsPage> with WidgetsBindingObserver {
                   else
                     FutureBuilder<Map<String, Uint8List>>(
                       future: _previews,
-                      builder: (context, snapshot) => Column(
-                        children: [
-                          if (snapshot.hasError) ...[
-                            Text(
-                              _copy(
-                                'Pregled nije dostupan. Pokušajte ponovo.',
-                                'Previews are unavailable. Please try again.',
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState == ConnectionState.done &&
+                            snapshot.hasData &&
+                            !identical(_previewImages, snapshot.data)) {
+                          _previewImages = snapshot.data!;
+                          _previewDate = DateTime.now();
+                        }
+                        return Column(
+                          children: [
+                            if (snapshot.hasError) ...[
+                              Text(
+                                _copy(
+                                  'Pregled nije dostupan. Pokušajte ponovo.',
+                                  'Previews are unavailable. Please try again.',
+                                ),
                               ),
-                            ),
-                            VaktijaButton(
-                              pill: true,
-                              onPressed: _reload,
-                              label: _copy('Pokušaj ponovo', 'Try again'),
-                            ),
+                              VaktijaButton(
+                                pill: true,
+                                onPressed:
+                                    snapshot.connectionState ==
+                                        ConnectionState.waiting
+                                    ? null
+                                    : _reload,
+                                label: _copy('Pokušaj ponovo', 'Try again'),
+                              ),
+                            ],
+                            for (final layout in const [
+                              'LIST',
+                              'GRID',
+                              'COUNTDOWN',
+                            ])
+                              _card(
+                                colors,
+                                layout,
+                                _previewImages[layout],
+                                loading:
+                                    snapshot.connectionState !=
+                                    ConnectionState.done,
+                              ),
                           ],
-                          for (final layout in const [
-                            'LIST',
-                            'GRID',
-                            'COUNTDOWN',
-                          ])
-                            _card(
-                              colors,
-                              layout,
-                              snapshot.data?[layout],
-                              loading:
-                                  snapshot.connectionState !=
-                                  ConnectionState.done,
-                            ),
-                        ],
-                      ),
+                        );
+                      },
                     ),
                 ],
               ),
@@ -250,6 +269,7 @@ class _WidgetsPageState extends State<WidgetsPage> with WidgetsBindingObserver {
               child: preview != null
                   ? Image.memory(
                       preview,
+                      gaplessPlayback: true,
                       fit: BoxFit.contain,
                       excludeFromSemantics: true,
                     )
@@ -283,10 +303,15 @@ class _WidgetsPageState extends State<WidgetsPage> with WidgetsBindingObserver {
                     outline: BorderSide.none,
                     icon: Icons.tune_rounded,
                     iconSize: 18,
-                    onPressed: _opening || loading
+                    loading:
+                        _openingLayout == layout ||
+                        (loading && _openingLayout == null),
+                    onPressed: _openingLayout != null || loading
                         ? null
                         : () => _customize(layout),
-                    label: _copy('Prilagodi i dodaj', 'Customize and add'),
+                    label: loading
+                        ? _copy('Priprema…', 'Preparing…')
+                        : _copy('Prilagodi i dodaj', 'Customize and add'),
                   ),
                 ],
               ),
