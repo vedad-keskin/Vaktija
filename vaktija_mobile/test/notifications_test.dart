@@ -9,6 +9,7 @@ import 'package:vaktija/features/calendar/calendar_page.dart';
 import 'package:vaktija/features/calendar/occasions.dart';
 import 'package:vaktija/app/mobile_header.dart';
 import 'package:vaktija/features/notifications/notifications_page.dart';
+import 'package:vaktija/features/notifications/timetable_notification_switch.dart';
 import 'package:vaktija/features/settings/settings_page.dart';
 import 'package:vaktija/features/widgets/widgets_page.dart';
 import 'package:vaktija/features/prayer_times/prayer_page.dart';
@@ -22,6 +23,189 @@ import 'package:vaktija/features/prayer_times/timetable.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'notification options appear only in enabled Settings and retain choices',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 900);
+      addTearDown(tester.view.reset);
+      final repository = (await tester.runAsync(() async {
+        SharedPreferences.setMockInitialValues({});
+        return PrayerRepository(
+          await PrayerCatalog.load(),
+          await SharedPreferences.getInstance(),
+        );
+      }))!;
+      final widgets = _MemoryWidgets(repository);
+      final controller = PrayerReminderController(
+        repository,
+        city: repository.catalog.city(77),
+        method: PrayerMethod.iz,
+        labels: repository.catalog.labels(true),
+        reminders: _MemoryReminders(repository.preferences),
+        widgets: widgets,
+      );
+      addTearDown(controller.dispose);
+      Future<void> show({
+        bool options = true,
+        bool reduceMotion = false,
+      }) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: MediaQuery(
+                data: MediaQueryData(
+                  textScaler: const TextScaler.linear(1.4),
+                  disableAnimations: reduceMotion,
+                ),
+                child: SingleChildScrollView(
+                  child: TimetableNotificationSwitch(
+                    controller: controller,
+                    showOptions: options,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Finder option(TimetableNotificationOption value) =>
+          find.byKey(ValueKey('timetable-option-${value.name}'));
+      final mainSwitch = find.byKey(const ValueKey('timetable-notification'));
+      await show();
+      expect(find.byType(SwitchListTile), findsNothing);
+      await tester.tap(mainSwitch);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+      final expandingHeight = tester
+          .getSize(find.byType(AnimatedSize).first)
+          .height;
+      await tester.pumpAndSettle();
+      expect(expandingHeight, greaterThan(0));
+      expect(
+        expandingHeight,
+        lessThan(tester.getSize(find.byType(AnimatedSize).first).height),
+      );
+      expect(find.byType(SwitchListTile), findsNWidgets(3));
+      expect(find.text('Istakni trenutni namaz'), findsOneWidget);
+      expect(find.text('Istakni sljedeći namaz'), findsOneWidget);
+      expect(find.text('Uključi noćna vremena'), findsOneWidget);
+      for (final value in TimetableNotificationOption.values) {
+        expect(tester.widget<SwitchListTile>(option(value)).value, isFalse);
+      }
+      expect(find.text('Sistem'), findsNothing);
+      for (final value in [
+        TimetableNotificationOption.highlightCurrent,
+        TimetableNotificationOption.highlightNext,
+      ]) {
+        await tester.tap(option(value));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Sistem'), findsNWidgets(2));
+      expect(find.text('Žuta'), findsNWidgets(2));
+      final ring = tester.widget<Container>(
+        find.byKey(const ValueKey('timetable-ring-highlightCurrent-blue')),
+      );
+      final ringDecoration = ring.decoration! as BoxDecoration;
+      expect(ringDecoration.color, isNull);
+      expect(ringDecoration.shape, BoxShape.circle);
+      expect((ringDecoration.border! as Border).top.width, 28 * .24);
+      expect(
+        (ringDecoration.border! as Border).top.color,
+        const Color(0xff377aff),
+      );
+      expect(
+        tester.getSize(
+          find.byKey(const ValueKey('timetable-ring-highlightCurrent-blue')),
+        ),
+        const Size(28, 28),
+      );
+      final currentRed = find.byKey(
+        const ValueKey('timetable-color-highlightCurrent-red'),
+      );
+      final nextBlue = find.byKey(
+        const ValueKey('timetable-color-highlightNext-blue'),
+      );
+      await tester.tap(currentRed);
+      await tester.pumpAndSettle();
+      expect(
+        controller.timetableNotificationColors[TimetableNotificationOption
+            .highlightCurrent],
+        TimetableHighlightColor.red,
+      );
+      expect(
+        widgets.colors[TimetableNotificationOption.highlightCurrent],
+        TimetableHighlightColor.red,
+      );
+      widgets.failNext = true;
+      await tester.tap(nextBlue);
+      await tester.pumpAndSettle();
+      expect(
+        controller.timetableNotificationColors[TimetableNotificationOption
+            .highlightNext],
+        TimetableHighlightColor.green,
+      );
+      for (final value in TimetableNotificationOption.values) {
+        final wasEnabled =
+            value != TimetableNotificationOption.includeNightTimes;
+        expect(tester.widget<SwitchListTile>(option(value)).value, wasEnabled);
+        final colorHeight =
+            value == TimetableNotificationOption.highlightCurrent
+            ? tester.getSize(find.byType(AnimatedSize).at(1)).height
+            : null;
+        await tester.tap(option(value));
+        if (colorHeight != null) {
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 90));
+          final collapsingHeight = tester
+              .getSize(find.byType(AnimatedSize).at(1))
+              .height;
+          expect(collapsingHeight, greaterThan(0));
+          expect(collapsingHeight, lessThan(colorHeight));
+        }
+        await tester.pumpAndSettle();
+        expect(controller.timetableNotificationOptions[value], !wasEnabled);
+        expect(widgets.options[value], !wasEnabled);
+      }
+      widgets.failNext = true;
+      await tester.tap(option(TimetableNotificationOption.highlightCurrent));
+      await tester.pumpAndSettle();
+      expect(
+        controller.timetableNotificationOptions[TimetableNotificationOption
+            .highlightCurrent],
+        isFalse,
+      );
+      expect(currentRed, findsNothing);
+      expect(find.text('Nije moguće sačuvati postavku.'), findsOneWidget);
+      await tester.tap(mainSwitch);
+      await tester.pumpAndSettle();
+      expect(find.byType(SwitchListTile), findsNothing);
+      await tester.tap(mainSwitch);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<SwitchListTile>(
+              option(TimetableNotificationOption.includeNightTimes),
+            )
+            .value,
+        isTrue,
+      );
+      await show(options: false);
+      expect(
+        controller.timetableNotificationColors[TimetableNotificationOption
+            .highlightCurrent],
+        TimetableHighlightColor.red,
+      );
+      expect(find.byType(SwitchListTile), findsNothing);
+      expect(tester.takeException(), isNull);
+      await show(reduceMotion: true);
+      expect(find.byType(AnimatedSize), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   test(
     'timetable switch respects permissions, survives failures and ignores reminder pause',
@@ -612,6 +796,32 @@ class _MemoryWidgets extends PrayerWidgets {
   _MemoryWidgets(super.repository);
   bool enabled = false;
   bool failNext = false;
+  final options = <TimetableNotificationOption, bool>{};
+  final colors = <TimetableNotificationOption, TimetableHighlightColor>{};
+
+  @override
+  Future<void> setNotificationColor(
+    TimetableNotificationOption option,
+    TimetableHighlightColor color,
+  ) async {
+    if (failNext) {
+      failNext = false;
+      throw StateError('Notification color update failed');
+    }
+    colors[option] = color;
+  }
+
+  @override
+  Future<void> setNotificationOption(
+    TimetableNotificationOption option,
+    bool value,
+  ) async {
+    if (failNext) {
+      failNext = false;
+      throw StateError('Notification option update failed');
+    }
+    options[option] = value;
+  }
 
   @override
   Future<void> setNotificationEnabled(

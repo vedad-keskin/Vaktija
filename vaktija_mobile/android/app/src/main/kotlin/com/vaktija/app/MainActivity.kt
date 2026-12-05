@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import com.vaktija.app.widgets.PrayerWidgetGallery
+import com.vaktija.app.widgets.CountdownRingColor
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -68,6 +69,8 @@ class MainActivity : FlutterActivity() {
                     }
                     startActivity(settings)
                     result.success(null)
+                } else if (call.method == "getTimetableHighlightColors") {
+                    result.success(CountdownRingColor.entries.associate { it.name to it.resolve(this) })
                 } else if (call.method == "getReminderSound") {
                     result.success(reminderSound())
                 } else {

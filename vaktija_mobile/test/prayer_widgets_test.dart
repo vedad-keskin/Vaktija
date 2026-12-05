@@ -16,6 +16,7 @@ void main() {
       const channel = MethodChannel('home_widget');
       final stored = <String, dynamic>{'vaktija.notification.enabled': true};
       final updates = <String>[];
+      var failUpdate = false;
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(channel, (call) async {
@@ -29,6 +30,7 @@ void main() {
           case 'getInstalledWidgets':
             return <dynamic>[];
           case 'updateWidget':
+            if (failUpdate) throw PlatformException(code: 'update_failed');
             updates.add(args!['qualifiedAndroidName'] as String);
             return true;
           default:
@@ -52,6 +54,80 @@ void main() {
         clock: () => DateTime.utc(2026, 12, 4, 2, 49),
       );
       final widgets = PrayerWidgets(repository);
+      const appChannel = MethodChannel('vaktija/app');
+      messenger.setMockMethodCallHandler(appChannel, (call) async {
+        expect(call.method, 'getTimetableHighlightColors');
+        return {'SYSTEM': 0xffaa66cc, 'BLUE': 0xff377aff};
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(appChannel, null));
+      expect((await widgets.notificationColorPalette())['SYSTEM'], 0xffaa66cc);
+      expect(await widgets.notificationColors(), {
+        TimetableNotificationOption.highlightCurrent:
+            TimetableHighlightColor.blue,
+        TimetableNotificationOption.highlightNext:
+            TimetableHighlightColor.green,
+      });
+      stored['vaktija.notification.highlightCurrentColor'] = 'INVALID';
+      expect(
+        (await widgets.notificationColors())[TimetableNotificationOption
+            .highlightCurrent],
+        TimetableHighlightColor.blue,
+      );
+      await widgets.setNotificationColor(
+        TimetableNotificationOption.highlightCurrent,
+        TimetableHighlightColor.red,
+      );
+      expect(stored['vaktija.notification.highlightCurrentColor'], 'RED');
+      failUpdate = true;
+      await expectLater(
+        widgets.setNotificationColor(
+          TimetableNotificationOption.highlightCurrent,
+          TimetableHighlightColor.system,
+        ),
+        throwsA(isA<PlatformException>()),
+      );
+      failUpdate = false;
+      expect(
+        (await widgets.notificationColors())[TimetableNotificationOption
+            .highlightCurrent],
+        TimetableHighlightColor.red,
+      );
+      expect(
+        () => widgets.setNotificationColor(
+          TimetableNotificationOption.includeNightTimes,
+          TimetableHighlightColor.red,
+        ),
+        throwsArgumentError,
+      );
+      final defaults = await widgets.notificationOptions();
+      expect(defaults, {
+        TimetableNotificationOption.highlightCurrent: false,
+        TimetableNotificationOption.highlightNext: false,
+        TimetableNotificationOption.includeNightTimes: false,
+      });
+      await widgets.setNotificationOption(
+        TimetableNotificationOption.includeNightTimes,
+        true,
+      );
+      expect(
+        (await widgets.notificationOptions())[TimetableNotificationOption
+            .includeNightTimes],
+        isTrue,
+      );
+      failUpdate = true;
+      await expectLater(
+        widgets.setNotificationOption(
+          TimetableNotificationOption.includeNightTimes,
+          false,
+        ),
+        throwsA(isA<PlatformException>()),
+      );
+      failUpdate = false;
+      expect(
+        (await widgets.notificationOptions())[TimetableNotificationOption
+            .includeNightTimes],
+        isTrue,
+      );
       expect(await widgets.refresh(), isTrue);
       expect(
         stored.keys.where((key) => key.startsWith('vaktija.widgets.day.')),

@@ -176,7 +176,10 @@ class SettingsPage extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  TimetableNotificationSwitch(controller: reminders),
+                  TimetableNotificationSwitch(
+                    controller: reminders,
+                    showOptions: true,
+                  ),
                   const SizedBox(height: 12),
                   Material(
                     color: colors.panel,

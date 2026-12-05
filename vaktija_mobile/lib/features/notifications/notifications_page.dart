@@ -196,7 +196,10 @@ class _NotificationsPageState extends State<NotificationsPage>
                       _pause(colors),
                     ],
                     const SizedBox(height: 12),
-                    TimetableNotificationSwitch(controller: _controller),
+                    TimetableNotificationSwitch(
+                      controller: _controller,
+                      showOptions: true,
+                    ),
                     const SizedBox(height: 20),
                     _section(colors, _copy('Podsjetnici', 'Prayer reminders')),
                     const SizedBox(height: 8),

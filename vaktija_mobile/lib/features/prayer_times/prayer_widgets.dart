@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
@@ -23,6 +24,23 @@ const _providers = [
   'com.vaktija.app.widgets.PrayerGridWidget',
   'com.vaktija.app.widgets.PrayerCountdownWidget',
 ];
+
+enum TimetableNotificationOption {
+  highlightCurrent,
+  highlightNext,
+  includeNightTimes;
+
+  bool get defaultValue => false;
+  String get preferenceKey => 'vaktija.notification.$name';
+}
+
+enum TimetableHighlightColor { system, blue, green, amber, red }
+
+TimetableHighlightColor defaultTimetableHighlightColor(
+  TimetableNotificationOption option,
+) => option == TimetableNotificationOption.highlightCurrent
+    ? TimetableHighlightColor.blue
+    : TimetableHighlightColor.green;
 
 class PrayerWidgetConfiguration {
   const PrayerWidgetConfiguration(
@@ -199,6 +217,71 @@ class PrayerWidgets {
 
   static Future<bool> get notificationEnabled async =>
       await HomeWidget.getWidgetData<bool>(_notificationKey) == true;
+
+  Future<Map<TimetableNotificationOption, bool>> notificationOptions() async =>
+      {
+        for (final option in TimetableNotificationOption.values)
+          option:
+              await HomeWidget.getWidgetData<bool>(option.preferenceKey) ??
+              option.defaultValue,
+      };
+
+  Future<Map<String, int>> notificationColorPalette() async =>
+      await const MethodChannel(
+        'vaktija/app',
+      ).invokeMapMethod<String, int>('getTimetableHighlightColors') ??
+      const {};
+
+  Future<void> setNotificationOption(
+    TimetableNotificationOption option,
+    bool value,
+  ) => _saveNotificationValue(option.preferenceKey, value);
+
+  Future<Map<TimetableNotificationOption, TimetableHighlightColor>>
+  notificationColors() async {
+    final result = <TimetableNotificationOption, TimetableHighlightColor>{};
+    for (final option in [
+      TimetableNotificationOption.highlightCurrent,
+      TimetableNotificationOption.highlightNext,
+    ]) {
+      final name = await HomeWidget.getWidgetData<String>(
+        '${option.preferenceKey}Color',
+      );
+      result[option] = TimetableHighlightColor.values.firstWhere(
+        (color) => color.name.toUpperCase() == name,
+        orElse: () => defaultTimetableHighlightColor(option),
+      );
+    }
+    return result;
+  }
+
+  Future<void> setNotificationColor(
+    TimetableNotificationOption option,
+    TimetableHighlightColor color,
+  ) {
+    if (option == TimetableNotificationOption.includeNightTimes) {
+      throw ArgumentError.value(option);
+    }
+    return _saveNotificationValue(
+      '${option.preferenceKey}Color',
+      color.name.toUpperCase(),
+    );
+  }
+
+  Future<void> _saveNotificationValue<T>(String key, T value) async {
+    final previous = await HomeWidget.getWidgetData<T>(key);
+    if (await HomeWidget.saveWidgetData(key, value) != true) {
+      throw StateError('Could not save the timetable notification option');
+    }
+    try {
+      await HomeWidget.updateWidget(
+        qualifiedAndroidName: _notificationReceiver,
+      );
+    } catch (_) {
+      await HomeWidget.saveWidgetData(key, previous);
+      rethrow;
+    }
+  }
 
   static Future<bool> _hasConsumers() async =>
       await notificationEnabled ||

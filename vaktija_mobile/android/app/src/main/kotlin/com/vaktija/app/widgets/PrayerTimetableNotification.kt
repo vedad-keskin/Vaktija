@@ -8,10 +8,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
-import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
@@ -87,8 +89,31 @@ class PrayerTimetableNotification : BroadcastReceiver() {
                 PrayerWidgetRenderer.readDay(data, it, PrayerWidgetRenderer.dayKey(1, now))
             }
             val parser = PrayerCountdown.timestampParser()
+            val includeNight = data.getBoolean("vaktija.notification.includeNightTimes", false)
+            fun visible(day: WidgetDay?) = day?.rows.orEmpty().filter {
+                includeNight || it.kind !in listOf("midnight", "lastthird")
+            }
+            val rows = visible(today)
             val nextPrayer = today?.takeIf { it.complete }?.let {
-                PrayerWidgetRenderer.nextHighlightedPrayer(it.rows + tomorrow?.rows.orEmpty(), now)
+                PrayerWidgetRenderer.nextHighlightedPrayer(rows + visible(tomorrow), now)
+            }
+            val currentPrayer = PrayerWidgetRenderer.currentHighlightedPrayer(rows, now)
+            val highlightCurrent = data.getBoolean("vaktija.notification.highlightCurrent", false)
+            val highlightNext = data.getBoolean("vaktija.notification.highlightNext", false)
+            val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+            fun highlightColor(key: String, fallback: CountdownRingColor) =
+                (CountdownRingColor.entries.firstOrNull { it.name == data.getString(key, null) }
+                    ?: fallback).highlightTint(localized, dark)
+            val currentColor = highlightColor("vaktija.notification.highlightCurrentColor", CountdownRingColor.BLUE)
+            val nextColor = highlightColor("vaktija.notification.highlightNextColor", CountdownRingColor.GREEN)
+            fun highlight(prayer: WidgetPrayer): Pair<Int, String>? = when {
+                highlightCurrent && prayer == currentPrayer ->
+                    currentColor to
+                        resources.getString(R.string.widget_timetable_current_label)
+                highlightNext && prayer == nextPrayer ->
+                    nextColor to
+                        resources.getString(R.string.widget_timetable_next_label)
+                else -> null
             }
             val next = nextPrayer?.let { prayer ->
                 PrayerCountdown.parseTime(prayer.timestamp, parser)?.let { prayer to it }
@@ -116,9 +141,6 @@ class PrayerTimetableNotification : BroadcastReceiver() {
                 today?.let { "${it.weekday} · ${it.shortDate}" }
                     ?: resources.getString(R.string.notification_timetable_open))
             expanded.removeAllViews(R.id.notification_grid)
-            val rows = today?.rows.orEmpty().filter { it.kind !in listOf("midnight", "lastthird") }
-            val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-            val accent = if (dark) Color.rgb(166, 211, 188) else Color.rgb(37, 96, 71)
             for (pair in rows.chunked(2)) {
                 val row = RemoteViews(context.packageName, R.layout.prayer_notification_pair)
                 for ((index, prayer) in pair.withIndex()) {
@@ -126,12 +148,13 @@ class PrayerTimetableNotification : BroadcastReceiver() {
                     val timeId = if (index == 0) R.id.notification_left_time else R.id.notification_right_time
                     row.setTextViewText(nameId, prayer.name)
                     row.setTextViewText(timeId, prayer.time ?: "—")
-                    if (prayer == next?.first) {
-                        row.setTextColor(nameId, accent)
-                        row.setTextColor(timeId, accent)
+                    val emphasis = highlight(prayer)
+                    if (emphasis != null) {
+                        row.setTextColor(nameId, emphasis.first)
+                        row.setTextColor(timeId, emphasis.first)
                     }
                     row.setContentDescription(nameId, listOfNotNull(prayer.name, prayer.time,
-                        if (prayer == next?.first) resources.getString(R.string.notification_timetable_next) else null,
+                        emphasis?.second,
                     ).joinToString(", "))
                 }
                 expanded.addView(R.id.notification_grid, row)
@@ -158,9 +181,17 @@ class PrayerTimetableNotification : BroadcastReceiver() {
             if (resources.configuration.fontScale > 1.3f) {
                 // System text layout keeps the next time readable at accessibility font sizes.
                 notification.setContentTitle(listOfNotNull(title, next?.first?.time).joinToString(" · "))
-                    .setStyle(NotificationCompat.BigTextStyle().bigText(rows.joinToString("\n") {
-                        "${it.name}  ${it.time ?: "—"}"
-                    }.ifEmpty { resources.getString(R.string.notification_timetable_open) }))
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(SpannableStringBuilder().apply {
+                        for (prayer in rows) {
+                            if (isNotEmpty()) append("\n")
+                            val start = length
+                            append("${prayer.name}  ${prayer.time ?: "—"}")
+                            highlight(prayer)?.let {
+                                setSpan(ForegroundColorSpan(it.first), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                            }
+                        }
+                        if (isEmpty()) append(resources.getString(R.string.notification_timetable_open))
+                    }))
                     .setShowWhen(next != null)
                     .setWhen(next?.second ?: now)
                     .setUsesChronometer(next != null)

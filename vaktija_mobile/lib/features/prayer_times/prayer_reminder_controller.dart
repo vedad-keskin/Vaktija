@@ -47,6 +47,19 @@ class PrayerReminderController extends ChangeNotifier {
   bool saving = false;
   bool timetableNotification = false;
   bool savingTimetableNotification = false;
+  Map<String, int> timetableColorPalette = const {};
+  Map<TimetableNotificationOption, bool> timetableNotificationOptions = {
+    for (final option in TimetableNotificationOption.values)
+      option: option.defaultValue,
+  };
+  Map<TimetableNotificationOption, TimetableHighlightColor>
+  timetableNotificationColors = {
+    for (final option in [
+      TimetableNotificationOption.highlightCurrent,
+      TimetableNotificationOption.highlightNext,
+    ])
+      option: defaultTimetableHighlightColor(option),
+  };
   bool _requested = false;
   bool _refresh = false;
   bool _requestingPermission = false;
@@ -106,10 +119,16 @@ class PrayerReminderController extends ChangeNotifier {
     try {
       if (PrayerWidgets.supported && !savingTimetableNotification) {
         final enabled = await PrayerWidgets.notificationEnabled;
+        final options = await _widgets.notificationOptions();
+        final colors = await _widgets.notificationColors();
+        final palette = await _widgets.notificationColorPalette();
         if (!_disposed &&
             check == _statusCheck &&
             !savingTimetableNotification) {
           timetableNotification = enabled;
+          timetableNotificationOptions = options;
+          timetableNotificationColors = colors;
+          timetableColorPalette = palette;
           notifyListeners();
         }
       }
@@ -200,6 +219,58 @@ class PrayerReminderController extends ChangeNotifier {
 
   Future<Map<String, dynamic>> soundSettings() =>
       _service.soundSettings(labels);
+
+  Future<void> setTimetableNotificationOption(
+    TimetableNotificationOption option,
+    bool value,
+  ) async {
+    if (!supported ||
+        !timetableNotification ||
+        savingTimetableNotification ||
+        _disposed) {
+      return;
+    }
+    savingTimetableNotification = true;
+    _statusCheck++;
+    notifyListeners();
+    try {
+      await _widgets.setNotificationOption(option, value);
+      timetableNotificationOptions = {
+        ...timetableNotificationOptions,
+        option: value,
+      };
+    } finally {
+      savingTimetableNotification = false;
+      _statusCheck++;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  Future<void> setTimetableNotificationColor(
+    TimetableNotificationOption option,
+    TimetableHighlightColor color,
+  ) async {
+    if (!supported ||
+        !timetableNotification ||
+        savingTimetableNotification ||
+        _disposed) {
+      return;
+    }
+    savingTimetableNotification = true;
+    _statusCheck++;
+    notifyListeners();
+    try {
+      await _widgets.setNotificationColor(option, color);
+      timetableNotificationColors = {
+        ...timetableNotificationColors,
+        option: color,
+      };
+    } finally {
+      savingTimetableNotification = false;
+      _statusCheck++;
+      if (!_disposed) notifyListeners();
+    }
+  }
 
   Future<bool> openSoundSettings() async {
     final opened = await _service.openSoundSettings(labels);
