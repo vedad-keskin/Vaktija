@@ -2,7 +2,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../app/components/vaktija_ornaments.dart';
+import '../../app/components/vaktija_card.dart';
+import '../../app/components/vaktija_page_heading.dart';
+import '../../app/components/vaktija_switch_tile.dart';
+import '../../app/components/vaktija_tile_label.dart';
 import '../../app/vaktija_palette.dart';
 import '../notifications/timetable_notification_switch.dart';
 import '../prayer_times/prayer_reminder_controller.dart';
@@ -45,133 +48,55 @@ class SettingsPage extends StatelessWidget {
               padding: EdgeInsets.fromLTRB(gutter, 22, gutter, 32),
               sliver: SliverList.list(
                 children: [
-                  Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 48),
-                        child: Semantics(
-                          header: true,
-                          child: Text(
-                            _copy('Postavke', 'Settings'),
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontFamily: 'Cormorant Garamond',
-                              fontSize: 36,
-                              fontWeight: FontWeight.w600,
-                              height: 1.1,
-                              color: colors.heroText,
-                            ),
-                          ),
-                        ),
-                      ),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: IconButton(
-                          tooltip: _copy(
-                            'Nazad na vaktiju',
-                            'Back to prayer times',
-                          ),
-                          onPressed: onBack,
-                          color: colors.secondary,
-                          icon: const Icon(Icons.arrow_back_rounded, size: 22),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: VaktijaDivider(width: 140),
-                  ),
-                  Text(
-                    _copy('Prilagodite Vaktiju.', 'Adjust Vaktija.'),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: colors.secondary, fontSize: 14),
+                  VaktijaPageHeading(
+                    title: _copy('Postavke', 'Settings'),
+                    backLabel: _copy(
+                      'Nazad na vaktiju',
+                      'Back to prayer times',
+                    ),
+                    onBack: onBack,
+                    description: _copy(
+                      'Prilagodite Vaktiju.',
+                      'Adjust Vaktija.',
+                    ),
                   ),
                   const SizedBox(height: 22),
-                  Material(
-                    color: colors.panel,
-                    shape: RoundedRectangleBorder(
-                      side: BorderSide(color: colors.border),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
-                      child: SizedBox(
-                        height: 56,
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.schedule_outlined,
-                              color: colors.gold,
-                              size: 24,
+                  VaktijaCard(
+                    padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 56),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.schedule_outlined,
+                            color: colors.gold,
+                            size: 24,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: VaktijaTileLabel(
+                              title: _copy('Format sata', 'Clock format'),
                             ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                _copy('Format sata', 'Clock format'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 17,
-                                  height: 1.15,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            _HourSlider(hour12: hour12, onClock: onClock),
-                          ],
-                        ),
+                          ),
+                          _HourSlider(hour12: hour12, onClock: onClock),
+                        ],
                       ),
                     ),
                   ),
                   const SizedBox(height: 12),
                   ListenableBuilder(
                     listenable: reminders,
-                    builder: (context, _) => Material(
-                      color: colors.panel,
-                      shape: RoundedRectangleBorder(
-                        side: BorderSide(color: colors.border),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
-                        child: SizedBox(
-                          height: 56,
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.notifications_paused_outlined,
-                                color: colors.gold,
-                                size: 24,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  _copy(
-                                    'Pauziraj sve podsjetnike',
-                                    'Pause all reminders',
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 17,
-                                    height: 1.15,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                              Switch.adaptive(
-                                key: const ValueKey('pause-reminders'),
-                                value: reminders.paused,
-                                onChanged: reminders.setPaused,
-                                activeTrackColor: colors.accent,
-                                materialTapTargetSize:
-                                    MaterialTapTargetSize.shrinkWrap,
-                              ),
-                            ],
-                          ),
+                    builder: (context, _) => VaktijaCard(
+                      padding: EdgeInsets.zero,
+                      child: VaktijaSwitchTile(
+                        key: const ValueKey('pause-reminders'),
+                        title: _copy(
+                          'Pauziraj sve podsjetnike',
+                          'Pause all reminders',
                         ),
+                        icon: Icons.notifications_paused_outlined,
+                        value: reminders.paused,
+                        onChanged: reminders.setPaused,
                       ),
                     ),
                   ),
@@ -181,47 +106,14 @@ class SettingsPage extends StatelessWidget {
                     showOptions: true,
                   ),
                   const SizedBox(height: 12),
-                  Material(
-                    color: colors.panel,
-                    shape: RoundedRectangleBorder(
-                      side: BorderSide(color: colors.border),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
-                      child: SizedBox(
-                        height: 56,
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.auto_awesome_outlined,
-                              color: colors.gold,
-                              size: 24,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                _copy('Uvodna animacija', 'Opening animation'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 17,
-                                  height: 1.15,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            Switch.adaptive(
-                              key: const ValueKey('intro-animation'),
-                              value: showIntro,
-                              onChanged: onIntro,
-                              activeTrackColor: colors.accent,
-                              materialTapTargetSize:
-                                  MaterialTapTargetSize.shrinkWrap,
-                            ),
-                          ],
-                        ),
-                      ),
+                  VaktijaCard(
+                    padding: EdgeInsets.zero,
+                    child: VaktijaSwitchTile(
+                      key: const ValueKey('intro-animation'),
+                      title: _copy('Uvodna animacija', 'Opening animation'),
+                      icon: Icons.auto_awesome_outlined,
+                      value: showIntro,
+                      onChanged: onIntro,
                     ),
                   ),
                 ],
