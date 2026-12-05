@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import '../../app/components/vaktija_ornaments.dart';
 import '../../app/components/vaktija_button.dart';
 import '../../app/components/vaktija_page_heading.dart';
+import '../../app/components/vaktija_card.dart';
+import '../../app/components/vaktija_search_field.dart';
 import '../../app/vaktija_palette.dart';
 import 'dua_card.dart';
 import 'dua_catalog.dart';
@@ -163,7 +165,14 @@ class _DuasPageState extends State<DuasPage> {
                 description: labels['duasSubtitle']!,
               ),
               const SizedBox(height: 24),
-              _searchField(labels, colors),
+              VaktijaSearchField(
+                controller: _query,
+                focusNode: _searchFocus,
+                hintText: labels['duasSearch']!,
+                clearLabel: labels['duasClearSearch']!,
+                onClear: _clearQuery,
+                onChanged: (_) => setState(() => _visibleCount = _pageSize),
+              ),
               const SizedBox(height: 10),
               _filters(context, catalog, labels, colors, category),
             ],
@@ -203,44 +212,6 @@ class _DuasPageState extends State<DuasPage> {
               ),
       ),
     ];
-  }
-
-  Widget _searchField(DuaLabels labels, VaktijaPalette colors) {
-    OutlineInputBorder border(Color color) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(16),
-      borderSide: BorderSide(color: color),
-    );
-
-    return TextField(
-      controller: _query,
-      focusNode: _searchFocus,
-      textInputAction: TextInputAction.search,
-      autocorrect: false,
-      enableSuggestions: false,
-      style: TextStyle(fontSize: 16, color: colors.text),
-      decoration: InputDecoration(
-        hintText: labels['duasSearch'],
-        hintStyle: TextStyle(fontSize: 16, color: colors.secondary),
-        prefixIcon: const Icon(Icons.search_rounded, size: 24),
-        prefixIconColor: colors.secondary,
-        suffixIcon: _query.text.isEmpty
-            ? null
-            : IconButton(
-                tooltip: labels['duasClearSearch'],
-                onPressed: _clearQuery,
-                icon: Icon(Icons.close_rounded, color: colors.secondary),
-              ),
-        filled: true,
-        fillColor: colors.panel,
-        enabledBorder: border(colors.border),
-        focusedBorder: border(colors.gold),
-        contentPadding: const EdgeInsets.symmetric(
-          vertical: 14,
-          horizontal: 12,
-        ),
-      ),
-      onChanged: (_) => setState(() => _visibleCount = _pageSize),
-    );
   }
 
   Widget _filters(
@@ -391,13 +362,8 @@ class _DuasPageState extends State<DuasPage> {
   }
 
   Widget _empty(DuaLabels labels, VaktijaPalette colors, bool searching) =>
-      Container(
+      VaktijaCard(
         padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: colors.sky,
-          border: Border.all(color: colors.heroBorder),
-          borderRadius: BorderRadius.circular(16),
-        ),
         child: Column(
           children: [
             Image.asset(
