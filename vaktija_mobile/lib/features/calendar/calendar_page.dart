@@ -7,10 +7,12 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../app/method_choice.dart';
 import '../../app/components/vaktija_button.dart';
 import '../../app/components/vaktija_card.dart';
+import '../../app/components/vaktija_footer_text.dart';
 import '../../app/components/vaktija_table.dart';
 import '../../app/components/vaktija_legend_item.dart';
 import '../../app/components/vaktija_dialog.dart';
 import '../../app/components/vaktija_page_heading.dart';
+import '../../app/components/vaktija_section_heading.dart';
 import '../../app/vaktija_palette.dart';
 import '../prayer_times/prayer_reminder_controller.dart';
 import '../prayer_times/prayer_repository.dart';
@@ -436,17 +438,6 @@ class _CalendarPageState extends State<CalendarPage>
     return event.contains(_today);
   }
 
-  Widget _heading(String title) => Text(
-    title,
-    style: TextStyle(
-      fontFamily: 'Cormorant Garamond',
-      fontSize: 26,
-      height: 1.15,
-      fontWeight: FontWeight.w600,
-      color: VaktijaPalette.of(context).heroText,
-    ),
-  );
-
   @override
   Widget build(BuildContext context) {
     final colors = VaktijaPalette.of(context);
@@ -491,14 +482,10 @@ class _CalendarPageState extends State<CalendarPage>
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _heading(widget.labels.date(_selected)),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${widget.city.name}${widget.method == null ? '' : ' · ${methodTitle(widget.labels, widget.method!)}'}',
-                          style: TextStyle(
-                            color: colors.secondary,
-                            fontSize: 13,
-                          ),
+                        VaktijaSectionHeading(
+                          title: widget.labels.date(_selected),
+                          subtitle:
+                              '${widget.city.name}${widget.method == null ? '' : ' · ${methodTitle(widget.labels, widget.method!)}'}',
                         ),
                         const SizedBox(height: 12),
                         FutureBuilder<List<PrayerTime>>(
@@ -606,11 +593,12 @@ class _CalendarPageState extends State<CalendarPage>
                       ],
                     ),
                     const SizedBox(height: 24),
-                    _heading(_copy('Predstojeći datumi', 'Upcoming occasions')),
-                    const SizedBox(height: 4),
-                    Text(
-                      _copy('U narednih 12 mjeseci', 'Over the next 12 months'),
-                      style: TextStyle(color: colors.secondary, fontSize: 13),
+                    VaktijaSectionHeading(
+                      title: _copy('Predstojeći datumi', 'Upcoming occasions'),
+                      subtitle: _copy(
+                        'U narednih 12 mjeseci',
+                        'Over the next 12 months',
+                      ),
                     ),
                     const SizedBox(height: 12),
                     if (upcoming.isEmpty)
@@ -654,8 +642,11 @@ class _CalendarPageState extends State<CalendarPage>
                     const SizedBox(height: 12),
                     _sourceNote(),
                     const SizedBox(height: 24),
-                    _heading(
-                      _copy('Kalendarski podsjetnici', 'Calendar reminders'),
+                    VaktijaSectionHeading(
+                      title: _copy(
+                        'Kalendarski podsjetnici',
+                        'Calendar reminders',
+                      ),
                     ),
                     const SizedBox(height: 12),
                     CalendarRemindersPanel(
@@ -1226,49 +1217,44 @@ class _CalendarPageState extends State<CalendarPage>
   }
 
   Widget _sourceNote() {
-    final colors = VaktijaPalette.of(context);
     final year = _month.year;
     final available = _occasions.years.containsKey(year);
     final failed = _openingError || _occasions.errors.contains(year);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
+        VaktijaFooterText(
           _copy(
             'Datumi odabranih mubarek dana određeni su prema kalendarskim podacima Uprave za vjerske poslove Republike Turske (Diyanet), koje prati i Islamska zajednica u Bosni i Hercegovini. Moguća su manja odstupanja.',
             'The dates of the selected blessed days are based on calendar data from the Presidency of Religious Affairs of the Republic of Türkiye (Diyanet), also followed by the Islamic Community in Bosnia and Herzegovina. Minor differences are possible.',
           ),
-          style: TextStyle(color: colors.muted, fontSize: 11, height: 1.5),
         ),
         if (_occasions.years[year]?.projected == true)
-          Text(
+          VaktijaFooterText(
             _copy(
               'Datumi za ovu godinu su očekivani i podložni izmjenama.',
               'Dates for this year are projected and subject to change.',
             ),
-            style: TextStyle(color: colors.muted, fontSize: 11),
           ),
         if (!OccasionRepository.supports(year))
-          Text(
+          VaktijaFooterText(
             _copy(
               'Datumi odabranih dana nisu objavljeni za ovu godinu. Namaska vremena su dostupna.',
               'Occasion dates are not published for this year. Prayer times are available.',
             ),
-            style: TextStyle(color: colors.muted, fontSize: 12),
           ),
         if (_occasions.loading(year))
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text(
+            child: VaktijaFooterText(
               _copy('Provjera novijih datuma…', 'Checking for updated dates…'),
-              style: TextStyle(color: colors.muted, fontSize: 11),
             ),
           ),
         if (failed)
           Row(
             children: [
               Expanded(
-                child: Text(
+                child: VaktijaFooterText(
                   available
                       ? _copy(
                           'Provjera nije uspjela. Prikazani su sačuvani datumi.',
@@ -1278,7 +1264,6 @@ class _CalendarPageState extends State<CalendarPage>
                           'Datumi trenutno nisu dostupni.',
                           'Occasion dates are currently unavailable.',
                         ),
-                  style: TextStyle(color: colors.secondary, fontSize: 11),
                 ),
               ),
               TextButton(

@@ -688,7 +688,7 @@ void main() {
     );
     await tester.tap(find.text('Calendar tab'));
     await tester.pumpAndSettle();
-    expect(find.text('Calendar reminders'), findsOneWidget);
+    expect(find.text('CALENDAR REMINDERS'), findsOneWidget);
     await tester.ensureVisible(calendarBell);
     await tester.pumpAndSettle();
     expect(

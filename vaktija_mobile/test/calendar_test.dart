@@ -735,7 +735,7 @@ void main() {
           isNull,
         );
         final selectedHeading = find.text(
-          labels.date(DateTime.utc(2027, 3, 6)),
+          labels.date(DateTime.utc(2027, 3, 6)).toUpperCase(),
         );
         await tester.scrollUntilVisible(
           selectedHeading,
@@ -1079,7 +1079,7 @@ void main() {
         );
         expect(find.text(bs ? 'Dan Ašure' : 'Day of Ashura'), findsWidgets);
         final reminderHeading = find.text(
-          bs ? 'Kalendarski podsjetnici' : 'Calendar reminders',
+          (bs ? 'Kalendarski podsjetnici' : 'Calendar reminders').toUpperCase(),
         );
         final sourceNote = find.textContaining(
           bs

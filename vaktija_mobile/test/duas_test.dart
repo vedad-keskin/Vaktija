@@ -3,6 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vaktija/app/app_shell.dart';
+import 'package:vaktija/app/components/vaktija_button.dart';
+import 'package:vaktija/app/components/vaktija_dialog.dart';
+import 'package:vaktija/features/duas/dua_card.dart';
 import 'package:vaktija/features/duas/dua_catalog.dart';
 import 'package:vaktija/features/duas/dua_search.dart';
 import 'package:vaktija/features/duas/duas_page.dart';
@@ -11,6 +14,53 @@ import 'package:vaktija/features/prayer_times/timetable.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'reader errors use the shared dialog and dismiss in both languages',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      addTearDown(tester.view.reset);
+      for (final language in ['bs', 'en']) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(
+              brightness: language == 'bs' ? Brightness.light : Brightness.dark,
+            ),
+            home: MediaQuery(
+              data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+              child: Scaffold(
+                body: Builder(
+                  builder: (context) => TextButton(
+                    onPressed: () => showDuaError(
+                      context,
+                      'Could not save bookmarks.',
+                      language,
+                    ),
+                    child: const Text('Open error'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Open error'));
+        await tester.pumpAndSettle();
+        expect(find.byType(VaktijaDialog), findsOneWidget);
+        expect(
+          find.text(language == 'bs' ? 'Greška' : 'Error'),
+          findsOneWidget,
+        );
+        expect(find.text('Could not save bookmarks.'), findsOneWidget);
+        expect(find.byType(VaktijaButton), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.text(language == 'bs' ? 'U redu' : 'OK'));
+        await tester.pumpAndSettle();
+        expect(find.byType(VaktijaDialog), findsNothing);
+      }
+    },
+  );
 
   test(
     'bundled duas preserve web search across languages and sayings',

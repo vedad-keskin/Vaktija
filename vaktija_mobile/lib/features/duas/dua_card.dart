@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/components/vaktija_ornaments.dart';
+import '../../app/components/vaktija_button.dart';
+import '../../app/components/vaktija_dialog.dart';
 import '../../app/vaktija_palette.dart';
 import 'dua_catalog.dart';
 
@@ -363,16 +365,16 @@ Future<void> showDuaError(
   String language,
 ) => showDialog<void>(
   context: context,
-  builder: (context) => AlertDialog(
-    content: Text(message),
+  builder: (context) => VaktijaDialog(
+    title: language == 'bs' ? 'Greška' : 'Error',
+    content: Text(message, textAlign: TextAlign.center),
     actions: [
-      TextButton(
+      VaktijaButton(
+        pill: true,
         onPressed: () => Navigator.of(context).pop(),
-        child: Text(
-          language == 'bs'
-              ? 'U redu'
-              : MaterialLocalizations.of(context).okButtonLabel,
-        ),
+        label: language == 'bs'
+            ? 'U redu'
+            : MaterialLocalizations.of(context).okButtonLabel,
       ),
     ],
   ),

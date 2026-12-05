@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../app/components/vaktija_ornaments.dart';
+import '../../app/components/vaktija_button.dart';
+import '../../app/components/vaktija_page_heading.dart';
 import '../../app/vaktija_palette.dart';
 import 'dua_card.dart';
 import 'dua_catalog.dart';
@@ -111,12 +113,11 @@ class _DuasPageState extends State<DuasPage> {
                     padding: const EdgeInsets.all(24),
                     child: Center(
                       child: snapshot.hasError
-                          ? TextButton(
+                          ? VaktijaButton(
+                              pill: true,
                               onPressed: () =>
                                   setState(() => _catalog = _loadCatalog()),
-                              child: Text(
-                                _bosnian ? 'Pokušaj ponovo' : 'Try again',
-                              ),
+                              label: _bosnian ? 'Pokušaj ponovo' : 'Try again',
                             )
                           : const CircularProgressIndicator(),
                     ),
@@ -155,7 +156,12 @@ class _DuasPageState extends State<DuasPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _heading(labels, colors),
+              VaktijaPageHeading(
+                title: labels['duasTitle']!,
+                backLabel: labels['qiblaBackToTimes']!,
+                onBack: widget.onBack,
+                description: labels['duasSubtitle']!,
+              ),
               const SizedBox(height: 24),
               _searchField(labels, colors),
               const SizedBox(height: 10),
@@ -173,11 +179,11 @@ class _DuasPageState extends State<DuasPage> {
                 itemBuilder: (context, index) {
                   if (index == shown) {
                     return Center(
-                      child: _pill(
-                        colors,
+                      child: VaktijaButton(
+                        pill: true,
                         onPressed: () =>
                             setState(() => _visibleCount += _pageSize),
-                        child: Text(labels['showMore']!),
+                        label: labels['showMore']!,
                       ),
                     );
                   }
@@ -198,58 +204,6 @@ class _DuasPageState extends State<DuasPage> {
       ),
     ];
   }
-
-  Widget _heading(DuaLabels labels, VaktijaPalette colors) => Column(
-    children: [
-      Stack(
-        alignment: Alignment.center,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 52),
-            child: Semantics(
-              header: true,
-              child: Text(
-                labels['duasTitle']!,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: duaDisplayFont,
-                  fontSize: 40,
-                  fontWeight: FontWeight.w600,
-                  height: 1.1,
-                  color: colors.heroText,
-                ),
-              ),
-            ),
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: IconButton(
-              tooltip: labels['qiblaBackToTimes'],
-              onPressed: widget.onBack,
-              icon: Icon(
-                Icons.arrow_back_rounded,
-                size: 22,
-                color: colors.secondary,
-              ),
-            ),
-          ),
-        ],
-      ),
-      const Padding(
-        padding: EdgeInsets.symmetric(vertical: 14),
-        child: VaktijaDivider(width: 180),
-      ),
-      Text(
-        labels['duasSubtitle']!,
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          fontFamily: duaDisplayFont,
-          fontSize: 22,
-          color: colors.secondary,
-        ),
-      ),
-    ],
-  );
 
   Widget _searchField(DuaLabels labels, VaktijaPalette colors) {
     OutlineInputBorder border(Color color) => OutlineInputBorder(
@@ -474,18 +428,16 @@ class _DuasPageState extends State<DuasPage> {
               alignment: WrapAlignment.center,
               children: [
                 if (searching)
-                  _pill(
-                    colors,
+                  VaktijaButton(
+                    pill: true,
                     onPressed: _clearQuery,
-                    child: Text(labels['duasClearSearch']!),
+                    label: labels['duasClearSearch']!,
                   ),
                 if (_scope != 'all')
-                  _pill(
-                    colors,
+                  VaktijaButton(
+                    pill: true,
                     onPressed: () => _showScope('all'),
-                    child: Text(
-                      labels[searching ? 'duasSearchAll' : 'duasBrowse']!,
-                    ),
+                    label: labels[searching ? 'duasSearchAll' : 'duasBrowse']!,
                   ),
               ],
             ),

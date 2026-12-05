@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app/components/vaktija_table.dart';
-import '../../app/vaktija_palette.dart';
+import '../../app/components/vaktija_footer_text.dart';
 import '../prayer_times/prayer_reminder_card.dart';
 import '../prayer_times/prayer_reminder_controller.dart';
 import '../prayer_times/prayer_reminders.dart';
@@ -30,7 +30,6 @@ class CalendarRemindersPanel extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: controller,
     builder: (context, _) {
-      final colors = VaktijaPalette.of(context);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -53,12 +52,11 @@ class CalendarRemindersPanel extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          Text(
+          VaktijaFooterText(
             _copy(
               'Dan prije u ${_clock(8)} · Na datum u ${_clock(0)}',
               'Day before at ${_clock(8)} · On date at ${_clock(0)}',
             ),
-            style: TextStyle(color: colors.muted, fontSize: 12),
           ),
         ],
       );
