@@ -5,7 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/components/vaktija_dialog.dart';
-import '../../app/components/vaktija_ornaments.dart';
+import '../../app/components/vaktija_button.dart';
+import '../../app/components/vaktija_card.dart';
+import '../../app/components/vaktija_page_heading.dart';
+import '../../app/components/vaktija_tile_label.dart';
 import '../../app/vaktija_palette.dart';
 import '../prayer_times/timetable.dart';
 
@@ -98,9 +101,10 @@ class _WidgetsPageState extends State<WidgetsPage> with WidgetsBindingObserver {
             ),
           ),
           actions: [
-            TextButton(
+            VaktijaButton(
+              pill: true,
               onPressed: () => Navigator.pop(context),
-              child: Text(_copy('U redu', 'OK')),
+              label: _copy('U redu', 'OK'),
             ),
           ],
         ),
@@ -136,51 +140,17 @@ class _WidgetsPageState extends State<WidgetsPage> with WidgetsBindingObserver {
               padding: EdgeInsets.fromLTRB(gutter, 22, gutter, 32),
               sliver: SliverList.list(
                 children: [
-                  Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 48),
-                        child: Semantics(
-                          header: true,
-                          child: Text(
-                            _copy('Vidžeti', 'Widgets'),
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontFamily: 'Cormorant Garamond',
-                              fontSize: 36,
-                              fontWeight: FontWeight.w600,
-                              height: 1.1,
-                              color: colors.heroText,
-                            ),
-                          ),
-                        ),
-                      ),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: IconButton(
-                          tooltip: _copy(
-                            'Nazad na vaktiju',
-                            'Back to prayer times',
-                          ),
-                          onPressed: widget.onBack,
-                          color: colors.secondary,
-                          icon: const Icon(Icons.arrow_back_rounded, size: 22),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: VaktijaDivider(width: 140),
-                  ),
-                  Text(
-                    _copy(
+                  VaktijaPageHeading(
+                    title: _copy('Vidžeti', 'Widgets'),
+                    backLabel: _copy(
+                      'Nazad na vaktiju',
+                      'Back to prayer times',
+                    ),
+                    onBack: widget.onBack,
+                    description: _copy(
                       'Namaska vremena na početnom ekranu telefona.',
                       'Prayer times on your phone’s home screen.',
                     ),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: colors.secondary, fontSize: 14),
                   ),
                   const SizedBox(height: 22),
                   if (!_supported)
@@ -203,9 +173,10 @@ class _WidgetsPageState extends State<WidgetsPage> with WidgetsBindingObserver {
                                 'Previews are unavailable. Please try again.',
                               ),
                             ),
-                            TextButton(
+                            VaktijaButton(
+                              pill: true,
                               onPressed: _reload,
-                              child: Text(_copy('Pokušaj ponovo', 'Try again')),
+                              label: _copy('Pokušaj ponovo', 'Try again'),
                             ),
                           ],
                           for (final layout in const [
@@ -261,12 +232,8 @@ class _WidgetsPageState extends State<WidgetsPage> with WidgetsBindingObserver {
     };
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
-      child: Material(
-        color: colors.panel,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: colors.border),
-        ),
+      child: VaktijaCard(
+        padding: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -304,35 +271,22 @@ class _WidgetsPageState extends State<WidgetsPage> with WidgetsBindingObserver {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                      color: colors.text,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    description,
-                    style: TextStyle(color: colors.secondary, fontSize: 14),
-                  ),
+                  VaktijaTileLabel(title: title, subtitle: description),
                   const SizedBox(height: 14),
-                  FilledButton.icon(
+                  VaktijaButton(
                     key: ValueKey('customize-$layout'),
+                    pill: true,
+                    width: double.infinity,
+                    minimumHeight: 48,
+                    backgroundColor: colors.heroGold,
+                    color: colors.sky,
+                    outline: BorderSide.none,
+                    icon: Icons.tune_rounded,
+                    iconSize: 18,
                     onPressed: _opening || loading
                         ? null
                         : () => _customize(layout),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: colors.heroGold,
-                      foregroundColor: colors.sky,
-                      minimumSize: const Size.fromHeight(48),
-                      textStyle: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    icon: const Icon(Icons.tune_rounded, size: 18),
-                    label: Text(
-                      _copy('Prilagodi i dodaj', 'Customize and add'),
-                    ),
+                    label: _copy('Prilagodi i dodaj', 'Customize and add'),
                   ),
                 ],
               ),
