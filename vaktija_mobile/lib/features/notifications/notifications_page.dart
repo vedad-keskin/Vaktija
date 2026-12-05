@@ -8,6 +8,7 @@ import '../../app/components/vaktija_action_tile.dart';
 import '../../app/components/vaktija_card.dart';
 import '../../app/components/vaktija_page_heading.dart';
 import '../../app/components/vaktija_section_heading.dart';
+import '../../app/components/vaktija_reminder_table.dart';
 import '../../app/vaktija_palette.dart';
 import '../../app/components/vaktija_switch_tile.dart';
 import '../calendar/calendar_reminders_panel.dart';
@@ -17,8 +18,6 @@ import '../prayer_times/prayer_reminders.dart';
 import '../prayer_times/timetable.dart';
 import 'timetable_notification_switch.dart';
 
-const _bellColumn = 68.0;
-const _bellHit = 48.0;
 const _summaryPadding = EdgeInsets.fromLTRB(12, 6, 8, 6);
 
 class NotificationsPage extends StatefulWidget {
@@ -251,7 +250,7 @@ class _NotificationsPageState extends State<NotificationsPage>
                             child: Center(child: CircularProgressIndicator()),
                           );
                         }
-                        return _reminders(colors, times);
+                        return _reminders(times);
                       },
                     ),
                     const SizedBox(height: 24),
@@ -300,65 +299,28 @@ class _NotificationsPageState extends State<NotificationsPage>
     ),
   );
 
-  Widget _reminders(VaktijaPalette colors, List<PrayerTime> times) =>
-      VaktijaCard(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: Row(
-                children: [
-                  const Expanded(child: SizedBox.shrink()),
-                  for (final reminder in PrayerReminder.values)
-                    _bellSlot(
-                      height: 18,
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          reminder == PrayerReminder.onTime
-                              ? _copy('U vrijeme', 'At time')
-                              : reminder.label(_controller.labels),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: colors.muted,
-                            fontSize: 11,
-                            height: 1.1,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            for (final time in times) ...[
-              Divider(height: 1, thickness: 1, color: colors.border),
-              _prayer(time),
-            ],
+  Widget _reminders(List<PrayerTime> times) => VaktijaReminderTable(
+    headers: [
+      for (final reminder in PrayerReminder.values)
+        reminder == PrayerReminder.onTime
+            ? _copy('U vrijeme', 'At time')
+            : reminder.label(_controller.labels),
+    ],
+    rows: [
+      for (final time in times)
+        (
+          label: Text(
+            _controller.labels.prayer(time),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          cells: [
+            for (final reminder in PrayerReminder.values)
+              _bell(time, _controller.labels.prayer(time), reminder),
           ],
         ),
-      );
-
-  Widget _prayer(PrayerTime time) {
-    final name = _controller.labels.prayer(time);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-            ),
-          ),
-          for (final reminder in PrayerReminder.values)
-            _bell(time, name, reminder),
-        ],
-      ),
-    );
-  }
+    ],
+  );
 
   Widget _bell(PrayerTime time, String name, PrayerReminder reminder) {
     final selected = _controller.selection.contains(reminder.key(time.kind));
@@ -375,31 +337,21 @@ class _NotificationsPageState extends State<NotificationsPage>
       enabled: enabled,
       onTap: enabled ? toggle : null,
       child: ExcludeSemantics(
-        child: SizedBox(
-          width: _bellColumn,
-          height: _bellHit,
-          child: InkWell(
-            onTap: enabled ? toggle : null,
-            child: Center(
-              child: PrayerReminderBell(
-                reminder,
-                enabled: selected,
-                paused: _controller.paused,
-                size: 22,
-                animate: true,
-              ),
+        child: InkWell(
+          onTap: enabled ? toggle : null,
+          child: Center(
+            child: PrayerReminderBell(
+              reminder,
+              enabled: selected,
+              paused: _controller.paused,
+              size: 22,
+              animate: true,
             ),
           ),
         ),
       ),
     );
   }
-
-  Widget _bellSlot(Widget child, {double height = 40}) => SizedBox(
-    width: _bellColumn,
-    height: height,
-    child: Center(child: child),
-  );
 
   Widget _soundPanel() {
     final detail = !_controller.supported

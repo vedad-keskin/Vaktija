@@ -30,7 +30,9 @@ class VaktijaSwitchTile extends StatelessWidget {
     final tile = SwitchListTile.adaptive(
       horizontalTitleGap: 10,
       minLeadingWidth: 24,
-      contentPadding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+      contentPadding: nested
+          ? EdgeInsets.zero
+          : const EdgeInsets.fromLTRB(12, 6, 8, 6),
       minTileHeight: 56,
       secondary: icon == null ? null : Icon(icon, color: colors.gold, size: 24),
       title: VaktijaTileLabel(title: title, subtitle: subtitle, nested: nested),
@@ -42,7 +44,9 @@ class VaktijaSwitchTile extends StatelessWidget {
 
     final content = value
         ? Padding(
-            padding: EdgeInsets.fromLTRB(icon == null ? 12 : 46, 0, 8, 6),
+            padding: nested
+                ? EdgeInsets.zero
+                : EdgeInsets.fromLTRB(icon == null ? 12 : 46, 0, 8, 6),
             child: child,
           )
         : const SizedBox(width: double.infinity, height: 0);

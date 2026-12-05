@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../app/components/vaktija_card.dart';
+import '../../app/components/vaktija_reminder_table.dart';
 import '../../app/vaktija_palette.dart';
 import '../prayer_times/prayer_reminder_card.dart';
 import '../prayer_times/prayer_reminder_controller.dart';
@@ -34,53 +34,23 @@ class CalendarRemindersPanel extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          VaktijaCard(
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    const Expanded(child: SizedBox.shrink()),
+          VaktijaReminderTable(
+            headerPadding: EdgeInsets.zero,
+            rowPadding: EdgeInsets.zero,
+            headers: [
+              for (final reminder in CalendarReminder.values)
+                reminder.label(controller.labels.bosnian),
+            ],
+            rows: [
+              for (final kind in OccasionKind.values)
+                (
+                  label: Text(kind.title(controller.labels.bosnian)),
+                  cells: [
                     for (final reminder in CalendarReminder.values)
-                      SizedBox(
-                        width: 68,
-                        height: 18,
-                        child: Center(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              reminder.label(controller.labels.bosnian),
-                              style: TextStyle(
-                                color: colors.muted,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                      _bell(context, kind, reminder),
                   ],
                 ),
-                for (final kind in OccasionKind.values) ...[
-                  Divider(height: 1, thickness: 1, color: colors.border),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          kind.title(controller.labels.bosnian),
-                          style: TextStyle(
-                            color: colors.text,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      for (final reminder in CalendarReminder.values)
-                        _bell(context, kind, reminder),
-                    ],
-                  ),
-                ],
-              ],
-            ),
+            ],
           ),
           const SizedBox(height: 8),
           Text(
@@ -134,20 +104,16 @@ class CalendarRemindersPanel extends StatelessWidget {
       enabled: enabled,
       onTap: enabled ? toggle : null,
       child: ExcludeSemantics(
-        child: SizedBox(
-          width: 68,
-          height: 48,
-          child: InkWell(
-            onTap: enabled ? toggle : null,
-            child: Center(
-              child: PrayerReminderBell(
-                PrayerReminder.onTime,
-                badge: reminder == CalendarReminder.dayBefore ? '1' : null,
-                enabled: selected,
-                paused: controller.paused,
-                size: 22,
-                animate: true,
-              ),
+        child: InkWell(
+          onTap: enabled ? toggle : null,
+          child: Center(
+            child: PrayerReminderBell(
+              PrayerReminder.onTime,
+              badge: reminder == CalendarReminder.dayBefore ? '1' : null,
+              enabled: selected,
+              paused: controller.paused,
+              size: 22,
+              animate: true,
             ),
           ),
         ),

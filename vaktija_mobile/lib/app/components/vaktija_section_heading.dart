@@ -14,7 +14,7 @@ class VaktijaSectionHeading extends StatelessWidget {
       title.toUpperCase(),
       style: TextStyle(
         color: VaktijaPalette.of(context).muted,
-        fontSize: 9,
+        fontSize: 10,
         letterSpacing: .8,
         fontWeight: FontWeight.w700,
       ),

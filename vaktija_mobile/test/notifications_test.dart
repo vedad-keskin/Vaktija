@@ -120,6 +120,27 @@ void main() {
       }
       expect(find.text('Sistem'), findsNWidgets(2));
       expect(find.text('Žuta'), findsNWidgets(2));
+      final currentPicker = find.byKey(
+        const ValueKey('timetable-colors-highlightCurrent'),
+      );
+      expect(
+        tester
+            .widget<SwitchListTile>(
+              option(TimetableNotificationOption.highlightCurrent),
+            )
+            .contentPadding,
+        EdgeInsets.zero,
+      );
+      expect(
+        tester.getTopLeft(currentPicker).dy,
+        tester
+            .getBottomLeft(option(TimetableNotificationOption.highlightCurrent))
+            .dy,
+      );
+      expect(
+        tester.getTopLeft(option(TimetableNotificationOption.highlightNext)).dy,
+        tester.getBottomLeft(currentPicker).dy,
+      );
       Finder colorControl(String option, String control) => find.descendant(
         of: find.byKey(ValueKey('timetable-colors-$option')),
         matching: find.byKey(ValueKey(control)),
