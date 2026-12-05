@@ -5,8 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/method_choice.dart';
+import '../../app/components/vaktija_card.dart';
 import '../../app/components/vaktija_dialog.dart';
-import '../../app/components/vaktija_ornaments.dart';
+import '../../app/components/vaktija_page_heading.dart';
 import '../../app/vaktija_palette.dart';
 import '../prayer_times/prayer_reminder_controller.dart';
 import '../prayer_times/prayer_repository.dart';
@@ -423,23 +424,6 @@ class _CalendarPageState extends State<CalendarPage>
     return event.contains(_today);
   }
 
-  Widget _panel(
-    Widget child, {
-    Key? key,
-    EdgeInsetsGeometry padding = const EdgeInsets.all(14),
-  }) {
-    final colors = VaktijaPalette.of(context);
-    return Material(
-      key: key,
-      color: colors.panel,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: colors.border),
-      ),
-      child: Padding(padding: padding, child: child),
-    );
-  }
-
   Widget _heading(String title) => Text(
     title,
     style: TextStyle(
@@ -477,54 +461,17 @@ class _CalendarPageState extends State<CalendarPage>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 48),
-                          child: Semantics(
-                            header: true,
-                            child: Text(
-                              _copy('Kalendar', 'Calendar'),
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontFamily: 'Cormorant Garamond',
-                                fontSize: 36,
-                                fontWeight: FontWeight.w600,
-                                height: 1.1,
-                                color: colors.heroText,
-                              ),
-                            ),
-                          ),
-                        ),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: IconButton(
-                            tooltip: _copy(
-                              'Nazad na vaktiju',
-                              'Back to prayer times',
-                            ),
-                            onPressed: widget.onBack,
-                            color: colors.secondary,
-                            icon: const Icon(
-                              Icons.arrow_back_rounded,
-                              size: 22,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 12),
-                      child: VaktijaDivider(width: 140),
-                    ),
-                    Text(
-                      _copy(
+                    VaktijaPageHeading(
+                      title: _copy('Kalendar', 'Calendar'),
+                      backLabel: _copy(
+                        'Nazad na vaktiju',
+                        'Back to prayer times',
+                      ),
+                      onBack: widget.onBack,
+                      description: _copy(
                         'Namaska vremena i odabrani datumi',
                         'Prayer times and selected occasions',
                       ),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: colors.secondary, fontSize: 14),
                     ),
                     const SizedBox(height: 20),
                     _calendar(events),
@@ -582,8 +529,9 @@ class _CalendarPageState extends State<CalendarPage>
                                 ),
                               );
                             }
-                            return _panel(
-                              Column(
+                            return VaktijaCard(
+                              padding: const EdgeInsets.all(16),
+                              child: Column(
                                 children: [
                                   Padding(
                                     padding: const EdgeInsets.only(bottom: 4),
@@ -693,7 +641,6 @@ class _CalendarPageState extends State<CalendarPage>
                                   ],
                                 ],
                               ),
-                              padding: const EdgeInsets.all(16),
                             );
                           },
                         ),
@@ -719,8 +666,9 @@ class _CalendarPageState extends State<CalendarPage>
                         ),
                       )
                     else
-                      _panel(
-                        Column(
+                      VaktijaCard(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
                           children: [
                             for (final (index, event) in upcoming.indexed) ...[
                               if (index > 0)
@@ -779,9 +727,10 @@ class _CalendarPageState extends State<CalendarPage>
     final rows = (offset + count + 6) ~/ 7;
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     const dateRowHeight = 48.0;
-    return _panel(
+    return VaktijaCard(
       key: const ValueKey('calendar-grid'),
-      Column(
+      padding: const EdgeInsets.all(14),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
