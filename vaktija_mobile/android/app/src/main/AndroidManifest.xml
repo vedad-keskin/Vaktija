@@ -72,7 +72,7 @@
         <receiver
             android:name=".widgets.PrayerCountdownWidget"
             android:exported="true"
-            android:label="@string/widget_countdown_name">
+            android:label="@string/widget_countdown_picker_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -84,7 +84,7 @@
         <receiver
             android:name=".widgets.FastingCountdownWidget"
             android:exported="true"
-            android:label="@string/widget_fasting_name">
+            android:label="@string/widget_fasting_picker_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

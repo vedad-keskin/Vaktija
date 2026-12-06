@@ -1,7 +1,10 @@
 <resources>
     <string name="widget_fasting_name">Fasting Countdown</string>
-    <string name="widget_fasting_description">Time until sehur or iftar, switching automatically.</string>
-    <string name="widget_sehur">Sehur</string>
+    <!-- Keep equal-size countdowns in the requested order in label-sorted launchers. -->
+    <string name="widget_countdown_picker_name">1. Prayer Countdown</string>
+    <string name="widget_fasting_picker_name">2. Fasting Countdown</string>
+    <string name="widget_fasting_description">Time until suhoor or iftar, switching automatically.</string>
+    <string name="widget_sehur">Suhoor</string>
     <string name="widget_iftar">Iftar</string>
     <string name="widget_fasting_show_time">Show event time</string>
     <string name="widget_fasting_show_picture">Show fasting picture</string>

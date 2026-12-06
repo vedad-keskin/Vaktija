@@ -19,12 +19,9 @@ void main() {
       AndroidFlutterLocalNotificationsPlugin.registerWith();
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
       final now = DateTime.utc(2030, 12, 6);
-      String selection(List<String> keys) => jsonEncode({
-        'city': 77,
-        'method': 'iz',
-        'bosnian': false,
-        'enabled': keys,
-      });
+      String selection(List<String> keys, {bool bosnian = false}) => jsonEncode(
+        {'city': 77, 'method': 'iz', 'bosnian': bosnian, 'enabled': keys},
+      );
       SharedPreferences.setMockInitialValues({
         'prayerReminders': selection(['fajr.10', 'maghrib.0']),
         'fastingWidgetReminders': selection(['fajr.10', 'maghrib.0']),
@@ -73,9 +70,22 @@ void main() {
       expect(scheduled.length, 16);
       final ids = scheduled.keys.toSet();
       expect(scheduled.values.map((alarm) => alarm['title']).toSet(), {
-        'Sehur ends in 10 minutes',
+        'Suhoor ends in 10 minutes',
         'It is time for iftar',
       });
+      for (final bosnian in [true, false]) {
+        final raw = selection(['fajr.10', 'maghrib.0'], bosnian: bosnian);
+        await preferences.setString('prayerReminders', raw);
+        await preferences.setString('fastingWidgetReminders', raw);
+        await refresh();
+        expect(scheduled.keys.toSet(), ids);
+        expect(
+          scheduled.values.map((alarm) => alarm['title']).toSet(),
+          bosnian
+              ? {'Sehur je za 10 min', 'Vrijeme je za iftar'}
+              : {'Suhoor ends in 10 minutes', 'It is time for iftar'},
+        );
+      }
       await preferences.setString('prayerReminders', selection([]));
       await refresh();
       expect(scheduled.keys.toSet(), ids);
@@ -88,7 +98,7 @@ void main() {
       expect(scheduled.keys.toSet(), ids);
       expect(
         scheduled.values.every(
-          (alarm) => !(alarm['title'] as String).contains('Sehur'),
+          (alarm) => !(alarm['title'] as String).contains('Suhoor'),
         ),
         isTrue,
       );
@@ -119,7 +129,7 @@ void main() {
       expect(scheduled.length, 8);
       expect(
         scheduled.values.every(
-          (alarm) => alarm['title'] == 'Sehur ends in 10 minutes',
+          (alarm) => alarm['title'] == 'Suhoor ends in 10 minutes',
         ),
         isTrue,
       );
@@ -335,6 +345,15 @@ void main() {
         }
       }
       final english = catalog.labels(false);
+      final fajr = PrayerTime(PrayerKind.fajr, sarajevoAt(day, 300));
+      expect(
+        PrayerReminder.onTime.notificationTitle(fajr, english, fasting: true),
+        'Suhoor has ended',
+      );
+      expect(
+        PrayerReminder.onTime.notificationTitle(fajr, labels, fasting: true),
+        'Sehur je završen',
+      );
       expect(
         PrayerReminder.tenBefore.notificationTitle(
           PrayerTime(PrayerKind.midnight, sarajevoAt(day, 15)),

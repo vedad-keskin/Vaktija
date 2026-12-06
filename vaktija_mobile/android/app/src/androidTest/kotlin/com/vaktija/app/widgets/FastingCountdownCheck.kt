@@ -63,7 +63,8 @@ internal fun checkFastingCountdown(context: Context) {
                 val view = render.views(SizeF(if (wide) 300f else 156f, 72f), 1f, appearance.copy(theme = theme), null)
                     .apply(context, FrameLayout(context))
                 val label = view.findViewById<TextView>(R.id.widget_countdown_title)
-                check(label.text.toString() == if (wide) "$title · $target" else title) { label.text }
+                val localizedTitle = if (title == "Sehur" && !bosnian) "Suhoor" else title
+                check(label.text.toString() == if (wide) "$localizedTitle · $target" else localizedTitle) { label.text }
                 check(view.findViewById<View>(R.id.widget_countdown_icon).visibility == if (wide) View.VISIBLE else View.GONE)
                 check(view.findViewById<TextView>(R.id.widget_countdown_timer).text.isNotBlank())
                 cases++
@@ -120,7 +121,7 @@ private fun checkFastingReminderTable(target: Context) {
             val iftar = table.findViewWithTag<View>("fasting-iftar-0")
             check(sehur.isSelected && iftar.isSelected)
             val node = sehur.createAccessibilityNodeInfo()
-            check(node.isCheckable && node.isChecked && sehur.contentDescription.startsWith("Sehur"))
+            check(node.isCheckable && node.isChecked && sehur.contentDescription.startsWith(context.getString(R.string.widget_sehur)))
             check(androidx.core.view.ViewCompat.getStateDescription(sehur) != null)
             sehur.performClick()
             check(!sehur.isSelected && iftar.isSelected && picked == Triple(true, 1, false))

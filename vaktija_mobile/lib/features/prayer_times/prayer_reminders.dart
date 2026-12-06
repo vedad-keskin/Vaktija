@@ -39,7 +39,7 @@ enum PrayerReminder {
     final kind = time.kind;
     if (fasting && (kind == PrayerKind.fajr || kind == PrayerKind.maghrib)) {
       final sehur = kind == PrayerKind.fajr;
-      final name = sehur ? 'Sehur' : 'Iftar';
+      final name = sehur ? (labels.bosnian ? 'Sehur' : 'Suhoor') : 'Iftar';
       if (labels.bosnian) {
         if (this != onTime) return '$name je za $minutes min';
         return sehur ? 'Sehur je završen' : 'Vrijeme je za iftar';
@@ -47,7 +47,7 @@ enum PrayerReminder {
       if (this != onTime) {
         return '$name ${sehur ? 'ends' : 'begins'} in $minutes minutes';
       }
-      return sehur ? 'Sehur has ended' : 'It is time for iftar';
+      return sehur ? 'Suhoor has ended' : 'It is time for iftar';
     }
     final prayer = kind != PrayerKind.sunrise && !kind.isNightMarker;
     final name = switch ((labels.bosnian, kind)) {

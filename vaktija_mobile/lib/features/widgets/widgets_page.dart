@@ -247,10 +247,10 @@ class _WidgetsPageState extends State<WidgetsPage> with WidgetsBindingObserver {
       ),
       'FASTING' => (
         _copy('Odbrojavanje posta', 'Fasting Countdown'),
-        _copy('Vrijeme do sehura ili iftara.', 'Time until sehur or iftar.'),
+        _copy('Vrijeme do sehura ili iftara.', 'Time until suhoor or iftar.'),
       ),
       _ => (
-        _copy('Odbrojavanje', 'Prayer Countdown'),
+        _copy('Odbrojavanje namaza', 'Prayer Countdown'),
         _copy('Vrijeme do sljedećeg namaza.', 'Time until the next prayer.'),
       ),
     };

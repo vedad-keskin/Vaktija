@@ -125,6 +125,8 @@ void main() {
 
       fail = true;
       await show(true);
+      expect(find.text('Odbrojavanje namaza'), findsOneWidget);
+      expect(find.text('Odbrojavanje posta'), findsOneWidget);
       await tester.drag(find.byType(CustomScrollView), const Offset(0, 2000));
       await tester.pumpAndSettle();
       expect(
