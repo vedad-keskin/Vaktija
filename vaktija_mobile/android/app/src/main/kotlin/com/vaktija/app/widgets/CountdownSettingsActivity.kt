@@ -142,7 +142,8 @@ class CountdownSettingsActivity : Activity() {
             R.id.widget_timetable_highlight_current to R.id.widget_timetable_highlight_current_colors,
             R.id.widget_timetable_highlight_next to R.id.widget_timetable_highlight_colors,
         )
-        for (switchId in subtitles.keys + expandedOptions.keys + R.id.widget_timetable_show_app_logo) {
+        for (switchId in subtitles.keys + expandedOptions.keys + listOf(R.id.widget_timetable_show_app_logo,
+            R.id.widget_occasion_automatic, R.id.widget_occasion_tomorrow)) {
             VaktijaSettingsUi.switchTile(
                 findViewById(switchId),
                 subtitles[switchId]?.let { findViewById(it) },
@@ -372,7 +373,20 @@ class CountdownSettingsActivity : Activity() {
             findViewById<View>(R.id.widget_occasion_card).visibility = View.VISIBLE
             findViewById<View>(R.id.widget_countdown_ring_card).visibility = View.GONE
             findViewById<View>(R.id.widget_ring_thickness_card).visibility = View.GONE
-            findViewById<View>(R.id.widget_countdown_show_prayer_time).visibility = View.GONE
+            findViewById<Switch>(R.id.widget_countdown_show_prayer_time).apply {
+                setText(R.string.widget_occasion_show_date)
+                isChecked = appearance.showPrayerTime
+                setOnCheckedChangeListener { _, checked -> changeAppearance(appearance.copy(showPrayerTime = checked)) }
+            }
+            findViewById<TextView>(R.id.widget_countdown_display_size_note).apply {
+                setText(R.string.widget_occasion_date_space)
+                visibility = View.VISIBLE
+            }
+            findViewById<Switch>(R.id.widget_occasion_tomorrow).apply {
+                visibility = View.VISIBLE
+                isChecked = appearance.occasionTomorrow
+                setOnCheckedChangeListener { _, checked -> changeAppearance(appearance.copy(occasionTomorrow = checked)) }
+            }
             findViewById<Switch>(R.id.widget_countdown_show_prayer_icon).apply {
                 setText(R.string.widget_occasion_picture)
                 isChecked = appearance.showPrayerIcon
@@ -396,7 +410,15 @@ class CountdownSettingsActivity : Activity() {
                     VaktijaSettingsControls.footer(this)
                 }
                 findViewById<View>(R.id.widget_occasion_next).visibility =
-                    if (OccasionCountdown.next(data, appearance) != null) View.VISIBLE else View.GONE
+                    if (!appearance.occasionAutomatic && OccasionCountdown.next(data, appearance) != null) View.VISIBLE else View.GONE
+            }
+            findViewById<Switch>(R.id.widget_occasion_automatic).apply {
+                isChecked = appearance.occasionAutomatic
+                setOnCheckedChangeListener { _, checked ->
+                    changeAppearance(OccasionCountdown.resolve(data, appearance.copy(occasionAutomatic = checked)))
+                    spinner.setSelection(occasionChoices.indexOf(appearance.occasion).coerceAtLeast(0))
+                    metadata()
+                }
             }
             spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: AdapterView<*>?) = Unit
@@ -420,12 +442,15 @@ class CountdownSettingsActivity : Activity() {
             metadata()
             refreshPreview = object : Runnable {
                 override fun run() {
+                    val resolved = OccasionCountdown.resolve(data, appearance)
+                    if (resolved != appearance) changeAppearance(resolved)
                     val ordered = OccasionCountdown.orderedChoices(data)
                     if (occasionChoices != ordered) {
                         occasionChoices = ordered
                         spinner.adapter = occasionChoiceAdapter(this@CountdownSettingsActivity, occasionChoices)
-                        spinner.setSelection(occasionChoices.indexOf(appearance.occasion).coerceAtLeast(0))
                     }
+                    val position = occasionChoices.indexOf(appearance.occasion).coerceAtLeast(0)
+                    if (spinner.selectedItemPosition != position) spinner.setSelection(position)
                     redrawPreview(appearance)
                     metadata()
                     val at = OccasionCountdown.display(this@CountdownSettingsActivity, data, appearance)?.nextUpdate

@@ -86,6 +86,12 @@
                     style="@style/VaktijaGoldButton"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:text="@string/widget_occasion_next" />
+                <Switch android:id="@+id/widget_occasion_automatic"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:background="@null" android:gravity="center_vertical"
+                    android:minHeight="56dp" android:saveEnabled="false"
+                    android:text="@string/widget_occasion_automatic"
+                    android:textColor="@color/countdown_option_text" />
             </LinearLayout>
 
             <LinearLayout
@@ -357,6 +363,13 @@
                     android:textSize="11sp"
                     android:textColor="?android:attr/textColorSecondary"
                     android:visibility="gone" />
+
+                <Switch android:id="@+id/widget_occasion_tomorrow"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:background="@null" android:gravity="center_vertical"
+                    android:minHeight="56dp" android:saveEnabled="false"
+                    android:text="@string/widget_occasion_use_tomorrow"
+                    android:textColor="@color/countdown_option_text" android:visibility="gone" />
 
                 <Switch
                     android:id="@+id/widget_timetable_include_night_times"

@@ -81,6 +81,8 @@ internal data class CountdownAppearance(
     val occasion: String = "ramadan",
     val occasionStart: String? = null,
     val occasionId: String? = null,
+    val occasionAutomatic: Boolean = false,
+    val occasionTomorrow: Boolean = false,
 ) : java.io.Serializable
 
 internal object PrayerCountdown {
@@ -165,6 +167,8 @@ internal object PrayerCountdown {
             occasion = data.getString("vaktija.widgets.occasion.choice.$id", "ramadan") ?: "ramadan",
             occasionStart = data.getString("vaktija.widgets.occasion.start.$id", null),
             occasionId = data.getString("vaktija.widgets.occasion.id.$id", null),
+            occasionAutomatic = data.getBoolean("vaktija.widgets.occasion.automatic.$id", false),
+            occasionTomorrow = data.getBoolean("vaktija.widgets.occasion.tomorrow.$id", false),
         )
     }
 
@@ -187,6 +191,8 @@ internal object PrayerCountdown {
             .putString("vaktija.widgets.occasion.choice.$id", appearance.occasion)
             .putString("vaktija.widgets.occasion.start.$id", appearance.occasionStart)
             .putString("vaktija.widgets.occasion.id.$id", appearance.occasionId)
+            .putBoolean("vaktija.widgets.occasion.automatic.$id", appearance.occasionAutomatic)
+            .putBoolean("vaktija.widgets.occasion.tomorrow.$id", appearance.occasionTomorrow)
     }
 
     fun removeAppearance(editor: SharedPreferences.Editor, id: Int) {
@@ -208,6 +214,8 @@ internal object PrayerCountdown {
             .remove("vaktija.widgets.occasion.choice.$id")
             .remove("vaktija.widgets.occasion.start.$id")
             .remove("vaktija.widgets.occasion.id.$id")
+            .remove("vaktija.widgets.occasion.automatic.$id")
+            .remove("vaktija.widgets.occasion.tomorrow.$id")
     }
 
     private fun RemoteViews.setPalette(context: Context, theme: CountdownTheme, preview: Boolean) {
@@ -386,8 +394,12 @@ internal object PrayerCountdown {
             setContentDescription(R.id.widget_countdown_root, state?.let { resources.getString(it.title) })
             setWidgetState(localized, state, textWidth, panelHeight, appearance.theme, preview = id == null, allowStack = false)
             if (live && timerText != null) {
-                fitText(labelPaint, title, 12f, 16.3f)
-                setLine(R.id.widget_countdown_title, title, labelPaint, 24.8f + 5.6f * compactness)
+                val dateTitle = occasion?.date?.takeIf { occasionMode && wide && appearance.showPrayerTime }
+                    ?.let { resources.getString(R.string.widget_countdown_title_with_time, title, it) }
+                labelPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f * unit, metrics)
+                val visibleTitle = dateTitle?.takeIf { labelPaint.measureText(it) <= textWidthPx } ?: title
+                fitText(labelPaint, visibleTitle, 12f, 16.3f)
+                setLine(R.id.widget_countdown_title, visibleTitle, labelPaint, 24.8f + 5.6f * compactness)
                 if (showIcon) setImageViewBitmap(R.id.widget_countdown_icon, icon)
                 setLine(R.id.widget_countdown_timer, timerText, countdownPaint, 51.7f - 2.7f * compactness)
                 if (!occasionMode) {
@@ -397,7 +409,9 @@ internal object PrayerCountdown {
                         progressRing(progress, rgb, thickness = appearance.ringThickness)
                     })
                 }
-                val announcement = if (occasionMode) "$prayerTitle, $timerText" else listOfNotNull(prayerTitle, shownTime, soon).joinToString(", ")
+                val announcement = if (occasionMode) listOfNotNull(prayerTitle,
+                    occasion?.date?.takeIf { appearance.showPrayerTime }, timerText).joinToString(", ")
+                    else listOfNotNull(prayerTitle, shownTime, soon).joinToString(", ")
                 setContentDescription(R.id.widget_countdown_title, announcement)
             }
         }

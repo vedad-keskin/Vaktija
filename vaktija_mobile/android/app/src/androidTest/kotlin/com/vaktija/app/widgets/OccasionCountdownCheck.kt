@@ -100,6 +100,18 @@ internal object OccasionCountdownCheck {
 
             for (bs in listOf(false, true)) {
                 language(bs)
+                val tomorrow = OccasionCountdown.display(context, data,
+                    ramadan.copy(occasionTomorrow = true), at("2027-02-07T12:00:00Z"))!!
+                check(tomorrow.title == if (bs) "Ramazan" else "Ramadan")
+                check(tomorrow.text == if (bs) "Sutra" else "Tomorrow")
+                check(tomorrow.date == if (bs) "8. feb" else "8 Feb")
+                val dateAppearance = ramadan.copy(showPrayerTime = true)
+                val dateRender = OccasionCountdown.preview(context, data, dateAppearance, at("2027-01-27T12:00:00Z"))
+                for (width in listOf(144f, 340f)) {
+                    val dated = dateRender.views(SizeF(width, 72f), 1f, dateAppearance, null).apply(context, FrameLayout(context))
+                    val title = dated.findViewById<TextView>(R.id.widget_countdown_title).text.toString()
+                    check(title.contains(" · ") == (width == 340f))
+                }
                 val localized = PrayerCountdown.localizedContext(context, WidgetSettings("", "", bs, true))
                 val order = OccasionCountdown.orderedChoices(data, at("2027-01-27T12:00:00Z"))
                 val adapter = occasionChoiceAdapter(localized, order)
@@ -138,15 +150,71 @@ internal object OccasionCountdownCheck {
                 }
             }
             val editor = data.edit()
-            PrayerCountdown.writeAppearance(editor, 101, ramadan.copy(theme = CountdownTheme.DARK))
+            PrayerCountdown.writeAppearance(editor, 101, ramadan.copy(theme = CountdownTheme.DARK,
+                occasionAutomatic = true, occasionTomorrow = true, showPrayerTime = true))
             PrayerCountdown.writeAppearance(editor, 202, night.copy(theme = CountdownTheme.LIGHT))
             editor.commit()
             check(PrayerCountdown.appearance(data, 101).occasionStart == ramadan.occasionStart)
+            check(PrayerCountdown.appearance(data, 101).occasionAutomatic &&
+                PrayerCountdown.appearance(data, 101).occasionTomorrow && PrayerCountdown.appearance(data, 101).showPrayerTime)
             check(PrayerCountdown.appearance(data, 202).occasion == "qadr.21")
             data.edit().also { PrayerCountdown.removeAppearance(it, 101) }.commit()
             check(PrayerCountdown.appearance(data, 202).occasionStart == night.occasionStart)
             data.edit().putString("vaktija.widgets.occasions", "invalid").commit()
             check(OccasionCountdown.display(context, data, ramadan) == null)
+            checkAutomatic(context, initial)
+        } finally { data.edit().clear().commit() }
+    }
+
+    private fun checkAutomatic(context: Context, initial: CountdownAppearance) {
+        val data = context.getSharedPreferences("occasion_automatic_check", Context.MODE_PRIVATE)
+        data.edit().clear().commit()
+        fun at(value: String) = Instant.parse(value).toEpochMilli()
+        try {
+            val rows = JSONArray()
+            for ((choice, start, end) in listOf(
+                Triple("ashura", "2027-01-10", "2027-01-10"),
+                Triple("fitr", "2027-01-10", "2027-01-12"),
+                Triple("arafah", "2027-01-11", "2027-01-11"),
+                Triple("adha", "2027-01-13", "2027-01-16"),
+                Triple("sacredMonths.7", "2027-01-14", "2027-02-12"),
+                Triple("qadr.21", "2027-01-17", "2027-01-17"),
+                Triple("ramadan", "2027-02-15", "2027-03-15"),
+            )) rows.put(JSONObject().put("key", choice).put("start", start).put("end", end)
+                .put("bs", choice).put("en", choice).put("projected", false).put("evening", choice.startsWith("qadr.")))
+            data.edit().putString("vaktija.widgets.occasions", rows.toString()).commit()
+            val picked = initial.copy(occasion = "ashura", occasionStart = "2027-01-10", occasionId = null, occasionAutomatic = true)
+            fun resolve(appearance: CountdownAppearance, timestamp: String) = OccasionCountdown.resolve(data, appearance, at(timestamp))
+            check(resolve(picked, "2027-01-10T22:59:59Z").occasion == "ashura") // Today lasts all day.
+            val eid = resolve(picked, "2027-01-10T23:00:00Z")
+            check(eid.occasion == "fitr") // Same-date occasion is still in progress.
+            check(resolve(eid, "2027-01-12T22:59:59Z").occasion == "fitr")
+            val adha = resolve(eid, "2027-01-12T23:00:00Z")
+            check(adha.occasion == "adha") // The intervening one-day occasion has finished.
+            check(resolve(adha, "2027-01-15T12:00:00Z").occasion == "adha") // A month cannot interrupt it.
+            val month = resolve(adha, "2027-01-16T23:00:00Z")
+            check(month.occasion == "sacredMonths.7")
+            check(resolve(month, "2027-02-12T22:59:59Z").occasion == "sacredMonths.7")
+            check(resolve(month, "2027-02-12T23:00:00Z").occasion == "ramadan") // Skip the expired odd night.
+            check(resolve(adha, "2027-01-10T12:00:00Z").occasion == "adha") // Honor a chosen future target.
+            check(resolve(picked.copy(occasionAutomatic = false), "2027-02-13T12:00:00Z").occasion == "ashura")
+
+            data.edit().putString("vaktija.widgets.configuration", JSONObject()
+                .put("version", 1).put("timezone", "Europe/Sarajevo").put("city", 77).put("cityName", "Sarajevo")
+                .put("method", "iz").put("language", "en").put("key", "77.iz.en").toString()).commit()
+            val prayers = JSONArray()
+            for (kind in listOf("fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha")) prayers.put(
+                JSONObject().put("kind", kind).put("name", kind).put("time", "05:00").put("nextDay", false)
+                    .put("at", "2027-01-18T04:00:00.000Z"))
+            data.edit().putString("vaktija.widgets.day.77.iz.en.2027-01-18", JSONObject()
+                .put("version", 2).put("configuration", "77.iz.en").put("day", "2027-01-18")
+                .put("weekday", "Monday").put("date", "18 January 2027").put("shortDate", "18 Jan")
+                .put("calendarRows", prayers).toString()).commit()
+            val night = picked.copy(occasion = "qadr.21", occasionStart = "2027-01-17")
+            check(resolve(night, "2027-01-18T03:59:59Z").occasion == "qadr.21")
+            check(resolve(night, "2027-01-18T04:00:00Z").occasion == "ramadan")
+            val rendered = OccasionCountdown.display(context, data, picked, at("2027-02-13T12:00:00Z"))!!
+            check(rendered.title == "ramadan in" && rendered.icon == R.drawable.widget_occasion_ramadan)
         } finally { data.edit().clear().commit() }
     }
 }

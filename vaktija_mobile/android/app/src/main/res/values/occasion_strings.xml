@@ -10,6 +10,11 @@
     <string name="widget_occasion_next">Track next occurrence</string>
     <string name="widget_occasion_next_missing">The next occurrence is not available yet.</string>
     <string name="widget_occasion_picture">Show picture</string>
+    <string name="widget_occasion_automatic">Automatically follow next occasion</string>
+    <string name="widget_occasion_show_date">Show target date</string>
+    <string name="widget_occasion_date_space">The date appears beside the name when there is enough space.</string>
+    <string name="widget_occasion_use_tomorrow">Use “Tomorrow” for one day remaining</string>
+    <string name="widget_occasion_tomorrow">Tomorrow</string>
     <string name="widget_occasion_today">Today</string>
     <string name="widget_occasion_tonight">Tonight</string>
     <string name="widget_occasion_ongoing">Ongoing</string>

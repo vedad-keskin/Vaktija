@@ -11,6 +11,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import java.time.format.DateTimeFormatter
 
 internal object OccasionCountdown {
     private val zone = ZoneId.of("Europe/Sarajevo")
@@ -20,7 +21,7 @@ internal object OccasionCountdown {
 
     data class Entry(val choice: String, val start: LocalDate, val end: LocalDate?,
         val bosnian: String, val english: String, val projected: Boolean, val evening: Boolean, val occurrence: String)
-    data class Display(val title: String, val text: String, val icon: Int, val nextUpdate: Long)
+    data class Display(val title: String, val text: String, val icon: Int, val nextUpdate: Long, val date: String)
 
     fun entries(data: SharedPreferences): List<Entry> = try {
         val raw = data.getString("vaktija.widgets.occasions", null)
@@ -71,7 +72,12 @@ internal object OccasionCountdown {
         // Keep the same Hijri-year occurrence when refreshed dates are corrected.
         if (appearance.occasionStart != null || appearance.occasionId != null) {
             val current = selected(data, appearance) ?: return appearance
-            return appearance.copy(occasionStart = current.start.toString(), occasionId = current.occurrence)
+            val active = if (appearance.occasionAutomatic && finished(data, current, now)) {
+                entries(data).filter { it.start >= current.start &&
+                    !(it.choice == current.choice && it.occurrence == current.occurrence) && !finished(data, it, now) }
+                    .minByOrNull { it.start } ?: current
+            } else current
+            return appearance.copy(occasion = active.choice, occasionStart = active.start.toString(), occasionId = active.occurrence)
         }
         val today = day(now)
         val selected = entries(data).filter { it.choice == appearance.occasion }
@@ -84,16 +90,7 @@ internal object OccasionCountdown {
     fun next(data: SharedPreferences, appearance: CountdownAppearance, now: Long = System.currentTimeMillis()): CountdownAppearance? {
         val today = day(now)
         val current = selected(data, resolve(data, appearance, now))
-        if (current != null) {
-            if (!current.evening && today <= (current.end ?: current.start)) return null
-            if (current.evening) {
-                if (today <= current.start) return null
-                if (today == current.start.plusDays(1)) {
-                    val cutoff = dawn(data, today) ?: return null
-                    if (now < cutoff) return null
-                }
-            }
-        }
+        if (current != null && !finished(data, current, now)) return null
         val selected = entries(data).filter { it.choice == appearance.occasion && it.start > today &&
             (appearance.occasionStart == null || it.start.toString() > appearance.occasionStart) }
             .minByOrNull { it.start } ?: return null
@@ -108,6 +105,13 @@ internal object OccasionCountdown {
 
     private fun dawn(data: SharedPreferences, date: LocalDate) = prayerAt(data, date, "fajr")
 
+    private fun finished(data: SharedPreferences, entry: Entry, now: Long): Boolean {
+        val today = day(now)
+        if (!entry.evening) return entry.end?.let { today > it } ?: false
+        val morning = entry.start.plusDays(1)
+        return today > morning || today == morning && (dawn(data, morning)?.let { now >= it } == true)
+    }
+
     private fun prayerAt(data: SharedPreferences, date: LocalDate, kind: String): Long? {
         val settings = PrayerWidgetRenderer.readSettings(data) ?: return null
         val fajr = PrayerWidgetRenderer.readDay(data, settings, date.toString())?.rows
@@ -121,13 +125,15 @@ internal object OccasionCountdown {
         val today = day(now)
         val localized = PrayerWidgetRenderer.countdownContext(context, data)
         val resources = localized.resources
+        val tomorrow = appearance.occasionTomorrow && ChronoUnit.DAYS.between(today, entry.start) == 1L
         var nextUpdate = midnight(today.plusDays(1))
         fun days(count: Long, past: Boolean = false): String {
             val value = resources.getQuantityString(R.plurals.widget_occasion_days, count.toInt(), count)
             return if (past) resources.getString(R.string.widget_occasion_ago, value) else value
         }
         val text = when {
-            today < entry.start -> days(ChronoUnit.DAYS.between(today, entry.start))
+            today < entry.start -> if (tomorrow) resources.getString(R.string.widget_occasion_tomorrow)
+                else days(ChronoUnit.DAYS.between(today, entry.start))
             entry.evening && today == entry.start -> resources.getString(R.string.widget_occasion_tonight)
             entry.evening && today == entry.start.plusDays(1) -> {
                 val cutoff = dawn(data, today) ?: return null
@@ -144,8 +150,10 @@ internal object OccasionCountdown {
         }
         val bs = PrayerWidgetRenderer.readSettings(data)?.bosnian ?: (resources.configuration.locales[0].language == "bs")
         val name = if (bs) entry.bosnian else entry.english
-        val title = if (today < entry.start) resources.getString(R.string.widget_occasion_in, name) else name
-        return Display(title, text, icon(entry.choice), nextUpdate)
+        val title = if (today < entry.start && !tomorrow) resources.getString(R.string.widget_occasion_in, name) else name
+        val date = entry.start.format(DateTimeFormatter.ofPattern(if (bs) "d. MMM" else "d MMM",
+            resources.configuration.locales[0]))
+        return Display(title, text, icon(entry.choice), nextUpdate, date)
     }
 
     fun icon(choice: String): Int = when (choice.substringBefore('.')) {
