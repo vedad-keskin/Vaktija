@@ -72,11 +72,7 @@ internal object OccasionCountdown {
         // Keep the same Hijri-year occurrence when refreshed dates are corrected.
         if (appearance.occasionStart != null || appearance.occasionId != null) {
             val current = selected(data, appearance) ?: return appearance
-            val active = if (appearance.occasionAutomatic && finished(data, current, now)) {
-                entries(data).filter { it.start >= current.start &&
-                    !(it.choice == current.choice && it.occurrence == current.occurrence) && !finished(data, it, now) }
-                    .minByOrNull { it.start } ?: current
-            } else current
+            val active = follow(data, current, appearance.occasionAutomatic, now)
             return appearance.copy(occasion = active.choice, occasionStart = active.start.toString(), occasionId = active.occurrence)
         }
         val today = day(now)
@@ -84,7 +80,28 @@ internal object OccasionCountdown {
             .sortedBy { it.start }.firstOrNull {
                 (if (it.evening) it.start.plusDays(1) else it.end ?: it.start) >= today
             }
-        return appearance.copy(occasionStart = selected?.start?.toString(), occasionId = selected?.occurrence)
+        val active = selected?.let { follow(data, it, appearance.occasionAutomatic, now) }
+        return appearance.copy(occasion = active?.choice ?: appearance.occasion,
+            occasionStart = active?.start?.toString(), occasionId = active?.occurrence)
+    }
+
+    private fun follow(data: SharedPreferences, current: Entry, automatic: Boolean, now: Long): Entry {
+        if (!automatic) return current
+        val timeline = entries(data)
+        fun after(entry: Entry) = timeline.filter { it.start >= entry.start &&
+            !(it.choice == entry.choice && it.occurrence == entry.occurrence) && !finished(data, it, now) }
+            .minByOrNull { it.start }
+        if (current.choice == "ramadan") {
+            // The 21st night starts on fasting day 20; day 19 is its "Tomorrow" preview.
+            // Use this Ramadan's dated entries rather than another year's odd nights.
+            val nights = listOf(21, 23, 25, 27, 29).mapNotNull { night ->
+                timeline.firstOrNull { it.choice == "qadr.$night" && it.start == current.start.plusDays(night - 2L) }
+            }
+            if (nights.size == 5 && day(now) >= nights.first().start.minusDays(1)) {
+                return nights.firstOrNull { !finished(data, it, now) } ?: after(nights.last()) ?: nights.last()
+            }
+        }
+        return if (finished(data, current, now)) after(current) ?: current else current
     }
 
     fun next(data: SharedPreferences, appearance: CountdownAppearance, now: Long = System.currentTimeMillis()): CountdownAppearance? {
@@ -125,7 +142,7 @@ internal object OccasionCountdown {
         val today = day(now)
         val localized = PrayerWidgetRenderer.countdownContext(context, data)
         val resources = localized.resources
-        val tomorrow = appearance.occasionTomorrow && ChronoUnit.DAYS.between(today, entry.start) == 1L
+        val tomorrow = ChronoUnit.DAYS.between(today, entry.start) == 1L
         var nextUpdate = midnight(today.plusDays(1))
         fun days(count: Long, past: Boolean = false): String {
             val value = resources.getQuantityString(R.plurals.widget_occasion_days, count.toInt(), count)

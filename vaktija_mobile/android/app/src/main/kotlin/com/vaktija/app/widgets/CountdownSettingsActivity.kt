@@ -137,13 +137,13 @@ class CountdownSettingsActivity : Activity() {
             R.id.widget_countdown_show_prayer_icon to R.id.widget_timetable_pictures_info,
             R.id.widget_timetable_include_night_times to R.id.widget_timetable_night_times_info,
             R.id.widget_precise_updates to R.id.widget_precise_updates_info,
+            R.id.widget_occasion_automatic to R.id.widget_occasion_automatic_info,
         )
         val expandedOptions = mapOf(
             R.id.widget_timetable_highlight_current to R.id.widget_timetable_highlight_current_colors,
             R.id.widget_timetable_highlight_next to R.id.widget_timetable_highlight_colors,
         )
-        for (switchId in subtitles.keys + expandedOptions.keys + listOf(R.id.widget_timetable_show_app_logo,
-            R.id.widget_occasion_automatic, R.id.widget_occasion_tomorrow)) {
+        for (switchId in subtitles.keys + expandedOptions.keys + R.id.widget_timetable_show_app_logo) {
             VaktijaSettingsUi.switchTile(
                 findViewById(switchId),
                 subtitles[switchId]?.let { findViewById(it) },
@@ -174,7 +174,8 @@ class CountdownSettingsActivity : Activity() {
         }
         findViewById<View>(R.id.widget_countdown_back).setOnClickListener { finish() }
         findViewById<TextView>(R.id.widget_countdown_settings_title).apply {
-            if (draft) setText(when (layout) {
+            if (occasion) setText(R.string.widget_countdown_settings)
+            else if (draft) setText(when (layout) {
                 PrayerWidgetLayout.LIST -> R.string.widget_list_name
                 PrayerWidgetLayout.GRID -> R.string.widget_grid_name
                 PrayerWidgetLayout.COUNTDOWN -> R.string.widget_countdown_name
@@ -382,11 +383,6 @@ class CountdownSettingsActivity : Activity() {
                 setText(R.string.widget_occasion_date_space)
                 visibility = View.VISIBLE
             }
-            findViewById<Switch>(R.id.widget_occasion_tomorrow).apply {
-                visibility = View.VISIBLE
-                isChecked = appearance.occasionTomorrow
-                setOnCheckedChangeListener { _, checked -> changeAppearance(appearance.copy(occasionTomorrow = checked)) }
-            }
             findViewById<Switch>(R.id.widget_countdown_show_prayer_icon).apply {
                 setText(R.string.widget_occasion_picture)
                 isChecked = appearance.showPrayerIcon
@@ -398,6 +394,18 @@ class CountdownSettingsActivity : Activity() {
             spinner.doOnLayout { spinner.dropDownWidth = it.width }
             spinner.setSelection(occasionChoices.indexOf(appearance.occasion).coerceAtLeast(0))
             fun metadata() {
+                val ramadan = appearance.occasion == "ramadan"
+                val night = appearance.occasion.startsWith("qadr.")
+                findViewById<Switch>(R.id.widget_occasion_automatic).setText(when {
+                    ramadan -> R.string.widget_occasion_follow_ramadan
+                    night && appearance.occasion != "qadr.29" -> R.string.widget_occasion_follow_nights
+                    else -> R.string.widget_occasion_automatic
+                })
+                findViewById<TextView>(R.id.widget_occasion_automatic_info).text = buildString {
+                    if (ramadan) append(getString(R.string.widget_occasion_ramadan_sequence)).append("\n")
+                    else if (night) append(getString(R.string.widget_occasion_nights_sequence)).append("\n")
+                    append(getString(R.string.widget_occasion_keep_current))
+                }
                 val entry = OccasionCountdown.selected(data, appearance)
                 val formatter = java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
                     .withLocale(resources.configuration.locales[0])

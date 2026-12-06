@@ -11,9 +11,13 @@
     <string name="widget_occasion_next_missing">The next occurrence is not available yet.</string>
     <string name="widget_occasion_picture">Show picture</string>
     <string name="widget_occasion_automatic">Automatically follow next occasion</string>
+    <string name="widget_occasion_follow_ramadan">Follow Ramadan and odd nights</string>
+    <string name="widget_occasion_follow_nights">Follow remaining odd nights</string>
+    <string name="widget_occasion_ramadan_sequence">From Ramadan’s 19th day, follows the 21st, 23rd, 25th, 27th and 29th nights, then the next occasion.</string>
+    <string name="widget_occasion_nights_sequence">After Fajr, follows the next odd night. After the 29th night, continues to the next occasion.</string>
+    <string name="widget_occasion_keep_current">Turning this off keeps the occasion currently displayed.</string>
     <string name="widget_occasion_show_date">Show target date</string>
     <string name="widget_occasion_date_space">The date appears beside the name when there is enough space.</string>
-    <string name="widget_occasion_use_tomorrow">Use “Tomorrow” for one day remaining</string>
     <string name="widget_occasion_tomorrow">Tomorrow</string>
     <string name="widget_occasion_today">Today</string>
     <string name="widget_occasion_tonight">Tonight</string>

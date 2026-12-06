@@ -82,7 +82,6 @@ internal data class CountdownAppearance(
     val occasionStart: String? = null,
     val occasionId: String? = null,
     val occasionAutomatic: Boolean = false,
-    val occasionTomorrow: Boolean = false,
 ) : java.io.Serializable
 
 internal object PrayerCountdown {
@@ -168,7 +167,6 @@ internal object PrayerCountdown {
             occasionStart = data.getString("vaktija.widgets.occasion.start.$id", null),
             occasionId = data.getString("vaktija.widgets.occasion.id.$id", null),
             occasionAutomatic = data.getBoolean("vaktija.widgets.occasion.automatic.$id", false),
-            occasionTomorrow = data.getBoolean("vaktija.widgets.occasion.tomorrow.$id", false),
         )
     }
 
@@ -192,7 +190,7 @@ internal object PrayerCountdown {
             .putString("vaktija.widgets.occasion.start.$id", appearance.occasionStart)
             .putString("vaktija.widgets.occasion.id.$id", appearance.occasionId)
             .putBoolean("vaktija.widgets.occasion.automatic.$id", appearance.occasionAutomatic)
-            .putBoolean("vaktija.widgets.occasion.tomorrow.$id", appearance.occasionTomorrow)
+            .remove("vaktija.widgets.occasion.tomorrow.$id")
     }
 
     fun removeAppearance(editor: SharedPreferences.Editor, id: Int) {

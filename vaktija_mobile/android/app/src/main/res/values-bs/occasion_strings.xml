@@ -11,9 +11,13 @@
     <string name="widget_occasion_next_missing">Sljedeće pojavljivanje još nije dostupno.</string>
     <string name="widget_occasion_picture">Prikaži sliku</string>
     <string name="widget_occasion_automatic">Automatski prati sljedeći događaj</string>
+    <string name="widget_occasion_follow_ramadan">Prati ramazan i neparne noći</string>
+    <string name="widget_occasion_follow_nights">Prati naredne neparne noći</string>
+    <string name="widget_occasion_ramadan_sequence">Od 19. dana ramazana prati 21., 23., 25., 27. i 29. noć, zatim sljedeći događaj.</string>
+    <string name="widget_occasion_nights_sequence">Nakon sabaha prati narednu neparnu noć. Nakon 29. noći prelazi na sljedeći događaj.</string>
+    <string name="widget_occasion_keep_current">Isključivanjem ove opcije zadržava se događaj koji je trenutno prikazan.</string>
     <string name="widget_occasion_show_date">Prikaži datum događaja</string>
     <string name="widget_occasion_date_space">Datum se prikazuje pored naziva kada ima dovoljno prostora.</string>
-    <string name="widget_occasion_use_tomorrow">Prikaži „Sutra” kada preostane jedan dan</string>
     <string name="widget_occasion_tomorrow">Sutra</string>
     <string name="widget_occasion_today">Danas</string>
     <string name="widget_occasion_tonight">Večeras</string>
