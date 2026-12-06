@@ -13,6 +13,120 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
+    'fasting alerts merge with prayers, survive either source removal and follow pause',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      AndroidFlutterLocalNotificationsPlugin.registerWith();
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final now = DateTime.utc(2030, 12, 6);
+      String selection(List<String> keys) => jsonEncode({
+        'city': 77,
+        'method': 'iz',
+        'bosnian': false,
+        'enabled': keys,
+      });
+      SharedPreferences.setMockInitialValues({
+        'prayerReminders': selection(['fajr.10', 'maghrib.0']),
+        'fastingWidgetReminders': selection(['fajr.10', 'maghrib.0']),
+      });
+      final preferences = await SharedPreferences.getInstance();
+      final scheduled = <int, Map<String, dynamic>>{};
+      const channel = MethodChannel(
+        'dexterous.com/flutter/local_notifications',
+      );
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'getNotificationAppLaunchDetails':
+            return {'notificationLaunchedApp': false};
+          case 'pendingNotificationRequests':
+            return scheduled.values
+                .map(
+                  (alarm) => {
+                    'id': alarm['id'],
+                    'title': alarm['title'],
+                    'payload': alarm['payload'],
+                  },
+                )
+                .toList();
+          case 'cancel':
+            scheduled.remove((call.arguments as Map)['id']);
+            return null;
+          case 'zonedSchedule':
+            final alarm = Map<String, dynamic>.from(call.arguments as Map);
+            scheduled[alarm['id'] as int] = alarm;
+            return null;
+          default:
+            return true;
+        }
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final repository = PrayerRepository(
+        await PrayerCatalog.load(),
+        preferences,
+        clock: () => now,
+      );
+      Future<void> refresh() async =>
+          expect(await PrayerReminders.refresh(repository), isTrue);
+      await refresh();
+      expect(scheduled.length, 16);
+      final ids = scheduled.keys.toSet();
+      expect(scheduled.values.map((alarm) => alarm['title']).toSet(), {
+        'Sehur ends in 10 minutes',
+        'It is time for iftar',
+      });
+      await preferences.setString('prayerReminders', selection([]));
+      await refresh();
+      expect(scheduled.keys.toSet(), ids);
+      await preferences.setString(
+        'prayerReminders',
+        selection(['fajr.10', 'maghrib.0']),
+      );
+      await preferences.setString('fastingWidgetReminders', selection([]));
+      await refresh();
+      expect(scheduled.keys.toSet(), ids);
+      expect(
+        scheduled.values.every(
+          (alarm) => !(alarm['title'] as String).contains('Sehur'),
+        ),
+        isTrue,
+      );
+      expect(
+        scheduled.values.map((alarm) => alarm['title']),
+        contains('Fajr (Dawn) prayer begins in 10 minutes'),
+      );
+      await preferences.setString(
+        'fastingWidgetReminders',
+        selection(['fajr.10', 'maghrib.0']),
+      );
+      await preferences.setString('prayerReminderOptions', '{"paused":true}');
+      await refresh();
+      expect(scheduled, isEmpty);
+      await preferences.setString('prayerReminderOptions', '{"paused":false}');
+      await refresh();
+      expect(scheduled.keys.toSet(), ids);
+      await preferences.setString('prayerReminders', selection([]));
+      await preferences.setString('fastingWidgetReminders', selection([]));
+      await refresh();
+      expect(scheduled, isEmpty);
+      await preferences.remove('prayerReminders');
+      await preferences.setString(
+        'fastingWidgetReminders',
+        selection(['fajr.10']),
+      );
+      await refresh();
+      expect(scheduled.length, 8);
+      expect(
+        scheduled.values.every(
+          (alarm) => alarm['title'] == 'Sehur ends in 10 minutes',
+        ),
+        isTrue,
+      );
+    },
+  );
+
+  test(
     'calendar-only settings schedule offline and replace old calendar alarms',
     () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;

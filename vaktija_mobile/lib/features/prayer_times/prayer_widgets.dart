@@ -23,6 +23,7 @@ const _providers = [
   'com.vaktija.app.widgets.PrayerListWidget',
   'com.vaktija.app.widgets.PrayerGridWidget',
   'com.vaktija.app.widgets.PrayerCountdownWidget',
+  'com.vaktija.app.widgets.FastingCountdownWidget',
 ];
 
 enum TimetableNotificationOption {
@@ -200,9 +201,7 @@ Future<void> prayerWidgetLifecycle(Uri? uri) async {
   if (uri!.host == 'maintenance') {
     final preferences = await SharedPreferences.getInstance();
     await preferences.reload();
-    if (preferences.containsKey('prayerReminders')) {
-      await PrayerReminders.enqueueRefresh();
-    }
+    await PrayerReminders.enqueueRefresh();
   }
 }
 
@@ -410,7 +409,7 @@ class PrayerWidgets {
     final day = repository.now();
     await _updateProviders();
     var complete = true;
-    for (var offset = 0; offset <= 7; offset++) {
+    for (var offset = -1; offset <= 7; offset++) {
       if (!active.sameSelection(await _readConfiguration())) return false;
       if (!await _hasConsumers()) return true;
       try {
@@ -431,6 +430,10 @@ class PrayerWidgets {
       }
     }
     await _updateProviders();
+    if (repository.preferences.containsKey('fastingWidgetReminders')) {
+      await repository.preferences.reload();
+      complete = await PrayerReminders.refresh(repository) && complete;
+    }
     return complete && active.sameSelection(await _readConfiguration());
   }
 
@@ -450,6 +453,7 @@ class PrayerWidgets {
     );
     // The gallery also needs real data before the first widget is installed.
     final day = repository.now();
+    await _publishDay(configuration, sarajevoDay(day, -1));
     await _publishDay(configuration, day);
     await _publishDay(configuration, sarajevoDay(day, 1));
   }

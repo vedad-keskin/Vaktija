@@ -118,7 +118,7 @@ internal fun checkWidgetStates(context: Context) {
                     mapOf("kind" to kind, "name" to kind, "time" to time, "nextDay" to false)
                 })
                 val payload = JSONObject(mapOf(
-                    "version" to 1, "configuration" to key, "day" to day, "weekday" to "Petak",
+                    "version" to 2, "configuration" to key, "day" to day, "weekday" to "Petak",
                     "date" to day, "shortDate" to day, "calendarRows" to prayers, "calendarComplete" to complete,
                 ))
                 data.edit().putString("vaktija.widgets.day.$key.$day", payload.toString()).apply()
@@ -160,7 +160,7 @@ internal fun checkWidgetStates(context: Context) {
             val countdownSize = SizeF(275.33334f, 97.333336f)
             for ((ready, expected) in listOf(false to setup, true to unavailable)) {
                 val settings = WidgetSettings(key, "Banovići", bosnian, ready)
-                val countdown = PrayerCountdown.prepare(localized, settings, 0L, null, null, null, null) { error("No prayer expected") }
+                val countdown = PrayerCountdown.prepare(localized, settings, 0L, null, null, null, null, prayerIcon = { error("No prayer expected") })
                 val views = countdown.views(countdownSize, targetScale, appearance, null)
                 checkPanel(layout(views, countdownSize), expected, badge = false, inline = true)
             }

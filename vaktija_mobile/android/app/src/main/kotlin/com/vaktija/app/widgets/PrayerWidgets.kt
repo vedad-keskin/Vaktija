@@ -46,6 +46,8 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import org.json.JSONObject
+import org.json.JSONArray
+import io.flutter.plugins.sharedpreferences.SHARED_PREFERENCES_NAME
 
 class PrayerListWidget : PrayerWidgetProvider(PrayerWidgetLayout.LIST)
 class PrayerGridWidget : PrayerWidgetProvider(PrayerWidgetLayout.GRID)
@@ -56,7 +58,17 @@ class PrayerCountdownWidget : PrayerWidgetProvider(PrayerWidgetLayout.COUNTDOWN)
     }
 }
 
-internal enum class PrayerWidgetLayout { LIST, GRID, COUNTDOWN }
+class FastingCountdownWidget : PrayerWidgetProvider(PrayerWidgetLayout.FASTING) {
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        PrayerCountdown.cancelVisualUpdate(context, javaClass)
+    }
+}
+
+internal enum class PrayerWidgetLayout {
+    LIST, GRID, COUNTDOWN, FASTING;
+    val countdown get() = this == COUNTDOWN || this == FASTING
+}
 
 abstract class PrayerWidgetProvider internal constructor(
     private val layout: PrayerWidgetLayout,
@@ -94,6 +106,7 @@ abstract class PrayerWidgetProvider internal constructor(
         editor.apply()
         super.onRestored(context, oldIds, newIds)
         requestPrayerWidgetRefresh(context)
+        if (layout == PrayerWidgetLayout.FASTING) requestPrayerWidgetRefresh(context, includeReminders = true)
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
@@ -101,6 +114,7 @@ abstract class PrayerWidgetProvider internal constructor(
         val editor = HomeWidgetPlugin.getData(context).edit()
         for (id in appWidgetIds) PrayerCountdown.removeAppearance(editor, id)
         editor.apply()
+        if (layout == PrayerWidgetLayout.FASTING) syncFastingReminders(context)
     }
 
     override fun onDisabled(context: Context) {
@@ -138,6 +152,7 @@ private val prayerWidgetProviders = mapOf(
     PrayerListWidget::class.java to PrayerWidgetLayout.LIST,
     PrayerGridWidget::class.java to PrayerWidgetLayout.GRID,
     PrayerCountdownWidget::class.java to PrayerWidgetLayout.COUNTDOWN,
+    FastingCountdownWidget::class.java to PrayerWidgetLayout.FASTING,
 )
 
 private fun widgetIds(context: Context, provider: Class<*>) =
@@ -156,6 +171,33 @@ internal fun requestPrayerWidgetRefresh(context: Context, includeReminders: Bool
 }
 
 internal data class WidgetSettings(val key: String, val city: String, val bosnian: Boolean, val ready: Boolean)
+
+// Keep widget ownership separate from the app's reminder selection; scheduling merges them.
+internal fun syncFastingReminders(context: Context) {
+    val data = HomeWidgetPlugin.getData(context)
+    val settings = PrayerWidgetRenderer.readSettings(data)?.takeIf { it.ready } ?: return
+    val configuration = JSONObject(data.getString("vaktija.widgets.configuration", null) ?: return)
+    var sehur = 0
+    var iftar = 0
+    for (id in widgetIds(context, FastingCountdownWidget::class.java)) {
+        val appearance = PrayerCountdown.appearance(data, id)
+        sehur = sehur or appearance.sehurReminders
+        iftar = iftar or appearance.iftarReminders
+    }
+    val enabled = JSONArray()
+    for ((kind, mask) in listOf("fajr" to sehur, "maghrib" to iftar)) {
+        for ((index, minutes) in listOf(30, 10, 0).withIndex()) {
+            if (mask and (1 shl index) != 0) enabled.put("$kind.$minutes")
+        }
+    }
+    val raw = JSONObject().put("city", configuration.getInt("city"))
+        .put("method", configuration.getString("method")).put("bosnian", settings.bosnian)
+        .put("enabled", enabled).toString()
+    val preferences = context.getSharedPreferences(SHARED_PREFERENCES_NAME, Context.MODE_PRIVATE)
+    if (preferences.getString("flutter.fastingWidgetReminders", null) == raw) return
+    preferences.edit().putString("flutter.fastingWidgetReminders", raw).apply()
+    requestPrayerWidgetRefresh(context, includeReminders = true)
+}
 internal data class WidgetPrayer(
     val kind: String, val name: String, val time: String?, val nextDay: Boolean, val eventDate: String,
     val timestamp: String?,
@@ -211,9 +253,11 @@ internal object PrayerWidgetRenderer {
         val settings = readSettings(data)
         val today = dayKey(0, now)
         val current = settings?.let { readDay(data, it, today) }
-        if (layout == PrayerWidgetLayout.COUNTDOWN) {
+        if (layout.countdown) {
+            if (layout == PrayerWidgetLayout.FASTING) syncFastingReminders(context)
             PrayerCountdown.update(
-                context, manager, ids, data, prepareCountdown(context, data, settings, now, current),
+                context, manager, ids, data, prepareCountdown(context, data, settings, now, current, layout == PrayerWidgetLayout.FASTING),
+                if (layout == PrayerWidgetLayout.FASTING) FastingCountdownWidget::class.java else PrayerCountdownWidget::class.java,
             )
             prune(data)
             return
@@ -293,11 +337,11 @@ internal object PrayerWidgetRenderer {
     fun countdownContext(context: Context, data: SharedPreferences): Context =
         PrayerCountdown.localizedContext(context, readSettings(data))
 
-    fun countdownPreview(context: Context, data: SharedPreferences): PrayerCountdown.Render {
+    fun countdownPreview(context: Context, data: SharedPreferences, fasting: Boolean = false): PrayerCountdown.Render {
         val now = System.currentTimeMillis()
         val settings = readSettings(data)
         val current = settings?.let { readDay(data, it, dayKey(0, now)) }
-        return prepareCountdown(context, data, settings, now, current)
+        return prepareCountdown(context, data, settings, now, current, fasting)
     }
 
     fun timetablePreview(
@@ -313,13 +357,15 @@ internal object PrayerWidgetRenderer {
     }
 
     private fun prepareCountdown(
-        context: Context, data: SharedPreferences, settings: WidgetSettings?, now: Long, current: WidgetDay?,
+        context: Context, data: SharedPreferences, settings: WidgetSettings?, now: Long, current: WidgetDay?, fasting: Boolean = false,
     ): PrayerCountdown.Render {
         val previous = settings?.let { readDay(data, it, dayKey(-1, now)) }
         val tomorrow = settings?.let { readDay(data, it, dayKey(1, now)) }
         return PrayerCountdown.prepare(
             context, settings, now, previous?.rows, current?.rows, tomorrow?.rows, current?.previousIsha,
-            prayerIcon = { kind -> icons[kinds.indexOf(kind)] },
+            prayerIcon = { kind -> if (fasting) {
+                if (kind == "fajr") R.drawable.widget_sehur else R.drawable.widget_iftar
+            } else icons[kinds.indexOf(kind)] }, fasting = fasting,
         )
     }
 

@@ -36,7 +36,8 @@ void main() {
         if (call.method == 'previews') {
           if (fail) throw PlatformException(code: 'unavailable');
           return {
-            for (final layout in ['LIST', 'GRID', 'COUNTDOWN']) layout: image,
+            for (final layout in ['LIST', 'GRID', 'COUNTDOWN', 'FASTING'])
+              layout: image,
           };
         }
         selections.add(call.arguments as String);
@@ -77,13 +78,13 @@ void main() {
       }
 
       await show(false);
-      for (final layout in ['LIST', 'GRID', 'COUNTDOWN']) {
+      for (final layout in ['LIST', 'GRID', 'COUNTDOWN', 'FASTING']) {
         final button = find.byKey(ValueKey('customize-$layout'));
         await tester.ensureVisible(button);
         await tester.tap(button);
         await tester.pumpAndSettle();
       }
-      expect(selections, ['LIST', 'GRID', 'COUNTDOWN']);
+      expect(selections, ['LIST', 'GRID', 'COUNTDOWN', 'FASTING']);
       settingsResult = Completer<bool>();
       final countdownButton = find.byKey(const ValueKey('customize-COUNTDOWN'));
       final scroll = tester
@@ -130,7 +131,7 @@ void main() {
         find.text('Pregled nije dostupan. Pokušajte ponovo.'),
         findsOneWidget,
       );
-      expect(find.byType(Image), findsNWidgets(3));
+      expect(find.byType(Image), findsNWidgets(4));
       fail = false;
       await tester.ensureVisible(find.text('Pokušaj ponovo'));
       await tester.pumpAndSettle();

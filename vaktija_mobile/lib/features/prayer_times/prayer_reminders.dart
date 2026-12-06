@@ -31,8 +31,24 @@ enum PrayerReminder {
   DateTime triggersAt(PrayerTime time) =>
       time.at.subtract(Duration(minutes: minutes));
 
-  String notificationTitle(PrayerTime time, PrayerLabels labels) {
+  String notificationTitle(
+    PrayerTime time,
+    PrayerLabels labels, {
+    bool fasting = false,
+  }) {
     final kind = time.kind;
+    if (fasting && (kind == PrayerKind.fajr || kind == PrayerKind.maghrib)) {
+      final sehur = kind == PrayerKind.fajr;
+      final name = sehur ? 'Sehur' : 'Iftar';
+      if (labels.bosnian) {
+        if (this != onTime) return '$name je za $minutes min';
+        return sehur ? 'Sehur je završen' : 'Vrijeme je za iftar';
+      }
+      if (this != onTime) {
+        return '$name ${sehur ? 'ends' : 'begins'} in $minutes minutes';
+      }
+      return sehur ? 'Sehur has ended' : 'It is time for iftar';
+    }
     final prayer = kind != PrayerKind.sunrise && !kind.isNightMarker;
     final name = switch ((labels.bosnian, kind)) {
       (true, PrayerKind.fajr) => 'Sabah',
@@ -105,6 +121,19 @@ class PrayerReminders {
   }
 
   bool get paused => _options['paused'] == true;
+
+  static _ReminderConfiguration? _effective(SharedPreferences preferences) {
+    final prayer = _read(preferences);
+    final fasting = _read(preferences, key: 'fastingWidgetReminders');
+    final config = fasting != null && fasting.enabled.isNotEmpty
+        ? fasting
+        : prayer ?? fasting;
+    if (config == null) return null;
+    return _ReminderConfiguration(config.city, config.method, config.bosnian, {
+      ...?prayer?.enabled,
+      ...?fasting?.enabled,
+    });
+  }
 
   static Future<void> initialize(PrayerLabels labels) async {
     await _notifications.initialize(
@@ -184,12 +213,13 @@ class PrayerReminders {
     final raw = jsonEncode({'paused': paused});
     final previous = preferences.getString(_optionsKey);
     if (raw == previous) return;
-    final wasActive = enabled.isNotEmpty && !this.paused;
+    final anyEnabled = _effective(preferences)?.enabled.isNotEmpty == true;
+    final wasActive = anyEnabled && !this.paused;
     try {
       if (!await preferences.setString(_optionsKey, raw)) {
         throw StateError('Could not save notification settings');
       }
-      await _setDailyRefresh(enabled.isNotEmpty && !paused);
+      await _setDailyRefresh(anyEnabled && !paused);
       if (paused) await _cancelReminderRequests();
       await enqueueRefresh();
     } catch (_) {
@@ -257,13 +287,15 @@ class PrayerReminders {
     final previous = preferences.getString(_key);
     final changed = raw != previous;
     if (!changed && !refresh) return;
+    final wasActive = _effective(preferences)?.enabled.isNotEmpty == true;
     var dailyRefreshChanged = false;
     try {
       if (changed && !await preferences.setString(_key, raw)) {
         throw StateError('Could not save prayer reminders');
       }
-      if (selection.isNotEmpty != enabled.isNotEmpty) {
-        await _setDailyRefresh(selection.isNotEmpty && !paused);
+      final active = _effective(preferences)?.enabled.isNotEmpty == true;
+      if (active != wasActive) {
+        await _setDailyRefresh(active && !paused);
         dailyRefreshChanged = true;
       }
       await enqueueRefresh();
@@ -271,7 +303,7 @@ class PrayerReminders {
       if (changed) await _restore(previous);
       if (dailyRefreshChanged) {
         try {
-          await _setDailyRefresh(enabled.isNotEmpty && !paused);
+          await _setDailyRefresh(wasActive && !paused);
         } catch (error) {
           debugPrint('Could not restore the reminder refresh: $error');
         }
@@ -305,8 +337,11 @@ class PrayerReminders {
     existingWorkPolicy: ExistingWorkPolicy.append,
   );
 
-  static _ReminderConfiguration? _read(SharedPreferences preferences) {
-    final raw = preferences.getString(_key);
+  static _ReminderConfiguration? _read(
+    SharedPreferences preferences, {
+    String key = _key,
+  }) {
+    final raw = preferences.getString(key);
     if (raw == null) return null;
     try {
       final data = jsonDecode(raw) as Map<String, dynamic>;
@@ -326,11 +361,17 @@ class PrayerReminders {
   }
 
   static Future<bool> refresh(PrayerRepository repository) async {
-    final config = _read(repository.preferences);
+    final config = _effective(repository.preferences);
     if (config == null) return true;
     final service = PrayerReminders(repository.preferences);
     final paused = service.paused;
     final options = repository.preferences.getString(_optionsKey);
+    final fastingRaw = repository.preferences.getString(
+      'fastingWidgetReminders',
+    );
+    final fasting =
+        _read(repository.preferences, key: 'fastingWidgetReminders')?.enabled ??
+        const <String>{};
     final labels = repository.catalog.labels(config.bosnian);
     await initialize(labels);
     final now = repository.now();
@@ -364,7 +405,9 @@ class PrayerReminders {
           calendar.refreshHijri(now),
         ]);
         await repository.preferences.reload();
-        if (_read(repository.preferences)?.encode() != config.encode() ||
+        if (_effective(repository.preferences)?.encode() != config.encode() ||
+            repository.preferences.getString('fastingWidgetReminders') !=
+                fastingRaw ||
             repository.preferences.getString(_optionsKey) != options) {
           return true;
         }
@@ -410,7 +453,9 @@ class PrayerReminders {
         return false;
       }
       await repository.preferences.reload();
-      if (_read(repository.preferences)?.encode() != config.encode() ||
+      if (_effective(repository.preferences)?.encode() != config.encode() ||
+          repository.preferences.getString('fastingWidgetReminders') !=
+              fastingRaw ||
           (repository.preferences.getString('clock') == '12') != hour12 ||
           repository.preferences.getString(_optionsKey) != options) {
         return true;
@@ -435,7 +480,11 @@ class PrayerReminders {
                   : 2);
           await _notifications.zonedSchedule(
             id: id,
-            title: reminder.notificationTitle(time, labels),
+            title: reminder.notificationTitle(
+              time,
+              labels,
+              fasting: fasting.contains(key),
+            ),
             body: '${city.name} · $clock',
             scheduledDate: tz.TZDateTime.from(trigger, zone),
             notificationDetails: details,

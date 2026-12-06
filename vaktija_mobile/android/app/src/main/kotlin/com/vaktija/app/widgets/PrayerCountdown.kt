@@ -76,6 +76,8 @@ internal data class CountdownAppearance(
     val highlightNextColor: CountdownRingColor,
     val highlightCurrentColor: CountdownRingColor,
     val ringThickness: RingThickness = RingThickness.STANDARD,
+    val sehurReminders: Int = 0,
+    val iftarReminders: Int = 0,
 ) : java.io.Serializable
 
 internal object PrayerCountdown {
@@ -91,6 +93,7 @@ internal object PrayerCountdown {
         "maghrib" to R.string.widget_countdown_maghrib,
         "isha" to R.string.widget_countdown_isha,
     )
+    private val fastingTitles = mapOf("fajr" to R.string.widget_sehur, "maghrib" to R.string.widget_iftar)
     private val utcTimestamp = Regex("""\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}(?:\d{3})?Z""")
 
     private data class Prayer(val kind: String, val at: Long, val time: String, val name: String)
@@ -154,6 +157,8 @@ internal object PrayerCountdown {
             highlightNextColor = CountdownRingColor.entries.firstOrNull { it.name == highlightNextColor } ?: CountdownRingColor.GREEN,
             highlightCurrentColor = CountdownRingColor.entries.firstOrNull { it.name == highlightCurrentColor } ?: CountdownRingColor.BLUE,
             ringThickness = RingThickness.entries.firstOrNull { it.name == data.getString(thicknessKey(id), null) } ?: RingThickness.STANDARD,
+            sehurReminders = data.getInt("vaktija.widgets.fasting.sehur.$id", 0) and 7,
+            iftarReminders = data.getInt("vaktija.widgets.fasting.iftar.$id", 0) and 7,
         )
     }
 
@@ -171,6 +176,8 @@ internal object PrayerCountdown {
             .putString(highlightColorKey(id), appearance.highlightNextColor.name)
             .putString(highlightCurrentColorKey(id), appearance.highlightCurrentColor.name)
             .putString(thicknessKey(id), appearance.ringThickness.name)
+            .putInt("vaktija.widgets.fasting.sehur.$id", appearance.sehurReminders)
+            .putInt("vaktija.widgets.fasting.iftar.$id", appearance.iftarReminders)
     }
 
     fun removeAppearance(editor: SharedPreferences.Editor, id: Int) {
@@ -187,6 +194,8 @@ internal object PrayerCountdown {
             .remove(highlightColorKey(id))
             .remove(highlightCurrentColorKey(id))
             .remove(thicknessKey(id))
+            .remove("vaktija.widgets.fasting.sehur.$id")
+            .remove("vaktija.widgets.fasting.iftar.$id")
     }
 
     private fun RemoteViews.setPalette(context: Context, theme: CountdownTheme, preview: Boolean) {
@@ -229,15 +238,16 @@ internal object PrayerCountdown {
     fun prepare(
         context: Context, settings: WidgetSettings?, now: Long,
         yesterday: List<WidgetPrayer>?, today: List<WidgetPrayer>?, tomorrow: List<WidgetPrayer>?,
-        previousIsha: String?, prayerIcon: (String) -> Int,
+        previousIsha: String?, prayerIcon: (String) -> Int, fasting: Boolean = false,
     ): Render {
         val parser = timestampParser()
-        val currentDay = prayers(today, parser)
+        val titles = if (fasting) fastingTitles else prayerTitles
+        val currentDay = prayers(today, parser, titles.keys)
         val next = currentDay?.firstOrNull { it.at > now }
-            ?: currentDay?.let { prayers(tomorrow, parser)?.firstOrNull { it.at > now } }
+            ?: currentDay?.let { prayers(tomorrow, parser, titles.keys)?.firstOrNull { it.at > now } }
         val starts = currentDay?.lastOrNull { it.at <= now }?.at
-            ?: prayers(yesterday, parser)?.lastOrNull { it.at <= now }?.at
-            ?: parseTime(previousIsha, parser)?.takeIf { it <= now }
+            ?: prayers(yesterday, parser, titles.keys)?.lastOrNull { it.at <= now }?.at
+            ?: if (fasting) null else parseTime(previousIsha, parser)?.takeIf { it <= now }
         val localized = localizedContext(context, settings)
         val resources = localized.resources
         val remaining = next?.let { it.at - now } ?: 0L
@@ -253,7 +263,7 @@ internal object PrayerCountdown {
             Bitmap.createBitmap(source, 15, 8, 126, 144)
         }
         val soon = if (remaining in 1..(5 * minute)) resources.getString(R.string.widget_countdown_soon) else null
-        val prayerTitle = next?.let { if (it.kind == "dhuhr") it.name else resources.getString(prayerTitles.getValue(it.kind)) }.orEmpty()
+        val prayerTitle = next?.let { if (it.kind == "dhuhr") it.name else resources.getString(titles.getValue(it.kind)) }.orEmpty()
         val metrics = resources.displayMetrics
         val countdownPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             val family = Typeface.create("sec", Typeface.NORMAL)
@@ -377,6 +387,7 @@ internal object PrayerCountdown {
 
     fun update(
         context: Context, manager: AppWidgetManager, ids: IntArray, data: SharedPreferences, render: Render,
+        provider: Class<*> = PrayerCountdownWidget::class.java,
     ) {
         for (id in ids) {
             try {
@@ -404,22 +415,22 @@ internal object PrayerCountdown {
         }
 
         // Prayer transitions may wake the device. Minute updates share one non-waking alarm.
-        HomeWidgetScheduler.schedule(context, PrayerCountdownWidget::class.java.name, listOfNotNull(render.nextPrayer))
+        HomeWidgetScheduler.schedule(context, provider.name, listOfNotNull(render.nextPrayer))
         // If rendering crossed the prayer boundary, refresh as soon as the alarm can run.
         val visualUpdate = render.nextMinute?.takeIf {
             it != render.nextPrayer || it <= System.currentTimeMillis()
         }
-        scheduleVisualUpdate(context, visualUpdate)
+        scheduleVisualUpdate(context, visualUpdate, provider)
     }
 
-    fun cancelVisualUpdate(context: Context) = scheduleVisualUpdate(context, null)
+    fun cancelVisualUpdate(context: Context, provider: Class<*> = PrayerCountdownWidget::class.java) = scheduleVisualUpdate(context, null, provider)
 
     fun canSchedulePreciseUpdates(context: Context): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
             context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true
 
-    private fun scheduleVisualUpdate(context: Context, at: Long?) {
-        val component = ComponentName(context, PrayerCountdownWidget::class.java)
+    private fun scheduleVisualUpdate(context: Context, at: Long?, provider: Class<*>) {
+        val component = ComponentName(context, provider)
         val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).setComponent(component)
         val flags = if (at == null) PendingIntent.FLAG_NO_CREATE else PendingIntent.FLAG_UPDATE_CURRENT
         if (at != null) {
@@ -444,13 +455,13 @@ internal object PrayerCountdown {
         alarms.set(AlarmManager.RTC, at, update)
     }
 
-    private fun prayers(rows: List<WidgetPrayer>?, parser: SimpleDateFormat): List<Prayer>? {
+    private fun prayers(rows: List<WidgetPrayer>?, parser: SimpleDateFormat, kinds: Set<String>): List<Prayer>? {
         val events = rows.orEmpty().mapNotNull { row ->
-            if (row.kind !in prayerTitles || row.time == null) return@mapNotNull null
+            if (row.kind !in kinds || row.time == null) return@mapNotNull null
             val at = parseTime(row.timestamp, parser) ?: return@mapNotNull null
             Prayer(row.kind, at, row.time, row.name)
         }
-        if (events.map { it.kind }.toSet() != prayerTitles.keys) return null
+        if (events.map { it.kind }.toSet() != kinds) return null
         return events.distinctBy { it.kind }.sortedBy { it.at }
     }
 

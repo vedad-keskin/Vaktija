@@ -1,6 +1,7 @@
 package com.vaktija.app.widgets
 
 import android.app.Activity
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
@@ -9,6 +10,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -23,6 +26,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -31,6 +35,8 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.view.ViewCompat
+import androidx.core.view.AccessibilityDelegateCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
 import com.vaktija.app.R
@@ -39,6 +45,7 @@ import com.vaktija.app.components.VaktijaSettingsUi
 import es.antonborri.home_widget.HomeWidgetPlugin
 import io.flutter.plugins.sharedpreferences.SHARED_PREFERENCES_NAME
 import java.text.NumberFormat
+import org.json.JSONObject
 import kotlin.math.roundToInt
 
 class CountdownSettingsActivity : Activity() {
@@ -70,6 +77,7 @@ class CountdownSettingsActivity : Activity() {
         val draftSize = draftLayout?.let { PrayerWidgetGallery.previewSize(this, it) }
         val layout = when (provider) {
             ComponentName(this, PrayerCountdownWidget::class.java) -> PrayerWidgetLayout.COUNTDOWN
+            ComponentName(this, FastingCountdownWidget::class.java) -> PrayerWidgetLayout.FASTING
             ComponentName(this, PrayerListWidget::class.java) -> PrayerWidgetLayout.LIST
             ComponentName(this, PrayerGridWidget::class.java) -> PrayerWidgetLayout.GRID
             else -> draftLayout
@@ -94,7 +102,8 @@ class CountdownSettingsActivity : Activity() {
             finish()
             return
         }
-        val countdown = layout == PrayerWidgetLayout.COUNTDOWN
+        val fasting = layout == PrayerWidgetLayout.FASTING
+        val countdown = layout.countdown
         val hostScale = draftSize?.hostScale
             ?: options.getFloat("hsResizeRatio", intent.getFloatExtra(extraScale, 1f)).coerceIn(.5f, 2f)
         val data = HomeWidgetPlugin.getData(this)
@@ -161,6 +170,7 @@ class CountdownSettingsActivity : Activity() {
                 PrayerWidgetLayout.LIST -> R.string.widget_list_name
                 PrayerWidgetLayout.GRID -> R.string.widget_grid_name
                 PrayerWidgetLayout.COUNTDOWN -> R.string.widget_countdown_name
+                PrayerWidgetLayout.FASTING -> R.string.widget_fasting_name
             })
         }
         if (draft) findViewById<View>(R.id.widget_add_to_home).apply {
@@ -197,7 +207,7 @@ class CountdownSettingsActivity : Activity() {
         ViewCompat.requestApplyInsets(screen)
 
         val stage = findViewById<FrameLayout>(R.id.widget_countdown_preview)
-        var previewRenderer = if (countdown) PrayerWidgetRenderer.countdownPreview(this, data) else null
+        var previewRenderer = if (countdown) PrayerWidgetRenderer.countdownPreview(this, data, fasting) else null
         fun previewViews(updated: CountdownAppearance) = previewRenderer?.views(size, hostScale, updated, null)
             ?: PrayerWidgetRenderer.timetablePreview(this, data, id, size, hostScale, layout == PrayerWidgetLayout.GRID, updated)
         val preview = previewViews(appearance).apply(this, stage)
@@ -288,6 +298,24 @@ class CountdownSettingsActivity : Activity() {
                 val at = PrayerWidgetRenderer.nextTimetablePreviewUpdate(data, appearance)
                 previewHandler.postDelayed(it, (at - System.currentTimeMillis()).coerceAtLeast(100L))
             }
+        }
+
+        if (fasting) {
+            findViewById<TextView>(R.id.widget_countdown_show_prayer_time).setText(R.string.widget_fasting_show_time)
+            findViewById<TextView>(R.id.widget_countdown_show_prayer_icon).setText(R.string.widget_fasting_show_picture)
+            val card = findViewById<LinearLayout>(R.id.widget_fasting_reminder_options)
+            findViewById<View>(R.id.widget_fasting_reminders_card).visibility = View.VISIBLE
+            val paused = JSONObject(getSharedPreferences(SHARED_PREFERENCES_NAME, MODE_PRIVATE)
+                .getString("flutter.prayerReminderOptions", "{}") ?: "{}").optBoolean("paused")
+            card.addView(fastingReminderTable(this, appearance, paused) { sehur, bit, checked ->
+                if (checked && !reminderAccess()) false else {
+                    val mask = if (sehur) appearance.sehurReminders else appearance.iftarReminders
+                    val updated = if (checked) mask or bit else mask and bit.inv()
+                    changeAppearance(if (sehur) appearance.copy(sehurReminders = updated)
+                        else appearance.copy(iftarReminders = updated))
+                    true
+                }
+            })
         }
 
         fun animateOptions() {
@@ -443,7 +471,7 @@ class CountdownSettingsActivity : Activity() {
 
         refreshPreview = object : Runnable {
             override fun run() {
-                previewRenderer = PrayerWidgetRenderer.countdownPreview(this@CountdownSettingsActivity, data)
+                previewRenderer = PrayerWidgetRenderer.countdownPreview(this@CountdownSettingsActivity, data, fasting)
                 redrawPreview(appearance)
                 refreshRingSamples?.invoke()
                 previewRenderer?.nextMinute?.let {
@@ -479,6 +507,30 @@ class CountdownSettingsActivity : Activity() {
 
     private fun transparency(opacity: Int) = ((255 - opacity) * 100 / 255f).roundToInt()
 
+    private fun reminderAccess(): Boolean {
+        val notifications = getSystemService(NotificationManager::class.java)
+        if (!notifications.areNotificationsEnabled() ||
+            Build.VERSION.SDK_INT >= 26 && notifications.getNotificationChannel("prayer_reminders")?.importance == NotificationManager.IMPORTANCE_NONE) {
+            Toast.makeText(this, R.string.widget_fasting_permission, Toast.LENGTH_LONG).show()
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 71)
+            } else {
+                startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+            }
+            return false
+        }
+        if (!PrayerCountdown.canSchedulePreciseUpdates(this)) {
+            Toast.makeText(this, R.string.widget_fasting_precision, Toast.LENGTH_LONG).show()
+            try {
+                startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.fromParts("package", packageName, null)))
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(this, R.string.widget_updates_unavailable, Toast.LENGTH_SHORT).show()
+            }
+            return false
+        }
+        return true
+    }
+
     // Read the same legacy SharedPreferences value that Vaktija uses for its theme.
     private fun appNightMode(context: Context): Int? = when (
         context.getSharedPreferences(SHARED_PREFERENCES_NAME, Context.MODE_PRIVATE).getString("flutter.theme", null)
@@ -502,4 +554,110 @@ class CountdownSettingsActivity : Activity() {
             return PendingIntent.getActivity(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
     }
+}
+
+internal fun fastingReminderTable(
+    context: Context, appearance: CountdownAppearance, paused: Boolean,
+    toggle: (Boolean, Int, Boolean) -> Boolean,
+): LinearLayout {
+    fun dp(value: Float) = (value * context.resources.displayMetrics.density).roundToInt()
+    val table = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    val muted = context.getColor(R.color.vaktija_settings_muted)
+    val ink = context.getColorStateList(R.color.countdown_option_text).defaultColor
+    val dark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    val gold = if (dark) 0xFFE2C783.toInt() else 0xFF7C5E23.toInt()
+    val surface = if (dark) 0xFF041E1B.toInt() else 0xFFF7F5EE.toInt()
+    val sleeping = if (dark) 0xFF9CABBC.toInt() else 0xFF61748A.toInt()
+    val font = Typeface.createFromAsset(context.assets, "flutter_assets/assets/fonts/vaktija-sans-600.ttf")
+    fun row(label: String, header: Boolean = false) = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        addView(TextView(context).apply {
+            text = label
+            textSize = 15f
+            typeface = font
+            setTextColor(ink)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(0, -2, 1.4f))
+        table.addView(this, LinearLayout.LayoutParams(-1, if (header) dp(24f) else dp(52f)))
+    }
+    val minutes = listOf(30, 10, 0)
+    fun title(value: Int) = context.getString(if (value == 0) R.string.widget_fasting_at_time
+        else R.string.widget_fasting_minutes_before, value)
+    val header = row("", header = true)
+    for (value in minutes) header.addView(TextView(context).apply {
+        text = title(value)
+        typeface = font
+        textSize = 11f
+        setTextColor(muted)
+        gravity = Gravity.CENTER
+        maxLines = 1
+        if (Build.VERSION.SDK_INT >= 26) setAutoSizeTextTypeUniformWithConfiguration(7, 11, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+    }, LinearLayout.LayoutParams(0, -1, 1f))
+    val bells = listOf("off", "on").map { state ->
+        context.assets.open("flutter_assets/assets/prayer_times/ringing-bell-$state.png").use {
+            Drawable.createFromStream(it, null)!!
+        }
+    }
+    for ((sehur, label) in listOf(true to R.string.widget_sehur, false to R.string.widget_iftar)) {
+        table.addView(View(context).apply { setBackgroundColor(context.getColor(R.color.countdown_settings_border)) },
+            LinearLayout.LayoutParams(-1, dp(1f)))
+        val name = context.getString(label)
+        val line = row(name)
+        for ((index, value) in minutes.withIndex()) {
+            val bit = 1 shl index
+            val button = FrameLayout(context).apply {
+                tag = "fasting-${if (sehur) "sehur" else "iftar"}-$value"
+                isSelected = (if (sehur) appearance.sehurReminders else appearance.iftarReminders) and bit != 0
+                isFocusable = true
+                contentDescription = "$name · ${title(value)}"
+                val background = context.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground))
+                try { setBackgroundResource(background.getResourceId(0, 0)) } finally { background.recycle() }
+            }
+            val bell = ImageView(context).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+            button.addView(bell, FrameLayout.LayoutParams(dp(22f), dp(22f), Gravity.CENTER))
+            val badge = TextView(context).apply {
+                text = if (value == 0) "" else "$value"
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, dp(9.68f).toFloat())
+                typeface = Typeface.create(font, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            button.addView(badge, FrameLayout.LayoutParams(dp(22f), dp(22f), Gravity.CENTER).apply { topMargin = dp(5f) })
+            val pause = TextView(context).apply {
+                text = "Z"
+                textSize = 7f
+                setTextColor(sleeping)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            button.addView(pause, FrameLayout.LayoutParams(dp(10f), dp(12f), Gravity.CENTER).apply {
+                leftMargin = dp(22f); bottomMargin = dp(20f)
+            })
+            fun redraw() {
+                bell.setImageDrawable(bells[if (button.isSelected) 1 else 0].constantState!!.newDrawable().mutate())
+                bell.setColorFilter(if (button.isSelected && paused) sleeping else if (button.isSelected) gold else muted)
+                badge.setTextColor(if (button.isSelected) surface else ink)
+                pause.visibility = if (button.isSelected && paused) View.VISIBLE else View.GONE
+                ViewCompat.setStateDescription(button, if (button.isSelected && paused) context.getString(R.string.widget_fasting_reminder_paused) else null)
+            }
+            ViewCompat.setAccessibilityDelegate(button, object : AccessibilityDelegateCompat() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.className = "android.widget.ToggleButton"
+                    info.isCheckable = true
+                    info.isChecked = button.isSelected
+                }
+            })
+            button.setOnClickListener {
+                if (toggle(sehur, bit, !button.isSelected)) {
+                    button.isSelected = !button.isSelected
+                    redraw()
+                }
+            }
+            redraw()
+            line.addView(button, LinearLayout.LayoutParams(0, -1, 1f))
+        }
+    }
+    return table
 }

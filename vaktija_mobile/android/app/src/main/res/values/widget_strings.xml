@@ -1,4 +1,16 @@
 <resources>
+    <string name="widget_fasting_name">Fasting Countdown</string>
+    <string name="widget_fasting_description">Time until sehur or iftar, switching automatically.</string>
+    <string name="widget_sehur">Sehur</string>
+    <string name="widget_iftar">Iftar</string>
+    <string name="widget_fasting_show_time">Show event time</string>
+    <string name="widget_fasting_show_picture">Show fasting picture</string>
+    <string name="widget_fasting_reminders">Fasting reminders</string>
+    <string name="widget_fasting_at_time">At time</string>
+    <string name="widget_fasting_minutes_before">%1$d min before</string>
+    <string name="widget_fasting_reminder_paused">Enabled, paused</string>
+    <string name="widget_fasting_permission">Allow notifications, then enable the reminder again.</string>
+    <string name="widget_fasting_precision">Allow precise updates, then enable the reminder again.</string>
     <string name="widget_add_to_home">Add to home screen</string>
     <string name="widget_add_manual">Touch and hold your home screen, choose Widgets, then Vaktija.</string>
     <string name="widget_add_failed">Could not add the widget. Please try again.</string>

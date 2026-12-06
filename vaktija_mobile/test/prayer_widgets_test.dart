@@ -131,7 +131,7 @@ void main() {
       expect(await widgets.refresh(), isTrue);
       expect(
         stored.keys.where((key) => key.startsWith('vaktija.widgets.day.')),
-        hasLength(8),
+        hasLength(9),
       );
       expect(
         updates,

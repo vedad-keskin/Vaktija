@@ -31,6 +31,7 @@ internal object PrayerWidgetGallery {
         PrayerWidgetLayout.LIST -> PrayerListWidget::class.java
         PrayerWidgetLayout.GRID -> PrayerGridWidget::class.java
         PrayerWidgetLayout.COUNTDOWN -> PrayerCountdownWidget::class.java
+        PrayerWidgetLayout.FASTING -> FastingCountdownWidget::class.java
     })
 
     data class PreviewSize(val size: SizeF, val hostScale: Float)
@@ -57,23 +58,25 @@ internal object PrayerWidgetGallery {
         return PreviewSize(when (layout) {
             PrayerWidgetLayout.LIST -> SizeF(300f, 340f)
             PrayerWidgetLayout.GRID -> SizeF(400f, 220f)
-            PrayerWidgetLayout.COUNTDOWN -> SizeF(300f, 96f)
+            PrayerWidgetLayout.COUNTDOWN, PrayerWidgetLayout.FASTING -> SizeF(300f, 96f)
         }, 1f)
     }
 
     fun preview(context: Context, layout: PrayerWidgetLayout, appearance: CountdownAppearance, pin: Boolean = false): RemoteViews {
         val data = HomeWidgetPlugin.getData(context)
         val (size, scale) = previewSize(context, layout)
-        val views = if (layout == PrayerWidgetLayout.COUNTDOWN) {
-            PrayerWidgetRenderer.countdownPreview(context, data).views(size, scale, appearance, null)
+        val views = if (layout.countdown) {
+            PrayerWidgetRenderer.countdownPreview(context, data, layout == PrayerWidgetLayout.FASTING).views(size, scale, appearance, null)
         } else {
             PrayerWidgetRenderer.timetablePreview(context, data, -1, size, scale,
                 layout == PrayerWidgetLayout.GRID, appearance)
         }
         // The launcher chooses the pin host bounds; scale the complete design as one image.
-        return if (pin && layout == PrayerWidgetLayout.COUNTDOWN) {
+        return if (pin && layout.countdown) {
             RemoteViews(context.packageName, R.layout.prayer_countdown_preview).apply {
                 setImageViewBitmap(R.id.widget_countdown_preview_image, bitmap(context, views, size))
+                setContentDescription(R.id.widget_countdown_preview_image, context.getString(
+                    if (layout == PrayerWidgetLayout.FASTING) R.string.widget_fasting_name else R.string.widget_countdown_name))
             }
         } else views
     }

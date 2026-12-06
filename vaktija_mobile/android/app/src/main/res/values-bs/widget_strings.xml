@@ -1,4 +1,16 @@
 <resources>
+    <string name="widget_fasting_name">Odbrojavanje posta</string>
+    <string name="widget_fasting_description">Vrijeme do sehura ili iftara, uz automatsko prebacivanje.</string>
+    <string name="widget_sehur">Sehur</string>
+    <string name="widget_iftar">Iftar</string>
+    <string name="widget_fasting_show_time">Prikaži vrijeme</string>
+    <string name="widget_fasting_show_picture">Prikaži sliku posta</string>
+    <string name="widget_fasting_reminders">Podsjetnici za post</string>
+    <string name="widget_fasting_at_time">U vrijeme</string>
+    <string name="widget_fasting_minutes_before">%1$d min prije</string>
+    <string name="widget_fasting_reminder_paused">Uključeno, pauzirano</string>
+    <string name="widget_fasting_permission">Dozvolite obavijesti, zatim ponovo uključite podsjetnik.</string>
+    <string name="widget_fasting_precision">Dozvolite precizna ažuriranja, zatim ponovo uključite podsjetnik.</string>
     <string name="widget_add_to_home">Dodaj na početni ekran</string>
     <string name="widget_add_manual">Dodirnite i držite početni ekran, odaberite Vidžeti, zatim Vaktija.</string>
     <string name="widget_add_failed">Nije moguće dodati vidžet. Pokušajte ponovo.</string>

@@ -35,7 +35,7 @@ internal object WidgetLayoutCheck {
             }
             val config = JSONObject().put("version", 1).put("city", 77).put("cityName", "Sarajevo")
                 .put("method", "iz").put("language", "bs").put("timezone", "Europe/Sarajevo").put("key", key)
-            val data = JSONObject().put("version", 1).put("configuration", key).put("day", day)
+            val data = JSONObject().put("version", 2).put("configuration", key).put("day", day)
                 .put("weekday", "Petak").put("date", day).put("shortDate", day)
                 .put("calendarRows", rows).put("calendarComplete", true)
             preferences.edit().putString("vaktija.widgets.configuration", config.toString())

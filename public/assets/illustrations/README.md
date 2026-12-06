@@ -10,3 +10,21 @@ Each SVG hides fine details at a rendered width of 64px or less. No icon is a
 crop of the hero, and neither the concept screenshot nor an icon sheet is used.
 
 The separate day and night header backgrounds and their generation prompts are documented in [the header artwork notes](../ornaments/README.md).
+
+## Fasting widget artwork
+
+`sehur.png` and `iftar.png` are transparent raster assets finalized with built-in
+ImageGen from the approved Dawn & sunset table concept. Sehur shows water and
+hurma before dawn; Iftar shows rice, vegetables and bread beside sunset hills.
+The countdown alternates these pictures in the existing gold frame.
+
+Final prompt for each asset: extract and faithfully reproduce only its approved
+large medallion, preserving the gold pointed frame, palette, composition and
+softly textured illustration; retain opaque scenery inside the frame and genuine
+transparency outside; center the complete icon with a small margin; omit text,
+labels, the widget, a second medallion and watermarks. The Sehur subject is a water
+glass and three hurma on a cream plate with teal predawn hills and a crescent;
+the Iftar subject is rice and vegetables with bread, teal hills and amber sunset.
+
+`scripts/sync-mobile-assets.mjs` scales these sources into the bundled mobile
+PNGs and Android widget drawables, using the prayer pictures' 156×160 canvas.

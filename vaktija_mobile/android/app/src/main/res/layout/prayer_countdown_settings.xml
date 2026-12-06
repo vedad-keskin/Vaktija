@@ -359,6 +359,25 @@
 
             <LinearLayout
                 style="@style/VaktijaSettingsCard"
+                android:id="@+id/widget_fasting_reminders_card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+                <TextView
+                    style="@style/VaktijaSectionHeading"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/widget_fasting_reminders" />
+                <LinearLayout
+                    android:id="@+id/widget_fasting_reminder_options"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </LinearLayout>
+
+            <LinearLayout
+                style="@style/VaktijaSettingsCard"
                 android:id="@+id/widget_updates_card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

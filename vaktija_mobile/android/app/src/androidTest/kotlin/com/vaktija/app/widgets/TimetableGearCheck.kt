@@ -29,7 +29,7 @@ internal fun checkTimetableGear(targetContext: Context) {
         "dhuhr" to "Džuma", "asr" to "Ikindija", "maghrib" to "Akšam", "isha" to "Jacija", "midnight" to "Polovina noći",
     ).map { (kind, name) -> mapOf("kind" to kind, "name" to name, "time" to "12:00", "nextDay" to false) })
     val timetable = JSONObject(mapOf(
-        "version" to 1, "configuration" to "0.iz.bs", "day" to day, "weekday" to "Petak",
+        "version" to 2, "configuration" to "0.iz.bs", "day" to day, "weekday" to "Petak",
         "date" to day, "shortDate" to day, "calendarRows" to rows, "calendarComplete" to true,
     ))
     try {

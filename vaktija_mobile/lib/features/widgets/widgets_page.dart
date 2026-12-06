@@ -201,6 +201,7 @@ class _WidgetsPageState extends State<WidgetsPage> with WidgetsBindingObserver {
                               'LIST',
                               'GRID',
                               'COUNTDOWN',
+                              'FASTING',
                             ])
                               _card(
                                 colors,
@@ -243,6 +244,10 @@ class _WidgetsPageState extends State<WidgetsPage> with WidgetsBindingObserver {
           'Namaska vremena u dvije kolone.',
           'Prayer times in a compact two-column layout.',
         ),
+      ),
+      'FASTING' => (
+        _copy('Odbrojavanje posta', 'Fasting Countdown'),
+        _copy('Vrijeme do sehura ili iftara.', 'Time until sehur or iftar.'),
       ),
       _ => (
         _copy('Odbrojavanje', 'Prayer Countdown'),

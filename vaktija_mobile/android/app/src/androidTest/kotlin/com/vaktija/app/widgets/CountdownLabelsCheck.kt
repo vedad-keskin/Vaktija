@@ -16,9 +16,11 @@ import java.util.concurrent.FutureTask
 // adb shell am instrument -w app.vaktija.test/com.vaktija.app.widgets.CountdownLabelsCheck
 class CountdownLabelsCheck : Instrumentation() {
     private var settingsOnly = false
+    private var ownership = false
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
         settingsOnly = arguments?.getString("settingsOnly") == "true"
+        ownership = arguments?.getString("ownership") == "true"
         start()
     }
 
@@ -68,6 +70,8 @@ class CountdownLabelsCheck : Instrumentation() {
                     .putExtra(PrayerWidgetGallery.extraAppearance, snapshot))
                 check(galleryData.all == beforeGallery) { "An unconfirmed pin must not save appearance" }
                 WidgetLayoutCheck.run(context)
+                checkFastingCountdown(context)
+                if (ownership) checkFastingOwnership(context)
                 checkTimetableGear(context)
                 checkWidgetStates(context)
                 val highlightPreferences = context.getSharedPreferences("highlight_color_check", Context.MODE_PRIVATE)
@@ -132,7 +136,7 @@ class CountdownLabelsCheck : Instrumentation() {
             checks.get()
             finish(Activity.RESULT_OK, Bundle().apply {
                 putString("stream", if (settingsOnly) "\nWidget settings controls passed in both themes at large text.\n"
-                    else "\nWidget states passed. Timetable gear passed (5 cases). Countdown labels passed (32 cases). Highlight color persistence passed (5 colors).\n")
+                    else "\nWidget states passed. Timetable gear passed (5 cases). Countdown labels passed (32 cases). Fasting transitions passed (72 cases). Highlight color persistence passed (5 colors).\n")
             })
         } catch (error: Throwable) {
             finish(Activity.RESULT_CANCELED, Bundle().apply { putString("stream", error.stackTraceToString()) })
