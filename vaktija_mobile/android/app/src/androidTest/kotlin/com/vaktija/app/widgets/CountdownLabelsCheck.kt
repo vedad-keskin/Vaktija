@@ -17,15 +17,22 @@ import java.util.concurrent.FutureTask
 class CountdownLabelsCheck : Instrumentation() {
     private var settingsOnly = false
     private var ownership = false
+    private var reminderScenario: String? = null
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
         settingsOnly = arguments?.getString("settingsOnly") == "true"
         ownership = arguments?.getString("ownership") == "true"
+        reminderScenario = arguments?.getString("reminderScenario")
         start()
     }
 
     override fun onStart() {
         try {
+            reminderScenario?.let {
+                prepareReminderPriorityScenario(targetContext, it)
+                finish(Activity.RESULT_OK, Bundle().apply { putString("stream", "\nReminder scenario: $it\n") })
+                return
+            }
             val checks = FutureTask {
                 if (settingsOnly) {
                     VaktijaSettingsCheck.run(targetContext)
@@ -70,6 +77,7 @@ class CountdownLabelsCheck : Instrumentation() {
                     .putExtra(PrayerWidgetGallery.extraAppearance, snapshot))
                 check(galleryData.all == beforeGallery) { "An unconfirmed pin must not save appearance" }
                 WidgetLayoutCheck.run(context)
+                OccasionCountdownCheck.run(context)
                 checkFastingCountdown(context)
                 if (ownership) checkFastingOwnership(context)
                 checkTimetableGear(context)
@@ -136,7 +144,7 @@ class CountdownLabelsCheck : Instrumentation() {
             checks.get()
             finish(Activity.RESULT_OK, Bundle().apply {
                 putString("stream", if (settingsOnly) "\nWidget settings controls passed in both themes at large text.\n"
-                    else "\nWidget states passed. Timetable gear passed (5 cases). Countdown labels passed (32 cases). Fasting transitions passed (72 cases). Highlight color persistence passed (5 colors).\n")
+                    else "\nOccasion transitions, DST, odd-night dawn, localization, 14 choices, rendering and independent settings passed. Widget states passed. Timetable gear passed (5 cases). Countdown labels passed (32 cases). Fasting transitions passed (72 cases). Highlight color persistence passed (5 colors).\n")
             })
         } catch (error: Throwable) {
             finish(Activity.RESULT_CANCELED, Bundle().apply { putString("stream", error.stackTraceToString()) })

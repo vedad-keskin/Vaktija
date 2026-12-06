@@ -1,0 +1,34 @@
+<resources>
+    <string name="widget_occasion_name">Occasion Countdown</string>
+    <string name="widget_occasion_picker_name">3. Occasion Countdown</string>
+    <string name="widget_occasion_description">Days until or since an occasion, sacred month, or odd Ramadan night.</string>
+    <string name="widget_occasion_choose">Choose occasion</string>
+    <string name="widget_occasion_group">Occasions</string>
+    <string name="widget_occasion_months">Sacred months</string>
+    <string name="widget_occasion_month_choice">Sacred month – %1$s</string>
+    <string name="widget_occasion_nights">Odd nights of Ramadan</string>
+    <string name="widget_occasion_next">Track next occurrence</string>
+    <string name="widget_occasion_next_missing">The next occurrence is not available yet.</string>
+    <string name="widget_occasion_picture">Show picture</string>
+    <string name="widget_occasion_today">Today</string>
+    <string name="widget_occasion_tonight">Tonight</string>
+    <string name="widget_occasion_ongoing">Ongoing</string>
+    <string name="widget_occasion_earlier_today">Earlier today</string>
+    <string name="widget_occasion_ago">%1$s ago</string>
+    <string name="widget_occasion_in">%1$s in</string>
+    <string name="widget_occasion_preview_title">Ramadan in</string>
+    <string name="widget_occasion_estimated">Estimated dates</string>
+    <string name="widget_occasion_ramadan">Ramadan</string>
+    <string name="widget_occasion_preview_days">12 days</string>
+    <plurals name="widget_occasion_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <string-array name="widget_occasion_choices">
+        <item>Ramadan</item><item>Eid al-Fitr</item><item>Eid al-Adha</item>
+        <item>Day of Arafah</item><item>Day of Ashura</item>
+        <item>Muharram</item><item>Rajab</item><item>Dhu al-Qi’dah</item><item>Dhu al-Hijjah</item>
+        <item>21st night of Ramadan</item><item>23rd night of Ramadan</item><item>25th night of Ramadan</item>
+        <item>27th night of Ramadan</item><item>29th night of Ramadan</item>
+    </string-array>
+</resources>

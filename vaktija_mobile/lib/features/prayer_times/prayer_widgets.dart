@@ -11,6 +11,8 @@ import 'package:workmanager/workmanager.dart';
 import 'prayer_reminders.dart';
 import 'prayer_repository.dart';
 import 'timetable.dart';
+import '../calendar/occasions.dart';
+import '../calendar/occasion_widget_data.dart';
 
 const _configurationKey = 'vaktija.widgets.configuration';
 const _workTag = 'vaktija.widgets';
@@ -24,6 +26,7 @@ const _providers = [
   'com.vaktija.app.widgets.PrayerGridWidget',
   'com.vaktija.app.widgets.PrayerCountdownWidget',
   'com.vaktija.app.widgets.FastingCountdownWidget',
+  'com.vaktija.app.widgets.OccasionCountdownWidget',
 ];
 
 enum TimetableNotificationOption {
@@ -383,6 +386,7 @@ class PrayerWidgets {
               _configurationKey,
               jsonEncode(configuration.toJson()),
             );
+            await _publishOccasions();
             await _updateProviders();
           });
       await _configurationWrites;
@@ -400,6 +404,7 @@ class PrayerWidgets {
 
   Future<bool> refresh() async {
     if (!await _hasConsumers()) return true;
+    await _publishOccasions(refresh: true);
     final configuration = await _readConfiguration();
     if (configuration?.method == null) {
       await _updateProviders();
@@ -443,8 +448,9 @@ class PrayerWidgets {
     PrayerLabels labels, {
     bool hour12 = false,
   }) async {
-    if (!supported || method == null) return;
+    if (!supported) return;
     await configure(city, method, labels, hour12: hour12);
+    if (method == null) return;
     final configuration = PrayerWidgetConfiguration(
       city,
       method,
@@ -463,6 +469,29 @@ class PrayerWidgets {
         await HomeWidget.getWidgetData<String>(_configurationKey),
         repository.catalog,
       );
+
+  Future<void> _publishOccasions({bool refresh = false}) async {
+    final calendar = OccasionRepository(repository.preferences);
+    try {
+      await calendar.open();
+      Future<void> publish() => HomeWidget.saveWidgetData(
+        'vaktija.widgets.occasions',
+        jsonEncode(occasionWidgetEntries(calendar.occasions, calendar.hijri)),
+      ).then((_) {});
+      await publish();
+      if (refresh) {
+        final now = repository.now();
+        await Future.wait([
+          calendar.refresh(now.year, now),
+          calendar.refresh(now.year + 1, now),
+          calendar.refreshHijri(now),
+        ]);
+        await publish();
+      }
+    } finally {
+      calendar.dispose();
+    }
+  }
 
   Future<bool> _publishDay(
     PrayerWidgetConfiguration configuration,

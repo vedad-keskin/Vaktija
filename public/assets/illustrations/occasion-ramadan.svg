@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 132" fill="none">
+  <title>Occasion — ramadan</title>
+  <style>@media(max-width:64px){.detail{display:none}.rim{stroke-width:2}}</style>
+  <defs>
+    <clipPath id="arch"><path d="M64 9C58 21 38 23 25 37C11 52 10 76 21 93C31 108 52 111 64 123C76 111 97 108 107 93C118 76 117 52 103 37C90 23 70 21 64 9Z"/></clipPath>
+    <linearGradient id="rim" x2=".4" y2="1"><stop stop-color="#edd99d"/><stop offset="1" stop-color="#b8944b"/></linearGradient>
+  </defs>
+  <g clip-path="url(#arch)">
+    <path fill="#123f3b" d="M0 0h128v132H0Z"/>
+    <image href="occasion-ramadan.png" x="-5" y="-4" width="138" height="148" preserveAspectRatio="none"/>
+  </g>
+  <path class="rim" d="M64 9C58 21 38 23 25 37C11 52 10 76 21 93C31 108 52 111 64 123C76 111 97 108 107 93C118 76 117 52 103 37C90 23 70 21 64 9Z" stroke="url(#rim)" stroke-width="1.2"/>
+</svg>

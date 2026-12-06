@@ -32,6 +32,7 @@ internal object PrayerWidgetGallery {
         PrayerWidgetLayout.GRID -> PrayerGridWidget::class.java
         PrayerWidgetLayout.COUNTDOWN -> PrayerCountdownWidget::class.java
         PrayerWidgetLayout.FASTING -> FastingCountdownWidget::class.java
+        PrayerWidgetLayout.OCCASION -> OccasionCountdownWidget::class.java
     })
 
     data class PreviewSize(val size: SizeF, val hostScale: Float)
@@ -58,14 +59,16 @@ internal object PrayerWidgetGallery {
         return PreviewSize(when (layout) {
             PrayerWidgetLayout.LIST -> SizeF(300f, 340f)
             PrayerWidgetLayout.GRID -> SizeF(400f, 220f)
-            PrayerWidgetLayout.COUNTDOWN, PrayerWidgetLayout.FASTING -> SizeF(300f, 96f)
+            PrayerWidgetLayout.COUNTDOWN, PrayerWidgetLayout.FASTING, PrayerWidgetLayout.OCCASION -> SizeF(300f, 96f)
         }, 1f)
     }
 
     fun preview(context: Context, layout: PrayerWidgetLayout, appearance: CountdownAppearance, pin: Boolean = false): RemoteViews {
         val data = HomeWidgetPlugin.getData(context)
         val (size, scale) = previewSize(context, layout)
-        val views = if (layout.countdown) {
+        val views = if (layout == PrayerWidgetLayout.OCCASION) {
+            OccasionCountdown.preview(context, data, appearance).views(size, scale, appearance, null)
+        } else if (layout.countdown) {
             PrayerWidgetRenderer.countdownPreview(context, data, layout == PrayerWidgetLayout.FASTING).views(size, scale, appearance, null)
         } else {
             PrayerWidgetRenderer.timetablePreview(context, data, -1, size, scale,
@@ -76,7 +79,11 @@ internal object PrayerWidgetGallery {
             RemoteViews(context.packageName, R.layout.prayer_countdown_preview).apply {
                 setImageViewBitmap(R.id.widget_countdown_preview_image, bitmap(context, views, size))
                 setContentDescription(R.id.widget_countdown_preview_image, context.getString(
-                    if (layout == PrayerWidgetLayout.FASTING) R.string.widget_fasting_name else R.string.widget_countdown_name))
+                    when (layout) {
+                        PrayerWidgetLayout.OCCASION -> R.string.widget_occasion_name
+                        PrayerWidgetLayout.FASTING -> R.string.widget_fasting_name
+                        else -> R.string.widget_countdown_name
+                    }))
             }
         } else views
     }
@@ -128,7 +135,8 @@ internal object PrayerWidgetGallery {
         val callback = Intent(context, PrayerWidgetPinReceiver::class.java)
             .setAction("${context.packageName}.PIN_WIDGET.${UUID.randomUUID()}")
             .putExtra(extraLayout, layout.name)
-            .putExtra(extraAppearance, appearance)
+            .putExtra(extraAppearance, if (layout == PrayerWidgetLayout.OCCASION)
+                OccasionCountdown.resolve(HomeWidgetPlugin.getData(context), appearance) else appearance)
         val flags = PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_CANCEL_CURRENT or
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
         val pending = PendingIntent.getBroadcast(context, 0, callback, flags)

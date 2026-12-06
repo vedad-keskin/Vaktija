@@ -1,0 +1,35 @@
+<resources>
+    <string name="widget_occasion_name">Odbrojavanje događaja</string>
+    <string name="widget_occasion_picker_name">3. Odbrojavanje događaja</string>
+    <string name="widget_occasion_description">Dani do ili od događaja, svetog mjeseca ili neparne noći ramazana.</string>
+    <string name="widget_occasion_choose">Odaberite događaj</string>
+    <string name="widget_occasion_group">Događaji</string>
+    <string name="widget_occasion_months">Sveti mjeseci</string>
+    <string name="widget_occasion_month_choice">Sveti mjesec – %1$s</string>
+    <string name="widget_occasion_nights">Neparne noći ramazana</string>
+    <string name="widget_occasion_next">Prati sljedeće pojavljivanje</string>
+    <string name="widget_occasion_next_missing">Sljedeće pojavljivanje još nije dostupno.</string>
+    <string name="widget_occasion_picture">Prikaži sliku</string>
+    <string name="widget_occasion_today">Danas</string>
+    <string name="widget_occasion_tonight">Večeras</string>
+    <string name="widget_occasion_ongoing">U toku</string>
+    <string name="widget_occasion_earlier_today">Ranije danas</string>
+    <string name="widget_occasion_ago">Prije %1$s</string>
+    <string name="widget_occasion_in">%1$s je za</string>
+    <string name="widget_occasion_preview_title">Ramazan je za</string>
+    <string name="widget_occasion_estimated">Procijenjeni datumi</string>
+    <string name="widget_occasion_ramadan">Ramazan</string>
+    <string name="widget_occasion_preview_days">12 dana</string>
+    <plurals name="widget_occasion_days">
+        <item quantity="one">%d dan</item>
+        <item quantity="few">%d dana</item>
+        <item quantity="other">%d dana</item>
+    </plurals>
+    <string-array name="widget_occasion_choices">
+        <item>Ramazan</item><item>Ramazanski bajram</item><item>Kurban-bajram</item>
+        <item>Dan Arefata</item><item>Dan Ašure</item>
+        <item>Muharrem</item><item>Redžeb</item><item>Zul-ka’de</item><item>Zul-hidždže</item>
+        <item>21. noć ramazana</item><item>23. noć ramazana</item><item>25. noć ramazana</item>
+        <item>27. noć ramazana</item><item>29. noć ramazana</item>
+    </string-array>
+</resources>

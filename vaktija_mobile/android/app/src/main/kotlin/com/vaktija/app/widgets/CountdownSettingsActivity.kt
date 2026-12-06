@@ -34,6 +34,10 @@ import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import android.widget.ArrayAdapter
+import android.widget.AdapterView
+import android.widget.Spinner
+import android.widget.Button
 import androidx.core.view.ViewCompat
 import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
@@ -78,6 +82,7 @@ class CountdownSettingsActivity : Activity() {
         val layout = when (provider) {
             ComponentName(this, PrayerCountdownWidget::class.java) -> PrayerWidgetLayout.COUNTDOWN
             ComponentName(this, FastingCountdownWidget::class.java) -> PrayerWidgetLayout.FASTING
+            ComponentName(this, OccasionCountdownWidget::class.java) -> PrayerWidgetLayout.OCCASION
             ComponentName(this, PrayerListWidget::class.java) -> PrayerWidgetLayout.LIST
             ComponentName(this, PrayerGridWidget::class.java) -> PrayerWidgetLayout.GRID
             else -> draftLayout
@@ -103,6 +108,7 @@ class CountdownSettingsActivity : Activity() {
             return
         }
         val fasting = layout == PrayerWidgetLayout.FASTING
+        val occasion = layout == PrayerWidgetLayout.OCCASION
         val countdown = layout.countdown
         val hostScale = draftSize?.hostScale
             ?: options.getFloat("hsResizeRatio", intent.getFloatExtra(extraScale, 1f)).coerceIn(.5f, 2f)
@@ -110,6 +116,7 @@ class CountdownSettingsActivity : Activity() {
         @Suppress("DEPRECATION")
         var appearance = (if (draft) savedInstanceState?.getSerializable(PrayerWidgetGallery.extraAppearance)
             as? CountdownAppearance else null) ?: PrayerCountdown.appearance(data, id)
+        if (occasion) appearance = OccasionCountdown.resolve(data, appearance)
         if (draft) draftAppearance = appearance
         var previewOpacity = appearance.opacity
         var refreshRingSamples: (() -> Unit)? = null
@@ -171,6 +178,7 @@ class CountdownSettingsActivity : Activity() {
                 PrayerWidgetLayout.GRID -> R.string.widget_grid_name
                 PrayerWidgetLayout.COUNTDOWN -> R.string.widget_countdown_name
                 PrayerWidgetLayout.FASTING -> R.string.widget_fasting_name
+                PrayerWidgetLayout.OCCASION -> R.string.widget_occasion_name
             })
         }
         if (draft) findViewById<View>(R.id.widget_add_to_home).apply {
@@ -207,8 +215,10 @@ class CountdownSettingsActivity : Activity() {
         ViewCompat.requestApplyInsets(screen)
 
         val stage = findViewById<FrameLayout>(R.id.widget_countdown_preview)
-        var previewRenderer = if (countdown) PrayerWidgetRenderer.countdownPreview(this, data, fasting) else null
-        fun previewViews(updated: CountdownAppearance) = previewRenderer?.views(size, hostScale, updated, null)
+        var previewRenderer = if (occasion) OccasionCountdown.preview(this, data, appearance)
+            else if (countdown) PrayerWidgetRenderer.countdownPreview(this, data, fasting) else null
+        fun previewViews(updated: CountdownAppearance) = (if (occasion) OccasionCountdown.preview(this, data, updated)
+            else previewRenderer)?.views(size, hostScale, updated, null)
             ?: PrayerWidgetRenderer.timetablePreview(this, data, id, size, hostScale, layout == PrayerWidgetLayout.GRID, updated)
         val preview = previewViews(appearance).apply(this, stage)
         val density = resources.displayMetrics.density
@@ -356,6 +366,74 @@ class CountdownSettingsActivity : Activity() {
             setOnCheckedChangeListener { _, checkedId ->
                 themesById[checkedId]?.let { changeAppearance(appearance.copy(theme = it)) }
             }
+        }
+
+        if (occasion) {
+            findViewById<View>(R.id.widget_occasion_card).visibility = View.VISIBLE
+            findViewById<View>(R.id.widget_countdown_ring_card).visibility = View.GONE
+            findViewById<View>(R.id.widget_ring_thickness_card).visibility = View.GONE
+            findViewById<View>(R.id.widget_countdown_show_prayer_time).visibility = View.GONE
+            findViewById<Switch>(R.id.widget_countdown_show_prayer_icon).apply {
+                setText(R.string.widget_occasion_picture)
+                isChecked = appearance.showPrayerIcon
+                setOnCheckedChangeListener { _, checked -> changeAppearance(appearance.copy(showPrayerIcon = checked)) }
+            }
+            val spinner = findViewById<Spinner>(R.id.widget_occasion_choice)
+            var occasionChoices = OccasionCountdown.orderedChoices(data)
+            spinner.adapter = occasionChoiceAdapter(this, occasionChoices)
+            spinner.doOnLayout { spinner.dropDownWidth = it.width }
+            spinner.setSelection(occasionChoices.indexOf(appearance.occasion).coerceAtLeast(0))
+            fun metadata() {
+                val entry = OccasionCountdown.selected(data, appearance)
+                val formatter = java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
+                    .withLocale(resources.configuration.locales[0])
+                findViewById<TextView>(R.id.widget_occasion_date).apply {
+                    text = if (entry == null) getString(R.string.widget_state_unavailable) else buildString {
+                        append(entry.start.format(formatter))
+                        if (entry.end != null && entry.end != entry.start) append(" – ${entry.end.format(formatter)}")
+                        if (entry.projected) append("\n${getString(R.string.widget_occasion_estimated)}")
+                    }
+                    VaktijaSettingsControls.footer(this)
+                }
+                findViewById<View>(R.id.widget_occasion_next).visibility =
+                    if (OccasionCountdown.next(data, appearance) != null) View.VISIBLE else View.GONE
+            }
+            spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, rowId: Long) {
+                    val choice = occasionChoices[position]
+                    if (choice != appearance.occasion) changeAppearance(OccasionCountdown.resolve(data,
+                        appearance.copy(occasion = choice, occasionStart = null, occasionId = null)))
+                    metadata()
+                }
+            }
+            findViewById<Button>(R.id.widget_occasion_next).apply {
+                VaktijaSettingsControls.goldButton(this)
+                setOnClickListener {
+                    val next = OccasionCountdown.next(data, appearance)
+                    if (next == null) Toast.makeText(this@CountdownSettingsActivity,
+                        R.string.widget_occasion_next_missing, Toast.LENGTH_SHORT).show()
+                    else changeAppearance(next)
+                    metadata()
+                }
+            }
+            metadata()
+            refreshPreview = object : Runnable {
+                override fun run() {
+                    val ordered = OccasionCountdown.orderedChoices(data)
+                    if (occasionChoices != ordered) {
+                        occasionChoices = ordered
+                        spinner.adapter = occasionChoiceAdapter(this@CountdownSettingsActivity, occasionChoices)
+                        spinner.setSelection(occasionChoices.indexOf(appearance.occasion).coerceAtLeast(0))
+                    }
+                    redrawPreview(appearance)
+                    metadata()
+                    val at = OccasionCountdown.display(this@CountdownSettingsActivity, data, appearance)?.nextUpdate
+                    if (at != null) previewHandler.postDelayed(this, (at - System.currentTimeMillis()).coerceAtLeast(100L))
+                }
+            }
+            setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
+            return
         }
 
         if (!countdown) {
@@ -553,6 +631,29 @@ class CountdownSettingsActivity : Activity() {
                 .putExtras(Bundle().apply { putSizeF(extraSize, size) })
             return PendingIntent.getActivity(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
+    }
+}
+
+internal fun occasionChoiceAdapter(context: Context, choices: List<String> = OccasionCountdown.choices): ArrayAdapter<String> {
+    val labels = context.resources.getStringArray(R.array.widget_occasion_choices)
+    val names = choices.map { choice ->
+        val index = OccasionCountdown.choices.indexOf(choice)
+        if (choice.startsWith("sacredMonths.")) context.getString(R.string.widget_occasion_month_choice, labels[index])
+        else labels[index]
+    }
+    val font = Typeface.createFromAsset(context.assets, "flutter_assets/assets/fonts/vaktija-sans-600.ttf")
+    return object : ArrayAdapter<String>(context, R.layout.occasion_choice_row, R.id.widget_occasion_choice_label, names) {
+        private fun row(position: Int, convertView: View?, parent: ViewGroup): View {
+            val view = convertView ?: android.view.LayoutInflater.from(context).inflate(R.layout.occasion_choice_row, parent, false)
+            view.findViewById<ImageView>(R.id.widget_occasion_choice_icon).setImageResource(OccasionCountdown.icon(choices[position]))
+            view.findViewById<TextView>(R.id.widget_occasion_choice_label).apply {
+                text = names[position]
+                typeface = font
+            }
+            return view
+        }
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup) = row(position, convertView, parent)
+        override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup) = row(position, convertView, parent)
     }
 }
 

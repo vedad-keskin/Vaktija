@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vaktija/app/vaktija_palette.dart';
 import 'package:vaktija/features/calendar/calendar_page.dart';
 import 'package:vaktija/features/calendar/occasions.dart';
+import 'package:vaktija/features/calendar/occasion_widget_data.dart';
 import 'package:vaktija/features/prayer_times/prayer_repository.dart';
 import 'package:vaktija/features/prayer_times/prayer_reminder_controller.dart';
 import 'package:vaktija/features/prayer_times/timetable.dart';
@@ -24,6 +25,63 @@ void main() {
             as Map<String, dynamic>;
     SharedPreferences.setMockInitialValues({});
   });
+
+  test(
+    'occasion widget exposes separate month/night choices with offline dates',
+    () async {
+      final repository = OccasionRepository(
+        await SharedPreferences.getInstance(),
+      );
+      await repository.open();
+      final rows = occasionWidgetEntries(
+        repository.occasions,
+        repository.hijri,
+      );
+      final keys = rows.map((row) => row['key']).toSet();
+      expect(
+        keys,
+        containsAll([
+          'ramadan',
+          'fitr',
+          'adha',
+          'arafah',
+          'ashura',
+          'sacredMonths.1',
+          'sacredMonths.7',
+          'sacredMonths.11',
+          'sacredMonths.12',
+          'qadr.21',
+          'qadr.23',
+          'qadr.25',
+          'qadr.27',
+          'qadr.29',
+        ]),
+      );
+      expect(keys.length, 14);
+      final night = rows.firstWhere(
+        (row) =>
+            row['key'] == 'qadr.21' &&
+            (row['start'] as String).startsWith('2027'),
+      );
+      expect(
+        night['start'],
+        '2027-02-27',
+      ); // Evening before the 21st fasting day.
+      expect(night['en'], '21st night of Ramadan');
+      final month = rows.firstWhere(
+        (row) =>
+            row['key'] == 'sacredMonths.7' &&
+            (row['start'] as String).startsWith('2026'),
+      );
+      expect(month['en'], 'Rajab');
+      expect(month['bs'], 'Redžeb');
+      expect(
+        rows.map((row) => '${row['key']}.${row['start']}').toSet().length,
+        rows.length,
+      );
+      repository.dispose();
+    },
+  );
 
   test(
     'Hijri subtitle uses overlapping months and retains valid offline data',

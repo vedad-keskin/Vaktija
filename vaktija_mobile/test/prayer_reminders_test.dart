@@ -86,6 +86,46 @@ void main() {
               : {'Suhoor ends in 10 minutes', 'It is time for iftar'},
         );
       }
+      for (final bosnian in [true, false]) {
+        for (final kind in ['fajr', 'maghrib']) {
+          for (final minutes in [30, 10, 0]) {
+            Set<int>? combinedIds;
+            for (final source in ['both', 'prayer', 'fasting']) {
+              final key = '$kind.$minutes';
+              await preferences.setString(
+                'prayerReminders',
+                selection(source == 'fasting' ? [] : [key], bosnian: bosnian),
+              );
+              await preferences.setString(
+                'fastingWidgetReminders',
+                selection(source == 'prayer' ? [] : [key], bosnian: bosnian),
+              );
+              await refresh();
+              final prayerName = kind == 'fajr'
+                  ? (bosnian ? 'sabah' : 'fajr')
+                  : (bosnian ? 'akšam' : 'maghrib');
+              final fastingName = kind == 'fajr'
+                  ? (bosnian ? 'sehur' : 'suhoor')
+                  : 'iftar';
+              final expected = source == 'prayer' ? prayerName : fastingName;
+              final excluded = source == 'prayer' ? fastingName : prayerName;
+              final scenario = '$bosnian/$kind/$minutes/$source';
+              expect(scheduled.length, 8, reason: scenario);
+              for (final alarm in scheduled.values) {
+                final title = (alarm['title'] as String).toLowerCase();
+                expect(title, contains(expected), reason: scenario);
+                expect(title, isNot(contains(excluded)), reason: scenario);
+              }
+              combinedIds ??= scheduled.keys.toSet();
+              expect(scheduled.keys.toSet(), combinedIds, reason: scenario);
+            }
+          }
+        }
+      }
+      final restored = selection(['fajr.10', 'maghrib.0']);
+      await preferences.setString('prayerReminders', restored);
+      await preferences.setString('fastingWidgetReminders', restored);
+      await refresh();
       await preferences.setString('prayerReminders', selection([]));
       await refresh();
       expect(scheduled.keys.toSet(), ids);

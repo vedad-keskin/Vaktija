@@ -65,9 +65,11 @@ class FastingCountdownWidget : PrayerWidgetProvider(PrayerWidgetLayout.FASTING) 
     }
 }
 
+class OccasionCountdownWidget : PrayerWidgetProvider(PrayerWidgetLayout.OCCASION)
+
 internal enum class PrayerWidgetLayout {
-    LIST, GRID, COUNTDOWN, FASTING;
-    val countdown get() = this == COUNTDOWN || this == FASTING
+    LIST, GRID, COUNTDOWN, FASTING, OCCASION;
+    val countdown get() = this == COUNTDOWN || this == FASTING || this == OCCASION
 }
 
 abstract class PrayerWidgetProvider internal constructor(
@@ -153,6 +155,7 @@ private val prayerWidgetProviders = mapOf(
     PrayerGridWidget::class.java to PrayerWidgetLayout.GRID,
     PrayerCountdownWidget::class.java to PrayerWidgetLayout.COUNTDOWN,
     FastingCountdownWidget::class.java to PrayerWidgetLayout.FASTING,
+    OccasionCountdownWidget::class.java to PrayerWidgetLayout.OCCASION,
 )
 
 private fun widgetIds(context: Context, provider: Class<*>) =
@@ -249,6 +252,10 @@ internal object PrayerWidgetRenderer {
         data: SharedPreferences,
     ) {
         if (ids.isEmpty()) return
+        if (layout == PrayerWidgetLayout.OCCASION) {
+            OccasionCountdown.update(context, manager, ids, data)
+            return
+        }
         val now = System.currentTimeMillis()
         val settings = readSettings(data)
         val today = dayKey(0, now)

@@ -202,6 +202,7 @@ class _WidgetsPageState extends State<WidgetsPage> with WidgetsBindingObserver {
                               'GRID',
                               'COUNTDOWN',
                               'FASTING',
+                              'OCCASION',
                             ])
                               _card(
                                 colors,
@@ -249,6 +250,13 @@ class _WidgetsPageState extends State<WidgetsPage> with WidgetsBindingObserver {
         _copy('Odbrojavanje posta', 'Fasting Countdown'),
         _copy('Vrijeme do sehura ili iftara.', 'Time until suhoor or iftar.'),
       ),
+      'OCCASION' => (
+        _copy('Odbrojavanje događaja', 'Occasion Countdown'),
+        _copy(
+          'Dani do odabrane prilike, svetog mjeseca ili neparne noći ramazana.',
+          'Days until an occasion, sacred month, or odd night of Ramadan.',
+        ),
+      ),
       _ => (
         _copy('Odbrojavanje namaza', 'Prayer Countdown'),
         _copy('Vrijeme do sljedećeg namaza.', 'Time until the next prayer.'),
@@ -279,7 +287,10 @@ class _WidgetsPageState extends State<WidgetsPage> with WidgetsBindingObserver {
                       excludeFromSemantics: true,
                     )
                   : SizedBox(
-                      height: layout == 'COUNTDOWN' ? 80 : 180,
+                      height:
+                          ['COUNTDOWN', 'FASTING', 'OCCASION'].contains(layout)
+                          ? 80
+                          : 180,
                       child: Center(
                         child: loading
                             ? const CircularProgressIndicator()

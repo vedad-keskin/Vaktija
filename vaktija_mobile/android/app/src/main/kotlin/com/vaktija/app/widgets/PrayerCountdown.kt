@@ -78,6 +78,9 @@ internal data class CountdownAppearance(
     val ringThickness: RingThickness = RingThickness.STANDARD,
     val sehurReminders: Int = 0,
     val iftarReminders: Int = 0,
+    val occasion: String = "ramadan",
+    val occasionStart: String? = null,
+    val occasionId: String? = null,
 ) : java.io.Serializable
 
 internal object PrayerCountdown {
@@ -159,6 +162,9 @@ internal object PrayerCountdown {
             ringThickness = RingThickness.entries.firstOrNull { it.name == data.getString(thicknessKey(id), null) } ?: RingThickness.STANDARD,
             sehurReminders = data.getInt("vaktija.widgets.fasting.sehur.$id", 0) and 7,
             iftarReminders = data.getInt("vaktija.widgets.fasting.iftar.$id", 0) and 7,
+            occasion = data.getString("vaktija.widgets.occasion.choice.$id", "ramadan") ?: "ramadan",
+            occasionStart = data.getString("vaktija.widgets.occasion.start.$id", null),
+            occasionId = data.getString("vaktija.widgets.occasion.id.$id", null),
         )
     }
 
@@ -178,6 +184,9 @@ internal object PrayerCountdown {
             .putString(thicknessKey(id), appearance.ringThickness.name)
             .putInt("vaktija.widgets.fasting.sehur.$id", appearance.sehurReminders)
             .putInt("vaktija.widgets.fasting.iftar.$id", appearance.iftarReminders)
+            .putString("vaktija.widgets.occasion.choice.$id", appearance.occasion)
+            .putString("vaktija.widgets.occasion.start.$id", appearance.occasionStart)
+            .putString("vaktija.widgets.occasion.id.$id", appearance.occasionId)
     }
 
     fun removeAppearance(editor: SharedPreferences.Editor, id: Int) {
@@ -196,6 +205,9 @@ internal object PrayerCountdown {
             .remove(thicknessKey(id))
             .remove("vaktija.widgets.fasting.sehur.$id")
             .remove("vaktija.widgets.fasting.iftar.$id")
+            .remove("vaktija.widgets.occasion.choice.$id")
+            .remove("vaktija.widgets.occasion.start.$id")
+            .remove("vaktija.widgets.occasion.id.$id")
     }
 
     private fun RemoteViews.setPalette(context: Context, theme: CountdownTheme, preview: Boolean) {
@@ -239,6 +251,7 @@ internal object PrayerCountdown {
         context: Context, settings: WidgetSettings?, now: Long,
         yesterday: List<WidgetPrayer>?, today: List<WidgetPrayer>?, tomorrow: List<WidgetPrayer>?,
         previousIsha: String?, prayerIcon: (String) -> Int, fasting: Boolean = false,
+        occasion: OccasionCountdown.Display? = null, occasionMode: Boolean = false,
     ): Render {
         val parser = timestampParser()
         val titles = if (fasting) fastingTitles else prayerTitles
@@ -256,14 +269,15 @@ internal object PrayerCountdown {
         } else 0f
         val accent = CountdownRingColor.SYSTEM.resolve(context)
         val rings = mutableMapOf<Pair<Int, RingThickness>, Bitmap>()
-        val timerText = next?.let { remainingText(resources, remaining) }
-        val icon = next?.let {
-            val source = BitmapFactory.decodeResource(context.resources, prayerIcon(it.kind))
+        val timerText = if (occasionMode) occasion?.text else next?.let { remainingText(resources, remaining) }
+        val iconResource = if (occasionMode) occasion?.icon else next?.let { prayerIcon(it.kind) }
+        val icon = iconResource?.let {
+            val source = BitmapFactory.decodeResource(context.resources, it)
             // All five prayer PNGs share these transparent margins.
             Bitmap.createBitmap(source, 15, 8, 126, 144)
         }
         val soon = if (remaining in 1..(5 * minute)) resources.getString(R.string.widget_countdown_soon) else null
-        val prayerTitle = next?.let { if (it.kind == "dhuhr") it.name else resources.getString(titles.getValue(it.kind)) }.orEmpty()
+        val prayerTitle = if (occasionMode) occasion?.title.orEmpty() else next?.let { if (it.kind == "dhuhr") it.name else resources.getString(titles.getValue(it.kind)) }.orEmpty()
         val metrics = resources.displayMetrics
         val countdownPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             val family = Typeface.create("sec", Typeface.NORMAL)
@@ -276,7 +290,7 @@ internal object PrayerCountdown {
             context.packageName, R.layout.prayer_widget_countdown,
         ).apply {
             val wide = isWide(size, hostScale)
-            val live = next != null
+            val live = if (occasionMode) occasion != null else next != null
             val centerText = wide && live
             val showIcon = centerText && appearance.showPrayerIcon
             val shownTime = next?.time?.takeIf { wide && appearance.showPrayerTime }
@@ -289,7 +303,9 @@ internal object PrayerCountdown {
             val inset = (size.height - panelHeight) / 2f
             // ponytail: pre-Android 12 image slots stay fixed; use size-specific layouts for full legacy resize fidelity.
             val imageWidth = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 60.8f * unit else 60.8f
-            val settingsWidth = if (!live && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val settingsWidth = if (occasionMode) {
+                48f / hostScale
+            } else if (!live && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 48f / hostScale
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 maxOf(imageWidth, 48f / hostScale) + settingsGap / hostScale
@@ -311,14 +327,17 @@ internal object PrayerCountdown {
             setViewPadding(R.id.widget_countdown_progress, imageInset + gapPx, imageInset, imageInset, imageInset)
             setViewPadding(R.id.widget_countdown_icon, 0, 0, gapPx, 0)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val gearSize = 26f / hostScale
-                val gearInset = 5f / hostScale
+                val gearSize = (if (occasionMode) 30f else 26f) / hostScale
+                val gearInset = (if (occasionMode) 4f else 5f) / hostScale
                 val gearInsetPx = (gearInset * metrics.density).roundToInt()
-                val gearTop = ((panelHeight - iconHeight) / 2f - gearInset).coerceAtLeast(0f)
+                val gearTop = if (occasionMode) ((panelHeight - gearSize) / 2f).coerceAtLeast(0f)
+                    else ((panelHeight - iconHeight) / 2f - gearInset).coerceAtLeast(0f)
                 setViewPadding(R.id.widget_countdown_gear, gearInsetPx, gearInsetPx, gearInsetPx, gearInsetPx)
                 setViewLayoutWidth(R.id.widget_countdown_gear, gearSize, TypedValue.COMPLEX_UNIT_DIP)
                 setViewLayoutHeight(R.id.widget_countdown_gear, gearSize, TypedValue.COMPLEX_UNIT_DIP)
                 setViewLayoutMargin(R.id.widget_countdown_gear, RemoteViews.MARGIN_TOP, gearTop, TypedValue.COMPLEX_UNIT_DIP)
+                if (occasionMode) setViewLayoutMargin(R.id.widget_countdown_gear, RemoteViews.MARGIN_LEFT,
+                    (settingsWidth - gearSize) / 2f, TypedValue.COMPLEX_UNIT_DIP)
                 setViewLayoutWidth(R.id.widget_countdown_settings, settingsWidth, TypedValue.COMPLEX_UNIT_DIP)
                 setViewLayoutWidth(R.id.widget_countdown_progress, imageWidth, TypedValue.COMPLEX_UNIT_DIP)
                 setViewLayoutWidth(R.id.widget_countdown_icon, iconWidth, TypedValue.COMPLEX_UNIT_DIP)
@@ -362,32 +381,36 @@ internal object PrayerCountdown {
             setViewVisibility(R.id.widget_countdown_icon, if (showIcon) View.VISIBLE else View.GONE)
             setViewVisibility(R.id.widget_countdown_title, liveVisibility)
             setViewVisibility(R.id.widget_countdown_timer, liveVisibility)
-            setViewVisibility(R.id.widget_countdown_progress, liveVisibility)
+            setViewVisibility(R.id.widget_countdown_progress, if (occasionMode) View.GONE else liveVisibility)
             val state = if (live) null else if (settings?.ready == true) WidgetState.UNAVAILABLE else WidgetState.SETUP
             setContentDescription(R.id.widget_countdown_root, state?.let { resources.getString(it.title) })
             setWidgetState(localized, state, textWidth, panelHeight, appearance.theme, preview = id == null, allowStack = false)
-            if (next != null && timerText != null) {
+            if (live && timerText != null) {
                 fitText(labelPaint, title, 12f, 16.3f)
                 setLine(R.id.widget_countdown_title, title, labelPaint, 24.8f + 5.6f * compactness)
                 if (showIcon) setImageViewBitmap(R.id.widget_countdown_icon, icon)
                 setLine(R.id.widget_countdown_timer, timerText, countdownPaint, 51.7f - 2.7f * compactness)
-                val color = if (appearance.timeBased) timeColor(remaining) else appearance.color
-                val rgb = color.rgb ?: accent
-                setImageViewBitmap(R.id.widget_countdown_progress, rings.getOrPut(rgb to appearance.ringThickness) {
-                    progressRing(progress, rgb, thickness = appearance.ringThickness)
-                })
-                val announcement = listOfNotNull(prayerTitle, shownTime, soon).joinToString(", ")
+                if (!occasionMode) {
+                    val color = if (appearance.timeBased) timeColor(remaining) else appearance.color
+                    val rgb = color.rgb ?: accent
+                    setImageViewBitmap(R.id.widget_countdown_progress, rings.getOrPut(rgb to appearance.ringThickness) {
+                        progressRing(progress, rgb, thickness = appearance.ringThickness)
+                    })
+                }
+                val announcement = if (occasionMode) "$prayerTitle, $timerText" else listOfNotNull(prayerTitle, shownTime, soon).joinToString(", ")
                 setContentDescription(R.id.widget_countdown_title, announcement)
             }
         }
 
         val nextMinute = next?.let { it.at - ((remaining - 1) / minute) * minute }
-        return Render(next?.at, nextMinute, ::views)
+        return Render(if (occasionMode) occasion?.nextUpdate else next?.at,
+            if (occasionMode) null else nextMinute, ::views)
     }
 
     fun update(
         context: Context, manager: AppWidgetManager, ids: IntArray, data: SharedPreferences, render: Render,
         provider: Class<*> = PrayerCountdownWidget::class.java,
+        schedule: Boolean = true,
     ) {
         for (id in ids) {
             try {
@@ -414,6 +437,7 @@ internal object PrayerCountdown {
             }
         }
 
+        if (!schedule) return
         // Prayer transitions may wake the device. Minute updates share one non-waking alarm.
         HomeWidgetScheduler.schedule(context, provider.name, listOfNotNull(render.nextPrayer))
         // If rendering crossed the prayer boundary, refresh as soon as the alarm can run.
