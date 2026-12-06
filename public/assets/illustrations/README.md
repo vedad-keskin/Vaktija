@@ -26,5 +26,8 @@ labels, the widget, a second medallion and watermarks. The Sehur subject is a wa
 glass and three hurma on a cream plate with teal predawn hills and a crescent;
 the Iftar subject is rice and vegetables with bread, teal hills and amber sunset.
 
-`scripts/sync-mobile-assets.mjs` scales these sources into the bundled mobile
-PNGs and Android widget drawables, using the prayer pictures' 156×160 canvas.
+`sehur.svg` and `iftar.svg` place the retained raster artwork inside the prayer
+icons' exact 128×132 arch and gold rim gradient. The original generated border
+is outside the clip. `scripts/sync-mobile-assets.mjs` renders these wrappers into
+the same 156×161 mobile canvas as the prayer pictures. Outline alpha and rim
+colors are checked against the Fajr icon by the Android fasting check.

@@ -305,8 +305,8 @@ class CountdownSettingsActivity : Activity() {
             findViewById<TextView>(R.id.widget_countdown_show_prayer_icon).setText(R.string.widget_fasting_show_picture)
             val card = findViewById<LinearLayout>(R.id.widget_fasting_reminder_options)
             findViewById<View>(R.id.widget_fasting_reminders_card).visibility = View.VISIBLE
-            val paused = JSONObject(getSharedPreferences(SHARED_PREFERENCES_NAME, MODE_PRIVATE)
-                .getString("flutter.prayerReminderOptions", "{}") ?: "{}").optBoolean("paused")
+            val paused = runCatching { JSONObject(getSharedPreferences(SHARED_PREFERENCES_NAME, MODE_PRIVATE)
+                .getString("flutter.prayerReminderOptions", "{}") ?: "{}").optBoolean("paused") }.getOrDefault(false)
             card.addView(fastingReminderTable(this, appearance, paused) { sehur, bit, checked ->
                 if (checked && !reminderAccess()) false else {
                     val mask = if (sehur) appearance.sehurReminders else appearance.iftarReminders
@@ -624,7 +624,7 @@ internal fun fastingReminderTable(
                 includeFontPadding = false
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
-            button.addView(badge, FrameLayout.LayoutParams(dp(22f), dp(22f), Gravity.CENTER).apply { topMargin = dp(5f) })
+            button.addView(badge, FrameLayout.LayoutParams(dp(22f), dp(22f), Gravity.CENTER).apply { topMargin = dp(1.4f) })
             val pause = TextView(context).apply {
                 text = "Z"
                 textSize = 7f
@@ -632,7 +632,7 @@ internal fun fastingReminderTable(
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
             button.addView(pause, FrameLayout.LayoutParams(dp(10f), dp(12f), Gravity.CENTER).apply {
-                leftMargin = dp(22f); bottomMargin = dp(20f)
+                leftMargin = dp(13f); bottomMargin = dp(12f)
             })
             fun redraw() {
                 bell.setImageDrawable(bells[if (button.isSelected) 1 else 0].constantState!!.newDrawable().mutate())

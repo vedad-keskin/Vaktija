@@ -2,6 +2,7 @@ package com.vaktija.app.widgets
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.util.SizeF
 import android.view.View
@@ -14,8 +15,25 @@ import android.appwidget.AppWidgetManager
 import es.antonborri.home_widget.HomeWidgetPlugin
 import io.flutter.plugins.sharedpreferences.SHARED_PREFERENCES_NAME
 import org.json.JSONObject
+import android.content.res.Configuration
+import android.view.ContextThemeWrapper
+import android.widget.LinearLayout
 
 internal fun checkFastingCountdown(context: Context) {
+    val reference = BitmapFactory.decodeResource(context.resources, R.drawable.widget_fajr)
+    for (resource in listOf(R.drawable.widget_sehur, R.drawable.widget_iftar)) {
+        val icon = BitmapFactory.decodeResource(context.resources, resource)
+        check(icon.width == reference.width && icon.height == reference.height)
+        for (y in 0 until icon.height) for (x in 0 until icon.width) {
+            check(icon.getPixel(x, y) ushr 24 == reference.getPixel(x, y) ushr 24) { "Fasting frame differs at $x,$y" }
+        }
+        for (y in listOf(18, 40, 70, 100, 130, 146)) {
+            val x = (0 until reference.width).first { reference.getPixel(it, y) ushr 24 >= 250 }
+            check(icon.getPixel(x, y) == reference.getPixel(x, y)) { "Fasting rim color differs at $x,$y" }
+        }
+        icon.recycle()
+    }
+    reference.recycle()
     val parser = PrayerCountdown.timestampParser()
     fun at(day: String, time: String) = PrayerCountdown.parseTime("${day}T${time}:00.000Z", parser)!!
     fun rows(day: String) = listOf("fajr" to "05:00", "maghrib" to "17:00").map { (kind, time) ->
@@ -79,6 +97,50 @@ internal fun checkFastingCountdown(context: Context) {
     check(PrayerCountdown.appearance(preferences, 2).sehurReminders == 0)
     preferences.edit().clear().commit()
     check(cases == 72)
+    checkFastingReminderTable(context)
+}
+
+private fun checkFastingReminderTable(target: Context) {
+    for (night in listOf(Configuration.UI_MODE_NIGHT_NO, Configuration.UI_MODE_NIGHT_YES)) {
+        for (fontScale in listOf(1f, 2f)) {
+            val context = ContextThemeWrapper(target.createConfigurationContext(Configuration(target.resources.configuration).apply {
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or night
+                this.fontScale = fontScale
+            }), R.style.CountdownSettingsTheme)
+            val preferences = context.getSharedPreferences("fasting_table_check", Context.MODE_PRIVATE)
+            val appearance = PrayerCountdown.appearance(preferences, -1).copy(sehurReminders = 1, iftarReminders = 4)
+            var picked: Triple<Boolean, Int, Boolean>? = null
+            val table = fastingReminderTable(context, appearance, paused = true) { sehur, bit, checked ->
+                picked = Triple(sehur, bit, checked)
+                true
+            }
+            check(table.childCount == 5) { "Table must contain a header, two dividers and two rows" }
+            for (index in listOf(0, 2, 4)) check((table.getChildAt(index) as LinearLayout).childCount == 4)
+            val sehur = table.findViewWithTag<View>("fasting-sehur-30")
+            val iftar = table.findViewWithTag<View>("fasting-iftar-0")
+            check(sehur.isSelected && iftar.isSelected)
+            val node = sehur.createAccessibilityNodeInfo()
+            check(node.isCheckable && node.isChecked && sehur.contentDescription.startsWith("Sehur"))
+            check(androidx.core.view.ViewCompat.getStateDescription(sehur) != null)
+            sehur.performClick()
+            check(!sehur.isSelected && iftar.isSelected && picked == Triple(true, 1, false))
+            val ten = table.findViewWithTag<View>("fasting-iftar-10")
+            ten.performClick()
+            check(ten.isSelected && picked == Triple(false, 2, true))
+            val denied = fastingReminderTable(context, appearance, paused = false) { _, _, _ -> false }
+                .findViewWithTag<View>("fasting-iftar-10")
+            denied.performClick()
+            check(!denied.isSelected) { "Denied permission must leave the bell off" }
+            val density = context.resources.displayMetrics.density
+            table.measure(View.MeasureSpec.makeMeasureSpec((320 * density).toInt(), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            table.layout(0, 0, table.measuredWidth, table.measuredHeight)
+            for (index in listOf(2, 4)) {
+                val row = table.getChildAt(index) as LinearLayout
+                for (cell in 1..3) check(row.getChildAt(cell).width >= (48 * density).toInt())
+            }
+        }
+    }
 }
 
 // adb shell appwidget grantbind --package app.vaktija; run instrumentation with -e ownership true.
