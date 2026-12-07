@@ -82,6 +82,7 @@ internal data class CountdownAppearance(
     val occasionStart: String? = null,
     val occasionId: String? = null,
     val occasionAutomatic: Boolean = false,
+    val occasionReminders: Set<String> = emptySet(),
 ) : java.io.Serializable
 
 internal object PrayerCountdown {
@@ -167,6 +168,12 @@ internal object PrayerCountdown {
             occasionStart = data.getString("vaktija.widgets.occasion.start.$id", null),
             occasionId = data.getString("vaktija.widgets.occasion.id.$id", null),
             occasionAutomatic = data.getBoolean("vaktija.widgets.occasion.automatic.$id", false),
+            occasionReminders = data.getStringSet("vaktija.widgets.occasion.reminders.$id", emptySet())!!.filter {
+                val target = it.removePrefix("calendar.").substringBeforeLast('.')
+                val reminder = it.substringAfterLast('.')
+                it.startsWith("calendar.") && target in OccasionCountdown.choices &&
+                    (reminder in listOf("dayBefore", "onDate") || reminder == "atMaghrib" && target.startsWith("qadr."))
+            }.map { it.replaceFirst(".atMaghrib", ".onDate") }.toSet(),
         )
     }
 
@@ -190,6 +197,7 @@ internal object PrayerCountdown {
             .putString("vaktija.widgets.occasion.start.$id", appearance.occasionStart)
             .putString("vaktija.widgets.occasion.id.$id", appearance.occasionId)
             .putBoolean("vaktija.widgets.occasion.automatic.$id", appearance.occasionAutomatic)
+            .putStringSet("vaktija.widgets.occasion.reminders.$id", appearance.occasionReminders.toSet())
             .remove("vaktija.widgets.occasion.tomorrow.$id")
     }
 
@@ -213,6 +221,7 @@ internal object PrayerCountdown {
             .remove("vaktija.widgets.occasion.start.$id")
             .remove("vaktija.widgets.occasion.id.$id")
             .remove("vaktija.widgets.occasion.automatic.$id")
+            .remove("vaktija.widgets.occasion.reminders.$id")
             .remove("vaktija.widgets.occasion.tomorrow.$id")
     }
 

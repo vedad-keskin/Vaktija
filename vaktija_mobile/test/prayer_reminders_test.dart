@@ -208,7 +208,7 @@ void main() {
         }),
       });
       final preferences = await SharedPreferences.getInstance();
-      final scheduled = <Map>[];
+      final scheduled = <int, Map>{};
       final cancelled = <int>[];
       const channel = MethodChannel(
         'dexterous.com/flutter/local_notifications',
@@ -222,12 +222,17 @@ void main() {
           case 'pendingNotificationRequests':
             return [
               {'id': -123, 'payload': 'calendar.old|key|123|2030-01-01'},
+              ...scheduled.values.map(
+                (alarm) => {'id': alarm['id'], 'payload': alarm['payload']},
+              ),
             ];
           case 'cancel':
             cancelled.add((call.arguments as Map)['id']);
+            scheduled.remove((call.arguments as Map)['id']);
             return null;
           case 'zonedSchedule':
-            scheduled.add(call.arguments as Map);
+            final alarm = call.arguments as Map;
+            scheduled[alarm['id'] as int] = alarm;
             return null;
           default:
             return true;
@@ -242,17 +247,98 @@ void main() {
       expect(await PrayerReminders.refresh(repo), isTrue);
       expect(cancelled, contains(-123));
       expect(scheduled.length, 2);
-      expect(scheduled.every((alarm) => (alarm['id'] as int) < 0), isTrue);
       expect(
-        scheduled.map((alarm) => alarm['title']),
+        scheduled.values.every((alarm) => (alarm['id'] as int) < 0),
+        isTrue,
+      );
+      expect(
+        scheduled.values.map((alarm) => alarm['title']),
         containsAll(['Sutra: Ramazan', 'Danas: Ramazan']),
       );
       expect(
-        scheduled.every(
+        scheduled.values.every(
           (alarm) => (alarm['payload'] as String).endsWith('|2030-02-08'),
         ),
         isTrue,
       );
+      String selection(List<String> keys) => jsonEncode({
+        'city': 77,
+        'method': 'iz',
+        'bosnian': true,
+        'enabled': keys,
+      });
+      const prayerKeys = [
+        'calendar.ramadan.dayBefore',
+        'calendar.ramadan.onDate',
+      ];
+      const widgetKeys = [
+        ...prayerKeys,
+        'calendar.qadr.21.dayBefore',
+        'calendar.qadr.21.onDate',
+        'calendar.sacredMonths.7.dayBefore',
+      ];
+      await preferences.setString(
+        'occasionWidgetReminders',
+        selection(widgetKeys),
+      );
+      expect(await PrayerReminders.refresh(repo), isTrue);
+      expect(
+        scheduled.values
+            .map((alarm) => (alarm['payload'] as String).split('|')[1])
+            .toSet(),
+        widgetKeys.toSet(),
+      );
+      final ids = scheduled.keys.toSet();
+      final maghrib = scheduled.values.singleWhere(
+        (alarm) => (alarm['payload'] as String).contains('calendar.qadr.21.onDate'),
+      );
+      final parts = (maghrib['payload'] as String).split('|');
+      final times = await repo.load(
+        repo.catalog.city(77),
+        PrayerMethod.iz,
+        DateTime.parse(parts.last),
+      );
+      final sunset = times
+          .singleWhere((time) => time.kind == PrayerKind.maghrib)
+          .at;
+      expect(int.parse(parts[2]), sunset.millisecondsSinceEpoch);
+      await preferences.setString('prayerReminders', selection([]));
+      expect(await PrayerReminders.refresh(repo), isTrue);
+      expect(scheduled.keys.toSet(), ids);
+      await preferences.setString('prayerReminderOptions', '{"paused":true}');
+      expect(await PrayerReminders.refresh(repo), isTrue);
+      expect(scheduled, isEmpty);
+      await preferences.setString('prayerReminderOptions', '{"paused":false}');
+      expect(await PrayerReminders.refresh(repo), isTrue);
+      expect(scheduled.keys.toSet(), ids);
+      await preferences.setString('prayerReminders', selection(prayerKeys));
+      await preferences.setString('occasionWidgetReminders', selection([]));
+      expect(await PrayerReminders.refresh(repo), isTrue);
+      expect(scheduled.length, 2);
+      await preferences.setString('prayerReminderOptions', '{"paused":true}');
+      final legacy = selection([
+        'calendar.qadr.onDate',
+        'calendar.sacredMonths.dayBefore',
+        'fajr.10',
+      ]);
+      await preferences.setString('prayerReminders', legacy);
+      expect(await PrayerReminders.refresh(repo), isTrue);
+      expect(preferences.getString('calendarReminders.groupedBackup'), legacy);
+      final migrated = PrayerReminders(preferences).enabled;
+      expect(migrated.length, 10);
+      expect(migrated, contains('fajr.10'));
+      expect(migrated.where((key) => key.endsWith('atMaghrib')), isEmpty);
+      migrated.remove('calendar.qadr.21.onDate');
+      await preferences.setString(
+        'prayerReminders',
+        selection(migrated.toList()),
+      );
+      expect(await PrayerReminders.refresh(repo), isTrue);
+      expect(
+        PrayerReminders(preferences).enabled,
+        isNot(contains('calendar.qadr.21.onDate')),
+      );
+      expect(preferences.getString('calendarReminders.groupedBackup'), legacy);
     },
   );
 

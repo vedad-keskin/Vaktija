@@ -315,11 +315,38 @@ class CountdownSettingsActivity : Activity() {
         if (fasting) {
             findViewById<TextView>(R.id.widget_countdown_show_prayer_time).setText(R.string.widget_fasting_show_time)
             findViewById<TextView>(R.id.widget_countdown_show_prayer_icon).setText(R.string.widget_fasting_show_picture)
+        }
+        var refreshReminderOptions: (() -> Unit)? = null
+        if (fasting || occasion) {
             val card = findViewById<LinearLayout>(R.id.widget_fasting_reminder_options)
             findViewById<View>(R.id.widget_fasting_reminders_card).visibility = View.VISIBLE
             val paused = runCatching { JSONObject(getSharedPreferences(SHARED_PREFERENCES_NAME, MODE_PRIVATE)
                 .getString("flutter.prayerReminderOptions", "{}") ?: "{}").optBoolean("paused") }.getOrDefault(false)
-            card.addView(fastingReminderTable(this, appearance, paused) { sehur, bit, checked ->
+            if (occasion) {
+                findViewById<TextView>(R.id.widget_reminders_heading).setText(R.string.widget_occasion_reminders)
+                var reminderChoice: String? = null
+                refreshReminderOptions = {
+                    if (reminderChoice != appearance.occasion) {
+                        reminderChoice = appearance.occasion
+                        card.removeAllViews()
+                        card.addView(occasionReminderTable(this, appearance, paused) { key, checked ->
+                            if (checked && !reminderAccess()) false else {
+                                changeAppearance(appearance.copy(occasionReminders = if (checked)
+                                    appearance.occasionReminders + key else appearance.occasionReminders - key))
+                                true
+                            }
+                        })
+                        card.addView(TextView(this).apply {
+                            val hour12 = getSharedPreferences(SHARED_PREFERENCES_NAME, MODE_PRIVATE).getString("flutter.clock", null) == "12"
+                            text = getString(if (appearance.occasion.startsWith("qadr."))
+                                R.string.widget_occasion_night_reminder_times else R.string.widget_occasion_reminder_times,
+                                if (hour12) "8:00 AM" else "08:00", if (hour12) "12:00 AM" else "00:00")
+                            VaktijaSettingsControls.footer(this)
+                        })
+                    }
+                }
+                refreshReminderOptions.invoke()
+            } else card.addView(fastingReminderTable(this, appearance, paused) { sehur, bit, checked ->
                 if (checked && !reminderAccess()) false else {
                     val mask = if (sehur) appearance.sehurReminders else appearance.iftarReminders
                     val updated = if (checked) mask or bit else mask and bit.inv()
@@ -394,18 +421,7 @@ class CountdownSettingsActivity : Activity() {
             spinner.doOnLayout { spinner.dropDownWidth = it.width }
             spinner.setSelection(occasionChoices.indexOf(appearance.occasion).coerceAtLeast(0))
             fun metadata() {
-                val ramadan = appearance.occasion == "ramadan"
-                val night = appearance.occasion.startsWith("qadr.")
-                findViewById<Switch>(R.id.widget_occasion_automatic).setText(when {
-                    ramadan -> R.string.widget_occasion_follow_ramadan
-                    night && appearance.occasion != "qadr.29" -> R.string.widget_occasion_follow_nights
-                    else -> R.string.widget_occasion_automatic
-                })
-                findViewById<TextView>(R.id.widget_occasion_automatic_info).text = buildString {
-                    if (ramadan) append(getString(R.string.widget_occasion_ramadan_sequence)).append("\n")
-                    else if (night) append(getString(R.string.widget_occasion_nights_sequence)).append("\n")
-                    append(getString(R.string.widget_occasion_keep_current))
-                }
+                refreshReminderOptions?.invoke()
                 val entry = OccasionCountdown.selected(data, appearance)
                 val formatter = java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
                     .withLocale(resources.configuration.locales[0])
@@ -694,6 +710,38 @@ internal fun fastingReminderTable(
     context: Context, appearance: CountdownAppearance, paused: Boolean,
     toggle: (Boolean, Int, Boolean) -> Boolean,
 ): LinearLayout {
+    val minutes = listOf(30, 10, 0)
+    return reminderTable(context, listOf(context.getString(R.string.widget_sehur), context.getString(R.string.widget_iftar)),
+        minutes.map { context.getString(if (it == 0) R.string.widget_fasting_at_time else R.string.widget_fasting_minutes_before, it) },
+        paused, { row, col -> "fasting-${if (row == 0) "sehur" else "iftar"}-${minutes[col]}" },
+        { col -> if (minutes[col] == 0) "" else "${minutes[col]}" },
+        { row, col -> (if (row == 0) appearance.sehurReminders else appearance.iftarReminders) and (1 shl col) != 0 },
+        { row, col, checked -> toggle(row == 0, 1 shl col, checked) })
+}
+
+internal fun occasionReminderTable(
+    context: Context, appearance: CountdownAppearance, paused: Boolean,
+    toggle: (String, Boolean) -> Boolean,
+): LinearLayout {
+    val choices = listOf(appearance.occasion)
+    val labels = context.resources.getStringArray(R.array.widget_occasion_choices)
+    val reminders = listOf("dayBefore", "onDate")
+    fun key(row: Int, col: Int) = "calendar.${choices[row]}.${reminders[col]}"
+    return reminderTable(context, choices.map { choice ->
+        val i = OccasionCountdown.choices.indexOf(choice)
+        if (choice.startsWith("sacredMonths.")) context.getString(R.string.widget_occasion_month_choice, labels[i]) else labels[i]
+    }, listOf(R.string.widget_occasion_day_before,
+        if (appearance.occasion.startsWith("qadr.")) R.string.widget_occasion_on_night else R.string.widget_occasion_on_date).map(context::getString),
+        paused, ::key, { col -> if (col == 0) "1" else "" },
+        { row, col -> key(row, col) in appearance.occasionReminders },
+        { row, col, checked -> toggle(key(row, col), checked) })
+}
+
+private fun reminderTable(
+    context: Context, names: List<String>, titles: List<String>, paused: Boolean,
+    key: (Int, Int) -> String, badgeText: (Int) -> String,
+    selected: (Int, Int) -> Boolean, toggle: (Int, Int, Boolean) -> Boolean,
+): LinearLayout {
     fun dp(value: Float) = (value * context.resources.displayMetrics.density).roundToInt()
     val table = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     val muted = context.getColor(R.color.vaktija_settings_muted)
@@ -710,17 +758,14 @@ internal fun fastingReminderTable(
             textSize = 15f
             typeface = font
             setTextColor(ink)
-            maxLines = 1
+            maxLines = 2
             ellipsize = android.text.TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(0, -2, 1.4f))
         table.addView(this, LinearLayout.LayoutParams(-1, if (header) dp(24f) else dp(52f)))
     }
-    val minutes = listOf(30, 10, 0)
-    fun title(value: Int) = context.getString(if (value == 0) R.string.widget_fasting_at_time
-        else R.string.widget_fasting_minutes_before, value)
     val header = row("", header = true)
-    for (value in minutes) header.addView(TextView(context).apply {
-        text = title(value)
+    for (title in titles) header.addView(TextView(context).apply {
+        text = title
         typeface = font
         textSize = 11f
         setTextColor(muted)
@@ -733,25 +778,24 @@ internal fun fastingReminderTable(
             Drawable.createFromStream(it, null)!!
         }
     }
-    for ((sehur, label) in listOf(true to R.string.widget_sehur, false to R.string.widget_iftar)) {
+    for ((rowIndex, name) in names.withIndex()) {
         table.addView(View(context).apply { setBackgroundColor(context.getColor(R.color.countdown_settings_border)) },
             LinearLayout.LayoutParams(-1, dp(1f)))
-        val name = context.getString(label)
         val line = row(name)
-        for ((index, value) in minutes.withIndex()) {
-            val bit = 1 shl index
+        for (index in titles.indices) {
+            val cellKey = key(rowIndex, index)
             val button = FrameLayout(context).apply {
-                tag = "fasting-${if (sehur) "sehur" else "iftar"}-$value"
-                isSelected = (if (sehur) appearance.sehurReminders else appearance.iftarReminders) and bit != 0
+                tag = cellKey
+                isSelected = selected(rowIndex, index)
                 isFocusable = true
-                contentDescription = "$name · ${title(value)}"
+                contentDescription = "$name · ${titles[index]}"
                 val background = context.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground))
                 try { setBackgroundResource(background.getResourceId(0, 0)) } finally { background.recycle() }
             }
             val bell = ImageView(context).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
             button.addView(bell, FrameLayout.LayoutParams(dp(22f), dp(22f), Gravity.CENTER))
             val badge = TextView(context).apply {
-                text = if (value == 0) "" else "$value"
+                text = badgeText(index)
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, dp(9.68f).toFloat())
                 typeface = Typeface.create(font, Typeface.BOLD)
                 gravity = Gravity.CENTER
@@ -784,7 +828,7 @@ internal fun fastingReminderTable(
                 }
             })
             button.setOnClickListener {
-                if (toggle(sehur, bit, !button.isSelected)) {
+                if (toggle(rowIndex, index, !button.isSelected)) {
                     button.isSelected = !button.isSelected
                     redraw()
                 }

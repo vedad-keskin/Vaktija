@@ -189,3 +189,52 @@ internal fun checkFastingOwnership(context: Context) {
         syncFastingReminders(context)
     }
 }
+
+internal fun checkOccasionOwnership(context: Context) {
+    val host = AppWidgetHost(context, 98272)
+    val manager = AppWidgetManager.getInstance(context)
+    val data = HomeWidgetPlugin.getData(context)
+    val preferences = context.getSharedPreferences(SHARED_PREFERENCES_NAME, Context.MODE_PRIVATE)
+    val ids = mutableListOf<Int>()
+    val calendarBefore = preferences.getString("flutter.prayerReminders", null)
+    val before = preferences.getString("flutter.occasionWidgetReminders", null)
+    fun keys(raw: String?): Set<String> {
+        val values = raw?.let { JSONObject(it).getJSONArray("enabled") } ?: return emptySet()
+        return (0 until values.length()).map { values.getString(it) }.toSet()
+    }
+    fun selection() = keys(preferences.getString("flutter.occasionWidgetReminders", null))
+    val shared = "calendar.qadr.21.onDate"
+    val unique = "calendar.qadr.23.onDate"
+    try {
+        for (index in 0..1) {
+            val id = host.allocateAppWidgetId()
+            ids.add(id)
+            check(manager.bindAppWidgetIdIfAllowed(id, PrayerWidgetGallery.provider(context, PrayerWidgetLayout.OCCASION)))
+            val editor = data.edit()
+            PrayerCountdown.writeAppearance(editor, id, PrayerCountdown.appearance(data, id).copy(
+                occasionReminders = if (index == 0) setOf(shared, unique) else setOf(shared)))
+            editor.commit()
+        }
+        syncOccasionReminders(context)
+        check(selection() == keys(before) + setOf(shared, unique))
+        host.deleteAppWidgetId(ids[0])
+        val cleanup = data.edit()
+        PrayerCountdown.removeAppearance(cleanup, ids[0])
+        cleanup.commit()
+        syncOccasionReminders(context)
+        check(selection() == keys(before) + shared) { "The second widget must keep its shared reminder" }
+        host.deleteAppWidgetId(ids[1])
+        val last = data.edit()
+        PrayerCountdown.removeAppearance(last, ids[1])
+        last.commit()
+        syncOccasionReminders(context)
+        check(selection() == keys(before))
+        check(preferences.getString("flutter.prayerReminders", null) == calendarBefore)
+    } finally {
+        host.deleteHost()
+        val cleanup = data.edit()
+        for (id in ids) PrayerCountdown.removeAppearance(cleanup, id)
+        cleanup.commit()
+        syncOccasionReminders(context)
+    }
+}

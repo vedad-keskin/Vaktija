@@ -58,6 +58,7 @@ class CountdownLabelsCheck : Instrumentation() {
                 val beforeGallery = galleryData.all.toMap()
                 val snapshot = PrayerCountdown.appearance(galleryData, -1).copy(
                     opacity = 83, theme = CountdownTheme.DARK, ringThickness = RingThickness.BOLD,
+                    occasionReminders = setOf("calendar.qadr.21.onDate"),
                 )
                 val parcel = Parcel.obtain()
                 try {
@@ -79,7 +80,10 @@ class CountdownLabelsCheck : Instrumentation() {
                 WidgetLayoutCheck.run(context)
                 OccasionCountdownCheck.run(context)
                 checkFastingCountdown(context)
-                if (ownership) checkFastingOwnership(context)
+                if (ownership) {
+                    checkFastingOwnership(context)
+                    checkOccasionOwnership(context)
+                }
                 checkTimetableGear(context)
                 checkWidgetStates(context)
                 val highlightPreferences = context.getSharedPreferences("highlight_color_check", Context.MODE_PRIVATE)

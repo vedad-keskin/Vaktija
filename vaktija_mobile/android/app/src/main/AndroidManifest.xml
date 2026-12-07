@@ -54,7 +54,7 @@
         <receiver
             android:name=".widgets.PrayerListWidget"
             android:exported="true"
-            android:label="@string/widget_list_name">
+            android:label="@string/widget_list_picker_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -63,7 +63,7 @@
         <receiver
             android:name=".widgets.PrayerGridWidget"
             android:exported="true"
-            android:label="@string/widget_grid_name">
+            android:label="@string/widget_grid_picker_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

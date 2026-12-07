@@ -25,8 +25,8 @@ const _providers = [
   'com.vaktija.app.widgets.PrayerListWidget',
   'com.vaktija.app.widgets.PrayerGridWidget',
   'com.vaktija.app.widgets.PrayerCountdownWidget',
-  'com.vaktija.app.widgets.FastingCountdownWidget',
   'com.vaktija.app.widgets.OccasionCountdownWidget',
+  'com.vaktija.app.widgets.FastingCountdownWidget',
 ];
 
 enum TimetableNotificationOption {
@@ -435,7 +435,8 @@ class PrayerWidgets {
       }
     }
     await _updateProviders();
-    if (repository.preferences.containsKey('fastingWidgetReminders')) {
+    if (repository.preferences.containsKey('fastingWidgetReminders') ||
+        repository.preferences.containsKey('occasionWidgetReminders')) {
       await repository.preferences.reload();
       complete = await PrayerReminders.refresh(repository) && complete;
     }

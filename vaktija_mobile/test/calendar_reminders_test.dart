@@ -10,7 +10,7 @@ import 'package:vaktija/features/prayer_times/timetable.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
-    'calendar alarms use morning before and midnight on date, with stable distinct IDs',
+    'calendar alarms use morning before, midnight on date and Maghrib for odd nights',
     () async {
       SharedPreferences.setMockInitialValues({});
       final calendar = OccasionRepository(
@@ -18,17 +18,43 @@ void main() {
       );
       await calendar.open();
       final selected = {
-        for (final kind in OccasionKind.values)
-          for (final reminder in CalendarReminder.values) reminder.key(kind),
+        for (final target in CalendarTarget.values)
+          for (final reminder in [
+            CalendarReminder.dayBefore,
+            CalendarReminder.onDate,
+          ])
+            reminder.key(target),
       };
       final now = DateTime.utc(2027, 1, 1);
-      final alarms = calendarAlarms(calendar, selected, now, true);
+      final alarms = calendarAlarms(
+        calendar,
+        selected,
+        now,
+        true,
+        maghrib: {
+          for (final event in calendar.occasions.where(
+            (event) => event.evening,
+          ))
+            dayKey(event.start): sarajevoAt(
+              sarajevoDay(event.start),
+              18 * 60 + 17,
+            ),
+        },
+      );
       expect(alarms.map((alarm) => alarm.id).toSet().length, alarms.length);
       expect(alarms.every((alarm) => alarm.id < 0), isTrue);
       for (final alarm in alarms) {
         final before = alarm.reminder == CalendarReminder.dayBefore;
-        expect(alarm.trigger.hour, before ? 8 : 0);
-        expect(alarm.trigger.minute, 0);
+        final evening = alarm.target.evening && !before;
+        expect(
+          alarm.trigger.hour,
+          before
+              ? 8
+              : evening
+              ? 18
+              : 0,
+        );
+        expect(alarm.trigger.minute, evening ? 17 : 0);
         expect(
           calendarDate(alarm.trigger),
           alarm.event.start.subtract(Duration(days: before ? 1 : 0)),
@@ -100,6 +126,81 @@ void main() {
       PrayerReminders.calendarTarget.value = null;
       PrayerReminders.openCalendarPayload('calendar.test|key|123|2027-02-30');
       expect(PrayerReminders.calendarTarget.value, isNull);
+      calendar.dispose();
+    },
+  );
+
+  test(
+    'individual nights and months stay independent, Maghrib uses timetable instants',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final calendar = OccasionRepository(
+        await SharedPreferences.getInstance(),
+      );
+      await calendar.open();
+      final night = calendar.occasions.firstWhere(
+        (event) => event.night == 21 && event.start.year == 2027,
+      );
+      final maghrib = sarajevoAt(sarajevoDay(night.start), 18 * 60 + 17);
+      final keys = {
+        CalendarReminder.dayBefore.key(CalendarTarget.rajab),
+        CalendarReminder.onDate.key(CalendarTarget.night21),
+      };
+      final alarms = calendarAlarms(
+        calendar,
+        keys,
+        DateTime.utc(2027),
+        false,
+        maghrib: {dayKey(night.start): maghrib},
+      );
+      expect(alarms.map((alarm) => alarm.key).toSet(), keys);
+      final evening = alarms.singleWhere(
+        (alarm) => alarm.target == CalendarTarget.night21,
+      );
+      expect(evening.trigger.isAtSameMomentAs(maghrib), isTrue);
+      expect(evening.title, 'Tonight: 21st night of Ramadan');
+      expect(
+        calendarAlarms(
+          calendar,
+          {CalendarReminder.onDate.key(CalendarTarget.night21)},
+          DateTime.utc(2027),
+          false,
+        ),
+        isEmpty,
+      );
+      expect(
+        expandCalendarReminders({
+          'calendar.qadr.21.atMaghrib',
+          'calendar.qadr.21.onDate',
+        }),
+        {'calendar.qadr.21.onDate'},
+      );
+      expect(alarms.map((alarm) => alarm.id).toSet().length, alarms.length);
+      expect(
+        alarms
+            .where((alarm) => alarm.target.kind == OccasionKind.sacredMonths)
+            .every((alarm) => alarm.target == CalendarTarget.rajab),
+        isTrue,
+      );
+      expect(CalendarTarget.rajab.title(true), 'Sveti mjesec – Redžeb');
+      for (final day in [
+        DateTime.utc(2027, 3, 28),
+        DateTime.utc(2027, 10, 31),
+      ]) {
+        final at = sarajevoAt(sarajevoDay(day), 18 * 60 + 3);
+        final offset = day.month == 3 ? 2 : 1;
+        expect(at.timeZoneOffset, Duration(hours: offset));
+        expect(at.toUtc().hour, 18 - offset);
+      }
+      final legacy = {
+        'calendar.qadr.onDate',
+        'calendar.sacredMonths.dayBefore',
+        'fajr.10',
+      };
+      final expanded = expandCalendarReminders(legacy);
+      expect(expanded.length, 10);
+      expect(expanded.where((key) => key.endsWith('atMaghrib')), isEmpty);
+      expect(expandCalendarReminders(expanded), expanded);
       calendar.dispose();
     },
   );

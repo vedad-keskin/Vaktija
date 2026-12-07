@@ -1,7 +1,9 @@
 <resources>
     <string name="widget_fasting_name">Odbrojavanje posta</string>
     <string name="widget_countdown_picker_name">1. Odbrojavanje namaza</string>
-    <string name="widget_fasting_picker_name">2. Odbrojavanje posta</string>
+    <string name="widget_fasting_picker_name">3. Odbrojavanje posta</string>
+    <string name="widget_list_picker_name">4. Prayer List</string>
+    <string name="widget_grid_picker_name">5. Prayer Grid</string>
     <string name="widget_fasting_description">Vrijeme do sehura ili iftara, uz automatsko prebacivanje.</string>
     <string name="widget_sehur">Sehur</string>
     <string name="widget_iftar">Iftar</string>

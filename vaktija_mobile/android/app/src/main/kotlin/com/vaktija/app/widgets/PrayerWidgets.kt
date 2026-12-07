@@ -68,7 +68,7 @@ class FastingCountdownWidget : PrayerWidgetProvider(PrayerWidgetLayout.FASTING) 
 class OccasionCountdownWidget : PrayerWidgetProvider(PrayerWidgetLayout.OCCASION)
 
 internal enum class PrayerWidgetLayout {
-    LIST, GRID, COUNTDOWN, FASTING, OCCASION;
+    LIST, GRID, COUNTDOWN, OCCASION, FASTING;
     val countdown get() = this == COUNTDOWN || this == FASTING || this == OCCASION
 }
 
@@ -108,7 +108,10 @@ abstract class PrayerWidgetProvider internal constructor(
         editor.apply()
         super.onRestored(context, oldIds, newIds)
         requestPrayerWidgetRefresh(context)
-        if (layout == PrayerWidgetLayout.FASTING) requestPrayerWidgetRefresh(context, includeReminders = true)
+        if (layout == PrayerWidgetLayout.FASTING || layout == PrayerWidgetLayout.OCCASION) {
+            if (layout == PrayerWidgetLayout.FASTING) syncFastingReminders(context) else syncOccasionReminders(context)
+            requestPrayerWidgetRefresh(context, includeReminders = true)
+        }
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
@@ -117,6 +120,7 @@ abstract class PrayerWidgetProvider internal constructor(
         for (id in appWidgetIds) PrayerCountdown.removeAppearance(editor, id)
         editor.apply()
         if (layout == PrayerWidgetLayout.FASTING) syncFastingReminders(context)
+        if (layout == PrayerWidgetLayout.OCCASION) syncOccasionReminders(context)
     }
 
     override fun onDisabled(context: Context) {
@@ -154,8 +158,8 @@ private val prayerWidgetProviders = mapOf(
     PrayerListWidget::class.java to PrayerWidgetLayout.LIST,
     PrayerGridWidget::class.java to PrayerWidgetLayout.GRID,
     PrayerCountdownWidget::class.java to PrayerWidgetLayout.COUNTDOWN,
-    FastingCountdownWidget::class.java to PrayerWidgetLayout.FASTING,
     OccasionCountdownWidget::class.java to PrayerWidgetLayout.OCCASION,
+    FastingCountdownWidget::class.java to PrayerWidgetLayout.FASTING,
 )
 
 private fun widgetIds(context: Context, provider: Class<*>) =
@@ -178,8 +182,6 @@ internal data class WidgetSettings(val key: String, val city: String, val bosnia
 // Keep widget ownership separate from the app's reminder selection; scheduling merges them.
 internal fun syncFastingReminders(context: Context) {
     val data = HomeWidgetPlugin.getData(context)
-    val settings = PrayerWidgetRenderer.readSettings(data)?.takeIf { it.ready } ?: return
-    val configuration = JSONObject(data.getString("vaktija.widgets.configuration", null) ?: return)
     var sehur = 0
     var iftar = 0
     for (id in widgetIds(context, FastingCountdownWidget::class.java)) {
@@ -193,12 +195,26 @@ internal fun syncFastingReminders(context: Context) {
             if (mask and (1 shl index) != 0) enabled.put("$kind.$minutes")
         }
     }
+    saveWidgetReminders(context, "fastingWidgetReminders", enabled)
+}
+
+internal fun syncOccasionReminders(context: Context) {
+    val data = HomeWidgetPlugin.getData(context)
+    val enabled = widgetIds(context, OccasionCountdownWidget::class.java)
+        .flatMap { PrayerCountdown.appearance(data, it).occasionReminders }.toSortedSet()
+    saveWidgetReminders(context, "occasionWidgetReminders", JSONArray(enabled.toList()))
+}
+
+private fun saveWidgetReminders(context: Context, key: String, enabled: JSONArray) {
+    val data = HomeWidgetPlugin.getData(context)
+    val settings = PrayerWidgetRenderer.readSettings(data)?.takeIf { it.ready } ?: return
+    val configuration = JSONObject(data.getString("vaktija.widgets.configuration", null) ?: return)
     val raw = JSONObject().put("city", configuration.getInt("city"))
         .put("method", configuration.getString("method")).put("bosnian", settings.bosnian)
         .put("enabled", enabled).toString()
     val preferences = context.getSharedPreferences(SHARED_PREFERENCES_NAME, Context.MODE_PRIVATE)
-    if (preferences.getString("flutter.fastingWidgetReminders", null) == raw) return
-    preferences.edit().putString("flutter.fastingWidgetReminders", raw).apply()
+    if (preferences.getString("flutter.$key", null) == raw) return
+    preferences.edit().putString("flutter.$key", raw).apply()
     requestPrayerWidgetRefresh(context, includeReminders = true)
 }
 internal data class WidgetPrayer(
@@ -253,6 +269,7 @@ internal object PrayerWidgetRenderer {
     ) {
         if (ids.isEmpty()) return
         if (layout == PrayerWidgetLayout.OCCASION) {
+            syncOccasionReminders(context)
             OccasionCountdown.update(context, manager, ids, data)
             return
         }

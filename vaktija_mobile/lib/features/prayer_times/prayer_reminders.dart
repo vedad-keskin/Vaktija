@@ -125,13 +125,17 @@ class PrayerReminders {
   static _ReminderConfiguration? _effective(SharedPreferences preferences) {
     final prayer = _read(preferences);
     final fasting = _read(preferences, key: 'fastingWidgetReminders');
+    final occasion = _read(preferences, key: 'occasionWidgetReminders');
     final config = fasting != null && fasting.enabled.isNotEmpty
         ? fasting
-        : prayer ?? fasting;
+        : occasion != null && occasion.enabled.isNotEmpty
+        ? occasion
+        : prayer ?? fasting ?? occasion;
     if (config == null) return null;
     return _ReminderConfiguration(config.city, config.method, config.bosnian, {
       ...?prayer?.enabled,
       ...?fasting?.enabled,
+      ...?occasion?.enabled,
     });
   }
 
@@ -277,11 +281,12 @@ class PrayerReminders {
     Set<String> selection, {
     bool refresh = false,
   }) async {
+    await _migrateCalendarReminders(preferences);
     final config = _ReminderConfiguration(
       city.id,
       method,
       labels.bosnian,
-      selection,
+      expandCalendarReminders(selection),
     );
     final raw = config.encode();
     final previous = preferences.getString(_key);
@@ -310,7 +315,7 @@ class PrayerReminders {
       }
       rethrow;
     }
-    enabled = selection;
+    enabled = config.enabled;
   }
 
   Future<void> _setDailyRefresh(bool active) => active
@@ -349,7 +354,9 @@ class PrayerReminders {
         data['city'] as int,
         PrayerMethod.values.byName(data['method'] as String),
         data['bosnian'] as bool,
-        (data['enabled'] as List).cast<String>().toSet(),
+        expandCalendarReminders(
+          (data['enabled'] as List).cast<String>().toSet(),
+        ),
       );
     } on FormatException {
       return null;
@@ -360,7 +367,30 @@ class PrayerReminders {
     }
   }
 
+  static Future<void> _migrateCalendarReminders(
+    SharedPreferences preferences,
+  ) async {
+    final raw = preferences.getString(_key);
+    if (raw == null ||
+        !RegExp(
+          r'calendar\.(qadr|sacredMonths)\.(dayBefore|onDate)|calendar\.qadr\.(21|23|25|27|29)\.atMaghrib',
+        ).hasMatch(raw)) {
+      return;
+    }
+    final config = _read(preferences);
+    if (config == null) return;
+    const backup = 'calendarReminders.groupedBackup';
+    if (!preferences.containsKey(backup) &&
+        !await preferences.setString(backup, raw)) {
+      throw StateError('Could not back up grouped calendar reminders');
+    }
+    if (!await preferences.setString(_key, config.encode())) {
+      throw StateError('Could not migrate grouped calendar reminders');
+    }
+  }
+
   static Future<bool> refresh(PrayerRepository repository) async {
+    await _migrateCalendarReminders(repository.preferences);
     final config = _effective(repository.preferences);
     if (config == null) return true;
     final service = PrayerReminders(repository.preferences);
@@ -368,6 +398,9 @@ class PrayerReminders {
     final options = repository.preferences.getString(_optionsKey);
     final fastingRaw = repository.preferences.getString(
       'fastingWidgetReminders',
+    );
+    final occasionRaw = repository.preferences.getString(
+      'occasionWidgetReminders',
     );
     final fasting =
         _read(repository.preferences, key: 'fastingWidgetReminders')?.enabled ??
@@ -381,8 +414,8 @@ class PrayerReminders {
       final parts = request.payload?.split('|');
       if (paused ||
           parts == null ||
-          parts.length != 3 ||
-          parts[0] != identity ||
+          (parts.length != 3 && parts.length != 4) ||
+          parts[0] != (parts.length == 4 ? 'calendar.$identity' : identity) ||
           !config.enabled.contains(parts[1]) ||
           (int.tryParse(parts[2]) ?? 0) <= now.millisecondsSinceEpoch) {
         await _notifications.cancel(id: request.id);
@@ -404,23 +437,56 @@ class PrayerReminders {
             calendar.refresh(year, now),
           calendar.refreshHijri(now),
         ]);
+        final maghrib = <String, DateTime>{};
+        for (final event in calendar.occasions.where(
+          (event) => event.evening,
+        )) {
+          final target = CalendarTarget.forEvent(event, calendar.hijri);
+          if (!config.enabled.contains(CalendarReminder.onDate.key(target)) ||
+              calendarDate(event.start).isBefore(calendarDate(now)) ||
+              event.start.difference(calendarDate(now)).inDays > 366) {
+            continue;
+          }
+          final times = await repository.load(
+            repository.catalog.city(config.city),
+            config.method,
+            event.start,
+          );
+          maghrib[dayKey(event.start)] = times
+              .firstWhere((time) => time.kind == PrayerKind.maghrib)
+              .at;
+        }
         await repository.preferences.reload();
         if (_effective(repository.preferences)?.encode() != config.encode() ||
             repository.preferences.getString('fastingWidgetReminders') !=
                 fastingRaw ||
+            repository.preferences.getString('occasionWidgetReminders') !=
+                occasionRaw ||
+            (repository.preferences.getString('clock') == '12') != hour12 ||
             repository.preferences.getString(_optionsKey) != options) {
           return true;
         }
-        for (final alarm in calendarAlarms(
+        final alarms = calendarAlarms(
           calendar,
           config.enabled,
           now,
           config.bosnian,
-        )) {
+          maghrib: maghrib,
+        );
+        final ids = alarms.map((alarm) => alarm.id).toSet();
+        for (final request
+            in await _notifications.pendingNotificationRequests()) {
+          if (request.payload?.startsWith('calendar.') == true &&
+              !ids.contains(request.id)) {
+            await _notifications.cancel(id: request.id);
+          }
+        }
+        for (final alarm in alarms) {
           await _notifications.zonedSchedule(
             id: alarm.id,
             title: alarm.title,
-            body: labels.date(alarm.event.start),
+            body:
+                '${labels.date(alarm.event.start)}${alarm.reminder == CalendarReminder.onDate && alarm.target.evening ? ' · ${formatClock(alarm.trigger, hour12: hour12)}' : ''}',
             scheduledDate: alarm.trigger,
             notificationDetails: _details(labels),
             androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
@@ -456,6 +522,8 @@ class PrayerReminders {
       if (_effective(repository.preferences)?.encode() != config.encode() ||
           repository.preferences.getString('fastingWidgetReminders') !=
               fastingRaw ||
+          repository.preferences.getString('occasionWidgetReminders') !=
+              occasionRaw ||
           (repository.preferences.getString('clock') == '12') != hour12 ||
           repository.preferences.getString(_optionsKey) != options) {
         return true;

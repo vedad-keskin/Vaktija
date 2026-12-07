@@ -41,12 +41,12 @@ class CalendarRemindersPanel extends StatelessWidget {
                 reminder.label(controller.labels.bosnian),
             ],
             rows: [
-              for (final kind in OccasionKind.values)
+              for (final target in CalendarTarget.values)
                 (
-                  label: Text(kind.title(controller.labels.bosnian)),
+                  label: Text(target.title(controller.labels.bosnian)),
                   cells: [
                     for (final reminder in CalendarReminder.values)
-                      _bell(context, kind, reminder),
+                      _bell(context, target, reminder),
                   ],
                 ),
             ],
@@ -54,8 +54,8 @@ class CalendarRemindersPanel extends StatelessWidget {
           const SizedBox(height: 8),
           VaktijaFooterText(
             _copy(
-              'Dan prije u ${_clock(8)} · Na datum u ${_clock(0)}',
-              'Day before at ${_clock(8)} · On date at ${_clock(0)}',
+              'Dan prije u ${_clock(8)} · Na datum u ${_clock(0)} za sve događaje osim neparnih noći, kada podsjetnik stiže u akšam prema lokalnoj vaktiji.',
+              'Day before at ${_clock(8)} · On date at ${_clock(0)} for all occasions except odd nights, when the reminder is sent at local Maghrib.',
             ),
           ),
         ],
@@ -65,10 +65,10 @@ class CalendarRemindersPanel extends StatelessWidget {
 
   Widget _bell(
     BuildContext context,
-    OccasionKind kind,
+    CalendarTarget target,
     CalendarReminder reminder,
   ) {
-    final key = reminder.key(kind);
+    final key = reminder.key(target);
     final selected = controller.selection.contains(key);
     final enabled = controller.supported && controller.method != null;
     Future<void> toggle() async {
@@ -93,7 +93,7 @@ class CalendarRemindersPanel extends StatelessWidget {
     return Semantics(
       key: ValueKey(key),
       label:
-          '${kind.title(controller.labels.bosnian)} · ${reminder.label(controller.labels.bosnian)}',
+          '${target.title(controller.labels.bosnian)} · ${reminder.label(controller.labels.bosnian)}',
       button: true,
       toggled: selected,
       value: selected && controller.paused

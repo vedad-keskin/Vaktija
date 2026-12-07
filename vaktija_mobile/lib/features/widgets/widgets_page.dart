@@ -201,8 +201,8 @@ class _WidgetsPageState extends State<WidgetsPage> with WidgetsBindingObserver {
                               'LIST',
                               'GRID',
                               'COUNTDOWN',
-                              'FASTING',
                               'OCCASION',
+                              'FASTING',
                             ])
                               _card(
                                 colors,

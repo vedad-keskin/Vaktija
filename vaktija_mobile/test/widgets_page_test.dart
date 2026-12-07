@@ -40,8 +40,8 @@ void main() {
               'LIST',
               'GRID',
               'COUNTDOWN',
-              'FASTING',
               'OCCASION',
+              'FASTING',
             ])
               layout: image,
           };
@@ -84,19 +84,33 @@ void main() {
       }
 
       await show(false);
+      expect(
+        tester
+            .widgetList<VaktijaButton>(find.byType(VaktijaButton))
+            .map((button) => button.key)
+            .whereType<ValueKey<String>>()
+            .map((key) => key.value),
+        [
+          'customize-LIST',
+          'customize-GRID',
+          'customize-COUNTDOWN',
+          'customize-OCCASION',
+          'customize-FASTING',
+        ],
+      );
       for (final layout in [
         'LIST',
         'GRID',
         'COUNTDOWN',
-        'FASTING',
         'OCCASION',
+        'FASTING',
       ]) {
         final button = find.byKey(ValueKey('customize-$layout'));
         await tester.ensureVisible(button);
         await tester.tap(button);
         await tester.pumpAndSettle();
       }
-      expect(selections, ['LIST', 'GRID', 'COUNTDOWN', 'FASTING', 'OCCASION']);
+      expect(selections, ['LIST', 'GRID', 'COUNTDOWN', 'OCCASION', 'FASTING']);
       await tester.ensureVisible(
         find.byKey(const ValueKey('customize-COUNTDOWN')),
       );

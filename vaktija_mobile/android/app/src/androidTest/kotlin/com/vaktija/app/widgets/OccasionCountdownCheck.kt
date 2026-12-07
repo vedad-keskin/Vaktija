@@ -43,6 +43,20 @@ internal object OccasionCountdownCheck {
             data.edit().putBoolean("vaktija.widgets.occasion.tomorrow.-1", false).commit()
             check(OccasionCountdown.entries(data).size == 28)
             val initial = PrayerCountdown.appearance(data, -1)
+            checkReminderTable(bsContext, initial)
+            checkReminderTable(enContext, initial)
+            val reminders = initial.copy(occasionReminders = setOf("calendar.qadr.21.onDate", "calendar.sacredMonths.7.dayBefore"))
+            val reminderEditor = data.edit()
+            PrayerCountdown.writeAppearance(reminderEditor, 101, reminders)
+            reminderEditor.commit()
+            check(PrayerCountdown.appearance(data, 101) == reminders)
+            check(PrayerCountdown.appearance(data, 102).occasionReminders.isEmpty())
+            val removed = data.edit()
+            PrayerCountdown.removeAppearance(removed, 101)
+            removed.commit()
+            check(PrayerCountdown.appearance(data, 101).occasionReminders.isEmpty())
+            data.edit().putStringSet("vaktija.widgets.occasion.reminders.101", setOf("calendar.qadr.21.atMaghrib", "calendar.qadr.21.onDate")).commit()
+            check(PrayerCountdown.appearance(data, 101).occasionReminders == setOf("calendar.qadr.21.onDate"))
             val ramadan = OccasionCountdown.resolve(data, initial, at("2027-01-27T12:00:00Z"))
             check(ramadan.occasionStart == "2027-02-08")
             check(OccasionCountdown.orderedChoices(data, at("2027-01-27T12:00:00Z")).take(6) ==
@@ -165,6 +179,38 @@ internal object OccasionCountdownCheck {
             checkAutomatic(context, initial)
             checkRamadanSequence(context, initial)
         } finally { data.edit().clear().commit() }
+    }
+
+    private fun checkReminderTable(context: Context, initial: CountdownAppearance) {
+        for (choice in OccasionCountdown.choices) {
+            var appearance = initial.copy(occasion = choice, occasionReminders = setOf("calendar.$choice.onDate"))
+            val table = occasionReminderTable(context, appearance, true) { key, checked ->
+                appearance = appearance.copy(occasionReminders = if (checked) appearance.occasionReminders + key else appearance.occasionReminders - key)
+                true
+            }
+            check(table.childCount == 3) // Header, separator, and the selected occasion only.
+            check(table.findViewWithTag<View>("calendar.$choice.atMaghrib") == null)
+            for (other in OccasionCountdown.choices.filter { it != choice }) {
+                check(table.findViewWithTag<View>("calendar.$other.onDate") == null)
+            }
+            for (reminder in listOf("dayBefore", "onDate")) {
+                val key = "calendar.$choice.$reminder"
+                val cell = table.findViewWithTag<View>(key)
+                check(cell != null && cell.contentDescription.isNotBlank())
+                check(cell.isSelected == (key in appearance.occasionReminders))
+                if (cell.isSelected) check(androidx.core.view.ViewCompat.getStateDescription(cell) != null)
+                val previous = key in appearance.occasionReminders
+                cell.performClick()
+                check(cell.isSelected == !previous && (key in appearance.occasionReminders) == !previous)
+            }
+        }
+        val pickerOrder = listOf(PrayerWidgetLayout.COUNTDOWN, PrayerWidgetLayout.OCCASION,
+            PrayerWidgetLayout.FASTING, PrayerWidgetLayout.LIST, PrayerWidgetLayout.GRID)
+        val manager = android.appwidget.AppWidgetManager.getInstance(context)
+        val labels = pickerOrder.map { layout -> manager.installedProviders.single {
+            it.provider == PrayerWidgetGallery.provider(context, layout)
+        }.loadLabel(context.packageManager) }
+        check(labels.sorted() == labels) { "Picker labels must sort countdowns, list, then grid" }
     }
 
     private fun checkAutomatic(context: Context, initial: CountdownAppearance) {

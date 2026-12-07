@@ -24,6 +24,47 @@ enum OccasionKind {
   String title(bool bs) => bs ? bosnian : english;
 }
 
+enum CalendarTarget {
+  ramadan(OccasionKind.ramadan),
+  fitr(OccasionKind.fitr),
+  adha(OccasionKind.adha),
+  arafah(OccasionKind.arafah),
+  ashura(OccasionKind.ashura),
+  muharram(OccasionKind.sacredMonths, 1),
+  rajab(OccasionKind.sacredMonths, 7),
+  qidah(OccasionKind.sacredMonths, 11),
+  hijjah(OccasionKind.sacredMonths, 12),
+  night21(OccasionKind.qadr, 21),
+  night23(OccasionKind.qadr, 23),
+  night25(OccasionKind.qadr, 25),
+  night27(OccasionKind.qadr, 27),
+  night29(OccasionKind.qadr, 29);
+
+  const CalendarTarget(this.kind, [this.number]);
+  final OccasionKind kind;
+  final int? number;
+  String get key => '${kind.name}${number == null ? '' : '.$number'}';
+  bool get evening => kind == OccasionKind.qadr;
+  String title(bool bs) => switch (kind) {
+    OccasionKind.qadr => Occasion.nightTitle(number!, bs),
+    OccasionKind.sacredMonths =>
+      '${bs ? 'Sveti mjesec' : 'Sacred month'} – ${HijriCalendar.monthTitle(number!, bs)}',
+    _ => kind.title(bs),
+  };
+
+  static CalendarTarget forEvent(Occasion event, HijriCalendar? hijri) =>
+      values.firstWhere(
+        (target) =>
+            target.kind == event.kind &&
+            target.number ==
+                switch (event.kind) {
+                  OccasionKind.qadr => event.night,
+                  OccasionKind.sacredMonths => hijri!.monthNumber(event.start),
+                  _ => null,
+                },
+      );
+}
+
 class Occasion {
   const Occasion(
     this.kind,
@@ -38,15 +79,15 @@ class Occasion {
   final bool projected;
   final int? night;
   bool get evening => kind == OccasionKind.qadr;
-  String title(bool bs) => evening && night != null
-      ? (bs
-            ? '$night. noć ramazana'
-            : '$night${night == 21
-                  ? 'st'
-                  : night == 23
-                  ? 'rd'
-                  : 'th'} night of Ramadan')
-      : kind.title(bs);
+  String title(bool bs) =>
+      evening && night != null ? nightTitle(night!, bs) : kind.title(bs);
+  static String nightTitle(int night, bool bs) => (bs
+      ? '$night. noć ramazana'
+      : '$night${night == 21
+            ? 'st'
+            : night == 23
+            ? 'rd'
+            : 'th'} night of Ramadan');
   String get id => '${kind.name}.${dayKey(start)}';
   bool contains(DateTime day) {
     final date = calendarDate(day);
@@ -249,9 +290,9 @@ class HijriCalendar {
     return '${matches.map((m) => '${names[m.$3 - 1]}${sameYear ? '' : ' ${m.$2}'}').join(' – ')}${sameYear ? ' ${matches.first.$2}' : ''}';
   }
 
-  String monthName(DateTime date, bool bs) => _monthNames(
-    bs,
-  )[months.lastWhere((month) => !month.$1.isAfter(calendarDate(date))).$3 - 1];
+  String monthName(DateTime date, bool bs) => monthTitle(monthNumber(date), bs);
+
+  static String monthTitle(int month, bool bs) => _monthNames(bs)[month - 1];
 
   int monthNumber(DateTime date) =>
       months.lastWhere((month) => !month.$1.isAfter(calendarDate(date))).$3;

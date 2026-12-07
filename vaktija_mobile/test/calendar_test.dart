@@ -623,7 +623,7 @@ void main() {
         expect(find.textContaining('Saat Tarih'), findsNothing);
         expect(
           find.text(bs ? '27. noć ramazana' : '27th night of Ramadan'),
-          findsNWidgets(2),
+          findsNWidgets(3),
         );
         final nightDetails = find.byKey(
           const ValueKey('occasion.qadr.2027-03-05.day'),

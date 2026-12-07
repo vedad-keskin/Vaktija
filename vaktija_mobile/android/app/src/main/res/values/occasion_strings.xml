@@ -1,6 +1,6 @@
 <resources>
     <string name="widget_occasion_name">Occasion Countdown</string>
-    <string name="widget_occasion_picker_name">3. Occasion Countdown</string>
+    <string name="widget_occasion_picker_name">2. Occasion Countdown</string>
     <string name="widget_occasion_description">Days until or since an occasion, sacred month, or odd Ramadan night.</string>
     <string name="widget_occasion_choose">Choose occasion</string>
     <string name="widget_occasion_group">Occasions</string>
@@ -11,11 +11,7 @@
     <string name="widget_occasion_next_missing">The next occurrence is not available yet.</string>
     <string name="widget_occasion_picture">Show picture</string>
     <string name="widget_occasion_automatic">Automatically follow next occasion</string>
-    <string name="widget_occasion_follow_ramadan">Follow Ramadan and odd nights</string>
-    <string name="widget_occasion_follow_nights">Follow remaining odd nights</string>
-    <string name="widget_occasion_ramadan_sequence">From Ramadan’s 19th day, follows the 21st, 23rd, 25th, 27th and 29th nights, then the next occasion.</string>
-    <string name="widget_occasion_nights_sequence">After Fajr, follows the next odd night. After the 29th night, continues to the next occasion.</string>
-    <string name="widget_occasion_keep_current">Turning this off keeps the occasion currently displayed.</string>
+    <string name="widget_occasion_next_info">When this occasion ends, moves to the next one in order.</string>
     <string name="widget_occasion_show_date">Show target date</string>
     <string name="widget_occasion_date_space">The date appears beside the name when there is enough space.</string>
     <string name="widget_occasion_tomorrow">Tomorrow</string>
@@ -40,4 +36,10 @@
         <item>21st night of Ramadan</item><item>23rd night of Ramadan</item><item>25th night of Ramadan</item>
         <item>27th night of Ramadan</item><item>29th night of Ramadan</item>
     </string-array>
+    <string name="widget_occasion_reminders">Occasion reminders</string>
+    <string name="widget_occasion_day_before">Day before</string>
+    <string name="widget_occasion_on_date">On date</string>
+    <string name="widget_occasion_on_night">At Maghrib</string>
+    <string name="widget_occasion_reminder_times">Day before at %1$s · On date at %2$s.</string>
+    <string name="widget_occasion_night_reminder_times">Day before at %1$s · On date at local Maghrib.</string>
 </resources>

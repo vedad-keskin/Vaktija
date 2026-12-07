@@ -8,12 +8,7 @@ List<Map<String, Object?>> occasionWidgetEntries(
 ) => [
   for (final occasion in [...occasions, ...?hijri?.sacredMonths])
     {
-      'key': switch (occasion.kind) {
-        OccasionKind.qadr => 'qadr.${occasion.night}',
-        OccasionKind.sacredMonths =>
-          'sacredMonths.${hijri!.monthNumber(occasion.start)}',
-        _ => occasion.kind.name,
-      },
+      'key': CalendarTarget.forEvent(occasion, hijri).key,
       'start': dayKey(occasion.start),
       'occurrence':
           hijri?.months

@@ -95,7 +95,7 @@
                 <TextView android:id="@+id/widget_occasion_automatic_info"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:paddingBottom="10dp"
-                    android:text="@string/widget_occasion_keep_current"
+                    android:text="@string/widget_occasion_next_info"
                     android:textColor="?android:attr/textColorSecondary" />
             </LinearLayout>
 
@@ -405,6 +405,7 @@
                     style="@style/VaktijaSectionHeading"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:id="@+id/widget_reminders_heading"
                     android:text="@string/widget_fasting_reminders" />
                 <LinearLayout
                     android:id="@+id/widget_fasting_reminder_options"
