@@ -107,6 +107,7 @@ internal object OccasionCountdownCheck {
             check(text(night, "2027-03-01T12:00:00Z") == "1 day ago")
 
             language(true)
+            writePickerPreview(bsContext, data, initial)
             check(text(ramadan, "2027-01-27T12:00:00Z") == "12 dana")
             check(text(ramadan, "2027-02-07T12:00:00Z") == "Sutra")
             check(text(ramadan, "2027-03-11T12:00:00Z") == "Prije 3 dana")
@@ -179,6 +180,34 @@ internal object OccasionCountdownCheck {
             checkAutomatic(context, initial)
             checkRamadanSequence(context, initial)
         } finally { data.edit().clear().commit() }
+    }
+
+    private fun writePickerPreview(context: Context, data: android.content.SharedPreferences, initial: CountdownAppearance) {
+        val previewContext = context.createConfigurationContext(android.content.res.Configuration(context.resources.configuration).apply {
+            fontScale = 1f
+        })
+        val appearance = initial.copy(opacity = 255, theme = CountdownTheme.DARK, showPrayerTime = false)
+        val size = SizeF(280f, 72f)
+        val render = OccasionCountdown.preview(previewContext, data, appearance, Instant.parse("2026-12-07T12:00:00Z").toEpochMilli())
+        val view = render.views(size, 1f, appearance, null).apply(previewContext, FrameLayout(previewContext))
+        check(view.findViewById<TextView>(R.id.widget_countdown_title).text == "Ramazan je za")
+        check(view.findViewById<TextView>(R.id.widget_countdown_timer).text == "63 dana")
+        val density = previewContext.resources.displayMetrics.density
+        val width = (size.width * density).toInt()
+        val height = (size.height * density).toInt()
+        view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, width, height)
+        // Match the canvas and pill bounds of the prayer/fasting picker PNGs.
+        val bitmap = android.graphics.Bitmap.createBitmap(2172, 724, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        canvas.translate(56f, 100f)
+        canvas.scale(2059f / width, 529f / height)
+        view.draw(canvas)
+        java.io.File(context.getExternalFilesDir(null), "occasion-picker-preview.png").outputStream().use {
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+        bitmap.recycle()
     }
 
     private fun checkReminderTable(context: Context, initial: CountdownAppearance) {
