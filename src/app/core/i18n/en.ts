@@ -8,6 +8,7 @@ export const EN_LABELS: AppLabels = {
   appTitle: 'Vaktija',
   downloadAppTitle: 'Vaktija, always with you.',
   downloadAppDescription: 'Download the Android app with extra features such as prayer notifications and mobile widgets.',
+  downloadAppMobileDescription: 'Download the Android app',
   downloadAppLinkLabel: 'Get Vaktija on Google Play',
   downloadAppScan: 'Scan to download',
   downloadAppQrAlt: 'QR code to download Vaktija from Google Play',

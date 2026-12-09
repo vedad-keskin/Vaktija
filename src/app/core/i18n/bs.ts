@@ -6,6 +6,7 @@ export interface AppLabels {
   appTitle: string;
   downloadAppTitle: string;
   downloadAppDescription: string;
+  downloadAppMobileDescription: string;
   downloadAppLinkLabel: string;
   downloadAppScan: string;
   downloadAppQrAlt: string;
@@ -185,6 +186,7 @@ export const BS_LABELS: AppLabels = {
   appTitle: 'Vaktija',
   downloadAppTitle: 'Vaktija, uvijek uz vas.',
   downloadAppDescription: 'Preuzmite Android aplikaciju uz dodatne mogućnosti kao što su obavijesti za namaz i mobilni vidžeti.',
+  downloadAppMobileDescription: 'Preuzmite Android aplikaciju',
   downloadAppLinkLabel: 'Preuzmi Vaktiju na Google Playu',
   downloadAppScan: 'Skeniraj za preuzimanje',
   downloadAppQrAlt: 'QR kod za preuzimanje Vaktije s Google Playa',

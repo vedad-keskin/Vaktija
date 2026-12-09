@@ -166,7 +166,8 @@
         </div>
         <div class="download-copy">
           <h2>{{ labels().downloadAppTitle }}</h2>
-          <p>{{ labels().downloadAppDescription }}</p>
+          <p class="download-description-desktop">{{ labels().downloadAppDescription }}</p>
+          <p class="download-description-mobile">{{ labels().downloadAppMobileDescription }}</p>
         </div>
         <a class="download-badge" [href]="playStoreUrl" [attr.aria-label]="labels().downloadAppLinkLabel">
           <img [src]="'/assets/download/google-play-badge-' + langService.lang() + '.png'" width="478" height="142" alt="" loading="lazy" />
