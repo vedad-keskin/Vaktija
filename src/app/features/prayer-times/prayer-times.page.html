@@ -159,5 +159,23 @@
         }
       </section>
     }
+    @if (!fullscreen()) {
+      <section class="app-download" [attr.aria-label]="labels().downloadAppLinkLabel">
+        <div class="download-phone" aria-hidden="true">
+          <img src="/assets/download/vaktija-phone.webp" width="400" height="600" alt="" loading="lazy" decoding="async" />
+        </div>
+        <div class="download-copy">
+          <h2>{{ labels().downloadAppTitle }}</h2>
+          <p>{{ labels().downloadAppDescription }}</p>
+        </div>
+        <a class="download-badge" [href]="playStoreUrl" [attr.aria-label]="labels().downloadAppLinkLabel">
+          <img [src]="'/assets/download/google-play-badge-' + langService.lang() + '.png'" width="478" height="142" alt="" loading="lazy" />
+        </a>
+        <a class="download-qr" [href]="playStoreUrl">
+          <img src="/assets/download/google-play-qr.svg" width="120" height="120" [alt]="labels().downloadAppQrAlt" loading="lazy" />
+          <span>{{ labels().downloadAppScan }}</span>
+        </a>
+      </section>
+    }
   </main>
 </div>

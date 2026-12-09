@@ -6,6 +6,11 @@ import { AppLabels } from './bs';
 export const EN_LABELS: AppLabels = {
   /** Header */
   appTitle: 'Vaktija',
+  downloadAppTitle: 'Vaktija, always with you.',
+  downloadAppDescription: 'Download the Android app with extra features such as prayer notifications and mobile widgets.',
+  downloadAppLinkLabel: 'Get Vaktija on Google Play',
+  downloadAppScan: 'Scan to download',
+  downloadAppQrAlt: 'QR code to download Vaktija from Google Play',
   calendarTitle: 'Calendar',
   themeDay: 'Day',
   themeNight: 'Night',

@@ -84,6 +84,7 @@ export class PrayerTimesPage implements OnInit, OnDestroy {
 
   /** Reactive labels shortcut */
   protected readonly labels = this.langService.labels;
+  protected readonly playStoreUrl = 'https://play.google.com/store/apps/details?id=app.vaktija';
 
   /** One elapsed-time calculation drives both the horizon and the stepped schedule trail. */
   private readonly currentInterval = computed(() => {

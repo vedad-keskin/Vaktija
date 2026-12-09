@@ -51,6 +51,22 @@ it('keeps one live countdown and restores the saved fullscreen choice on mobile'
     expect(page().querySelector('.date-hijri')).toBeNull();
     expect(toggle().getAttribute('aria-label')).toBe(EN_LABELS.enterFullscreen);
 
+    for (const [code, labels] of [['bs', BS_LABELS], ['en', EN_LABELS]] as const) {
+      TestBed.inject(LanguageService).setLanguage(code);
+      fixture.detectChanges();
+      const banner = page().querySelector('.app-download');
+      expect(banner.querySelector('h2').textContent).toBe(labels.downloadAppTitle);
+      expect(banner.querySelector('p').textContent).toBe(labels.downloadAppDescription);
+      expect(banner.getAttribute('aria-label')).toBe(labels.downloadAppLinkLabel);
+      const badge = banner.querySelector('.download-badge');
+      expect(badge.getAttribute('aria-label')).toBe(labels.downloadAppLinkLabel);
+      expect(badge.querySelector('img').getAttribute('src')).toContain(`badge-${code}.png`);
+      expect(banner.querySelector('.download-qr img').getAttribute('alt')).toBe(labels.downloadAppQrAlt);
+      for (const link of banner.querySelectorAll('a')) {
+        expect(link.getAttribute('href')).toBe('https://play.google.com/store/apps/details?id=app.vaktija');
+      }
+    }
+
     const regularCard = card();
     const row = page().querySelector('.prayer-stop') as HTMLElement;
     const details = row.querySelector('.prayer-details') as HTMLElement;
@@ -71,6 +87,7 @@ it('keeps one live countdown and restores the saved fullscreen choice on mobile'
     );
     expect(card()).toBe(regularCard);
     expect(page().classList.contains('is-fullscreen')).toBe(true);
+    expect(page().querySelector('.app-download')).toBeNull();
     expect(localStorage.getItem('vaktija_fullscreen')).toBe('true');
     expect(toolbar().inert).toBe(true);
     expect(toggle().getAttribute('aria-label')).toBe(EN_LABELS.exitFullscreen);
@@ -97,6 +114,7 @@ it('keeps one live countdown and restores the saved fullscreen choice on mobile'
     expect(page().classList.contains('is-fullscreen')).toBe(false);
     expect(localStorage.getItem('vaktija_fullscreen')).toBe('false');
     expect(toolbar().inert).toBe(false);
+    expect(page().querySelector('.app-download')).not.toBeNull();
 
     fixture.destroy();
     fixture = TestBed.createComponent(PrayerTimesPage);

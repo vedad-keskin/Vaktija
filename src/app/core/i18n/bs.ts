@@ -4,6 +4,11 @@
 export interface AppLabels {
   /** Header */
   appTitle: string;
+  downloadAppTitle: string;
+  downloadAppDescription: string;
+  downloadAppLinkLabel: string;
+  downloadAppScan: string;
+  downloadAppQrAlt: string;
   calendarTitle: string;
   /** Theme segmented switch (paired with language control style) */
   themeDay: string;
@@ -178,6 +183,11 @@ export interface AppLabels {
  */
 export const BS_LABELS: AppLabels = {
   appTitle: 'Vaktija',
+  downloadAppTitle: 'Vaktija, uvijek uz vas.',
+  downloadAppDescription: 'Preuzmite Android aplikaciju uz dodatne mogućnosti kao što su obavijesti za namaz i mobilni vidžeti.',
+  downloadAppLinkLabel: 'Preuzmi Vaktiju na Google Playu',
+  downloadAppScan: 'Skeniraj za preuzimanje',
+  downloadAppQrAlt: 'QR kod za preuzimanje Vaktije s Google Playa',
   calendarTitle: 'Kalendar',
   themeDay: 'Dan',
   themeNight: 'Noć',
