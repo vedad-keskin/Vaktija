@@ -14,7 +14,8 @@ Run `flutter analyze` and `flutter test` from this directory to check the app.
 
 Android checks Google Play for flexible in-app updates after startup and on
 resume, once a prayer method is selected. Play's native consent prompt appears
-at most once every 24 hours; downloads run in the background. A dismissible
+at most once every 24 hours per offered version, so a newer release can prompt
+immediately; downloads run in the background. A dismissible
 English/Bosnian card shows real download progress, then offers Restart and Later.
 Later hides the ready card until the next app launch. Reopening recovers pending
 downloads; download and installation failures offer retry in the same card.
@@ -45,8 +46,9 @@ times on the calendar use the same local calculations as the home screen.
 Bijeli dani (White Days) use the existing Hijri month starts: days 13–15,
 including Ramadan, and 14–15 in Dhul-Hijjah, excluding the day of Tashreeq.
 The calendar shows their legend, dots, and selected-day event; Upcoming occasions
-shows only the current or next monthly block. Reminders and widget support for
-Bijeli dani are planned separately.
+shows only the current or next monthly block. One Android reminder row offers
+Day before (08:00) and On date (00:00), Sarajevo time, each repeating once per
+Hijri-month block. Bijeli dani widget support is planned separately.
 
 Run `node scripts/sync-mobile-assets.mjs` from the repo root after changes to
 the web timetable, cities, prayer labels, or artwork. Commit the regenerated

@@ -31,11 +31,11 @@ class PlayUpdates(private val activity: Activity, messenger: BinaryMessenger) {
                     "check" -> manager.appUpdateInfo
                         .addOnSuccessListener { info ->
                             update = info
-                            val current = status(info.installStatus()) ?: if (
+                            val current = status(info.installStatus()).takeUnless { it == "canceled" } ?: if (
                                     info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE &&
                                     info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE)
                                 ) "available" else "unavailable"
-                            result.success(snapshot(current, info.bytesDownloaded(), info.totalBytesToDownload()))
+                            result.success(snapshot(current, info.bytesDownloaded(), info.totalBytesToDownload(), info.availableVersionCode()))
                         }
                         .addOnFailureListener { result.error("play_update", it.message, null) }
                     "start" -> {
@@ -70,10 +70,11 @@ class PlayUpdates(private val activity: Activity, messenger: BinaryMessenger) {
         else -> null
     }
 
-    private fun snapshot(status: String?, downloaded: Long, total: Long) = mapOf(
+    private fun snapshot(status: String?, downloaded: Long, total: Long, versionCode: Int? = null) = mapOf(
         "status" to (status ?: "unavailable"),
         "downloaded" to downloaded,
         "total" to total,
+        "versionCode" to versionCode,
     )
 
     fun activityResult(requestCode: Int, resultCode: Int) {

@@ -290,7 +290,8 @@ void main() {
       );
       final ids = scheduled.keys.toSet();
       final maghrib = scheduled.values.singleWhere(
-        (alarm) => (alarm['payload'] as String).contains('calendar.qadr.21.onDate'),
+        (alarm) =>
+            (alarm['payload'] as String).contains('calendar.qadr.21.onDate'),
       );
       final parts = (maghrib['payload'] as String).split('|');
       final times = await repo.load(
@@ -315,6 +316,57 @@ void main() {
       await preferences.setString('occasionWidgetReminders', selection([]));
       expect(await PrayerReminders.refresh(repo), isTrue);
       expect(scheduled.length, 2);
+      await preferences.setString('prayerReminderOptions', '{"paused":true}');
+      await preferences.setString(
+        'prayerReminders',
+        selection([
+          'calendar.whiteDays.dayBefore',
+          'calendar.whiteDays.onDate',
+        ]),
+      );
+      expect(await PrayerReminders.refresh(repo), isTrue);
+      expect(scheduled, isEmpty);
+      await preferences.setString('prayerReminderOptions', '{"paused":false}');
+      expect(await PrayerReminders.refresh(repo), isTrue);
+      expect(scheduled.length, greaterThanOrEqualTo(24));
+      expect(
+        scheduled.values.every(
+          (alarm) =>
+              (alarm['payload'] as String).contains('calendar.whiteDays.'),
+        ),
+        isTrue,
+      );
+      final monthlyIds = scheduled.keys.toSet();
+      final monthCount = monthlyIds.length ~/ 2;
+      final hijriCache = jsonDecode(
+        preferences.getString('calendar.hijri.v1')!,
+      );
+      for (final row in hijriCache['data']['months'] as List) {
+        row[0] = dayKey(DateTime.parse(row[0]).add(const Duration(days: 1)));
+      }
+      hijriCache['data']['end'] = dayKey(
+        DateTime.parse(hijriCache['data']['end']).add(const Duration(days: 1)),
+      );
+      await preferences.setString('calendar.hijri.v1', jsonEncode(hijriCache));
+      expect(await PrayerReminders.refresh(repo), isTrue);
+      expect(cancelled, containsAll(monthlyIds));
+      expect(scheduled.keys.toSet().intersection(monthlyIds), isEmpty);
+      expect(scheduled.length, monthlyIds.length);
+      await preferences.setString(
+        'prayerReminders',
+        selection(['calendar.whiteDays.onDate']),
+      );
+      expect(await PrayerReminders.refresh(repo), isTrue);
+      expect(scheduled.length, monthCount);
+      expect(
+        scheduled.values.every(
+          (alarm) => alarm['title'] == 'Danas: Bijeli dani',
+        ),
+        isTrue,
+      );
+      await preferences.setString('prayerReminders', selection([]));
+      expect(await PrayerReminders.refresh(repo), isTrue);
+      expect(scheduled, isEmpty);
       await preferences.setString('prayerReminderOptions', '{"paused":true}');
       final legacy = selection([
         'calendar.qadr.onDate',

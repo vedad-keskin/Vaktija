@@ -940,6 +940,59 @@ void main() {
       tester.getSemantics(onDate).getSemanticsData().flagsCollection.isToggled,
       Tristate.isTrue,
     );
+    final whiteBefore = find.byKey(
+      const ValueKey('calendar.whiteDays.dayBefore'),
+    );
+    final whiteOnDate = find.byKey(const ValueKey('calendar.whiteDays.onDate'));
+    await tester.ensureVisible(whiteBefore);
+    await tester.pumpAndSettle();
+    expect(find.text('White Days'), findsOneWidget);
+    expect(
+      tester
+          .getSemantics(whiteBefore)
+          .getSemanticsData()
+          .flagsCollection
+          .isToggled,
+      Tristate.isFalse,
+    );
+    expect(
+      tester
+          .getSemantics(whiteOnDate)
+          .getSemanticsData()
+          .flagsCollection
+          .isToggled,
+      Tristate.isFalse,
+    );
+    await tester.tap(whiteBefore);
+    await tester.pumpAndSettle();
+    expect(backend.enabled, contains('calendar.whiteDays.dayBefore'));
+    expect(backend.enabled, isNot(contains('calendar.whiteDays.onDate')));
+    await tester.tap(find.text('Calendar tab'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(whiteBefore);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .getSemantics(whiteBefore)
+          .getSemanticsData()
+          .flagsCollection
+          .isToggled,
+      Tristate.isTrue,
+    );
+    await tester.tap(whiteOnDate);
+    await tester.pumpAndSettle();
+    expect(
+      backend.enabled,
+      containsAll([
+        'calendar.whiteDays.dayBefore',
+        'calendar.whiteDays.onDate',
+      ]),
+    );
+    await tester.tap(whiteBefore);
+    await tester.pumpAndSettle();
+    expect(backend.enabled, isNot(contains('calendar.whiteDays.dayBefore')));
+    expect(backend.enabled, contains('calendar.whiteDays.onDate'));
+    expect(backend.paused, isTrue);
     expect(tester.takeException(), isNull);
     semantics.dispose();
     await tester.pumpWidget(const SizedBox.shrink());

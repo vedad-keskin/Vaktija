@@ -1,6 +1,6 @@
 # Bijeli dani: investigation and delivery plan
 
-Investigated on 12 December 2026 against commit `832bbaa`. Part 1 is implemented in the working tree: both calendars include the legend, dots, selected-day event, and one current/next monthly block, including Ramadan. Parts 2–3 remain planned.
+Investigated on 12 December 2026 against commit `832bbaa`. Parts 1–2 are implemented: calendar markings and the current/next monthly row, plus one Bijeli dani reminder row covering every Hijri month, including Ramadan. Part 3, native widget support, remains planned.
 
 ## Recommended behavior
 
@@ -67,13 +67,41 @@ Each part should be a working, reviewable change. Keep the new ranges separate f
 
 ### 2. Monthly reminders
 
-- Append one `CalendarTarget.whiteDays`, producing `calendar.whiteDays.dayBefore` and `calendar.whiteDays.onDate`. Existing preferences remain untouched; the new keys start disabled.
-- Add all eligible ranges to `calendarAlarms`, rather than using the grouped upcoming row.
-- Keep the existing 366-day scheduling horizon, background replenishment, pause state, permission flow, notification tap routing, and cancellation of obsolete alarms after a date correction.
-- Explain that each option alerts once at the start of every eligible monthly block. If both are enabled, there are two alerts for that block.
-- In Zul-hidždže, the block starts on the 14th: the day-before message on the 13th says **tomorrow**, not that fasting is recommended that day.
+Implemented on 12 December 2026: **one Bijeli dani entry, with Day before and On date, working in every Hijri month including Ramadan.** The behavior and acceptance criteria are recorded below.
 
-**Done when:** enabling once schedules multiple Hijri months without daily duplicates; disabling removes alarms unless an existing widget independently owns the same reminder key; corrected dates replace old alarms; existing IDs and reminder behavior remain stable.
+| Setting | When it alerts, Europe/Sarajevo | Repeats |
+| --- | --- | --- |
+| Dan prije / Day before | 08:00 on the day before the monthly block starts | Every Hijri month |
+| Na datum / On date | 00:00 at the start of the first day of the monthly block | Every Hijri month |
+
+Both switches start off and are independent. Turning either on once applies it to all future months; no monthly re-enabling is required. If both are on, send two alerts per monthly block. Do not send additional alerts on its second or third day.
+
+**Dates and notification behavior**
+
+- Reuse `HijriCalendar.whiteDays` as the date source, including its Ramadan ranges and its existing Zul-hidždže exception. Do not calculate a second set of dates or use a Gregorian recurring alarm.
+- Ordinarily, Day before means Hijri day 12 at 08:00; On date means day 13 at 00:00. In Zul-hidždže, these are day 13 at 08:00 and day 14 at 00:00 because the fasting block is 14–15.
+- Reuse the existing notification titles: `Sutra: Bijeli dani` / `Danas: Bijeli dani`, with English equivalents. Keep the block's Gregorian start date in the body and open that date in the calendar on tap. A day-before notification on 13 Zul-hidždže therefore says tomorrow, never that fasting is recommended today.
+- Keep all monthly ranges available to the scheduler. The calendar's one-row Upcoming occasions grouping must not limit reminders to the next occurrence.
+- Schedule only future triggers inside the existing 366-day horizon and validated Hijri coverage. Enabling after one trigger has passed does not send a late catch-up alert; any remaining enabled future trigger can still fire.
+- Reuse bundled/cached dates offline, refresh when available, and replenish through the existing background/app refresh. Date corrections cancel obsolete alarms and schedule replacements. Keep current notification permissions, exact-alarm handling, global pause, and saved selections.
+
+**Smallest implementation**
+
+1. In `occasions.dart`, append `CalendarTarget.whiteDays` at the end of the enum. It yields `calendar.whiteDays.dayBefore` and `calendar.whiteDays.onDate`. Appending preserves existing target indices and notification IDs; no preference migration is needed.
+2. In `calendar_reminders.dart`, add `calendar.hijri?.whiteDays` to the event list in `calendarAlarms`. Every monthly block maps to that same target; its start date keeps its alarm IDs distinct. Reuse `CalendarReminder.trigger` and the existing scheduling/cancellation code.
+3. The shared `CalendarRemindersPanel` already iterates over targets, so the new target adds one row in both the calendar and notification settings. Add a short localized note: `Bijeli dani: jednom mjesečno, na početku perioda.` / `White Days: once per month, at the start of the period.` Keep the existing two columns, bells, persistence, and error handling.
+4. Extend the existing calendar reminder and calendar UI tests. Do not modify the native widget choices, widget payload, general automatic occasion sequence, or daily Sehur/Iftar reminders in this phase. The existing reminder scheduler already handles refresh and cancellation; no new service or background task is needed.
+
+**Acceptance checks**
+
+- Exactly one Bijeli dani row and two independent options in both locations, with Bosnian/English labels; initially off and still selected after reopening.
+- One enabled key schedules successive months, including Redžeb, Ša'ban, Ramadan, and Ševval; both keys produce exactly two alarms per block, not daily duplicates.
+- Verify Sarajevo 08:00/00:00 across DST and a Gregorian year boundary, past-trigger exclusion, the 366-day horizon, and the Zul-hidždže start on the 14th.
+- Existing target indices and alarm IDs remain unchanged; new IDs are unique across months and options. No new widget entry is exported.
+- Disabling cancels future alarms for that key; pausing preserves choices while preventing delivery; corrected Hijri dates replace obsolete alarms. Reuse existing scheduler coverage and add focused regression checks where needed.
+- Focused gates: `flutter test test/calendar_reminders_test.dart test/calendar_test.dart test/prayer_reminders_test.dart test/notifications_test.dart`. Existing widget-owned selections continue to merge without duplicate scheduling; no Bijeli dani widget controls are introduced yet.
+
+**Done when:** one saved row controls every month's block, including Ramadan, at the existing two reminder times; all acceptance checks pass and the existing prayer, occasion, and widget flows keep their behavior.
 
 ### 3. Optional Android occasion-widget support
 
@@ -108,4 +136,10 @@ Part 1 verification:
 - Production web build: **passed**, with existing CSS-budget and CommonJS dependency warnings.
 - Flutter analysis: **no errors or warnings**. The strict command exits nonzero for 70 informational notices on existing deprecated Material imports and brace-style issues; `flutter analyze --no-pub --no-fatal-infos` passes.
 
-Part 1 is complete. Next is part 2, monthly reminders; add the optional widget support in part 3 after the monthly behavior has been reviewed. Custom artwork and additional fasting features can wait until they are requested.
+Part 2 verification:
+
+- `flutter test --no-pub test/calendar_reminders_test.dart test/calendar_test.dart test/prayer_reminders_test.dart test/notifications_test.dart`: **24 passed**.
+- Checks cover both independent options across months, Ramadan inclusion, the Zul-hidždže exception, Sarajevo time offsets, past-trigger exclusion, year crossing, unique IDs, shared controls, pause, disabling, and replacing alarms after a corrected Hijri calendar.
+- Native widget choices and payload are unchanged; existing 14-choice widget export checks still pass.
+
+Parts 1–2 are complete. Optional native widget support remains in part 3. Custom artwork and additional fasting features can wait until they are requested.

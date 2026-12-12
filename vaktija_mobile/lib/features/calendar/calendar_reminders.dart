@@ -79,6 +79,7 @@ List<CalendarAlarm> calendarAlarms(
   for (final event in [
     ...calendar.occasions,
     ...?calendar.hijri?.sacredMonths,
+    ...?calendar.hijri?.whiteDays,
   ]) {
     final target = CalendarTarget.forEvent(event, calendar.hijri);
     for (final reminder in CalendarReminder.values) {

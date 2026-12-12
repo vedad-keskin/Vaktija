@@ -27,6 +27,7 @@ void main() {
       SharedPreferences.setMockInitialValues({
         'method': 'iz',
         'language': 'en',
+        'playUpdatePromptAt': DateTime.now().millisecondsSinceEpoch,
       });
       return PrayerRepository(
         await PrayerCatalog.load(),
@@ -35,6 +36,7 @@ void main() {
     }))!;
     final calls = <String>[];
     var status = 'available';
+    var versionCode = 37;
     var accepted = false;
     var failCheck = false;
     var failInstall = false;
@@ -46,7 +48,12 @@ void main() {
       if (call.method == 'check') {
         if (delayedCheck != null) return delayedCheck.future;
         if (failCheck) throw PlatformException(code: 'play_unavailable');
-        return {'status': status, 'downloaded': 0, 'total': 0};
+        return {
+          'status': status,
+          'downloaded': 0,
+          'total': 0,
+          'versionCode': versionCode,
+        };
       }
       if (call.method == 'complete' && failInstall) {
         throw PlatformException(code: 'install_failed');
@@ -124,19 +131,35 @@ void main() {
       findsNothing,
       reason: 'Consent was canceled',
     );
-    expect(repository.preferences.getInt('playUpdatePromptAt'), isNotNull);
+    expect(
+      repository.preferences.getInt('playUpdatePromptAt.$versionCode'),
+      isNotNull,
+    );
     await resume(); // Dismissing Play's prompt must not immediately reopen it.
     expect(calls.where((method) => method == 'start'), hasLength(1));
     await tester.pumpWidget(const SizedBox.shrink());
     await open(); // The cooldown also survives closing the app.
     expect(calls.where((method) => method == 'start'), hasLength(1));
+    versionCode++;
+    await resume();
+    expect(
+      calls.where((method) => method == 'start'),
+      hasLength(2),
+      reason: 'A newer release must bypass the previous release cooldown',
+    );
+    await resume();
+    expect(
+      calls.where((method) => method == 'start'),
+      hasLength(2),
+      reason: 'The same release must still respect its cooldown',
+    );
     await repository.preferences.setInt(
-      'playUpdatePromptAt',
+      'playUpdatePromptAt.$versionCode',
       DateTime.now().subtract(const Duration(hours: 25)).millisecondsSinceEpoch,
     );
     status = 'downloading';
     await resume();
-    expect(calls.where((method) => method == 'start'), hasLength(1));
+    expect(calls.where((method) => method == 'start'), hasLength(2));
     expect(
       tester
           .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
@@ -157,8 +180,8 @@ void main() {
     expect(find.byType(PlayUpdateCard), findsNothing);
     status = 'available';
     await resume();
-    expect(calls.where((method) => method == 'start'), hasLength(2));
-    await repository.preferences.setInt('playUpdatePromptAt', 0);
+    expect(calls.where((method) => method == 'start'), hasLength(3));
+    await repository.preferences.setInt('playUpdatePromptAt.$versionCode', 0);
     accepted = true;
     await resume();
     expect(find.text('Downloading update…'), findsOneWidget);

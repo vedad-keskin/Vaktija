@@ -257,15 +257,18 @@ class _AppShellState extends State<AppShell>
       if (status == 'available' ||
           (userInitiated && (status == 'failed' || status == 'canceled'))) {
         final preferences = widget.repository.preferences;
+        final versionCode = state?['versionCode'] as int?;
+        if (versionCode == null) return;
+        final promptKey = '$_updatePromptPreference.$versionCode';
         final now = DateTime.now().millisecondsSinceEpoch;
-        final previous = preferences.getInt(_updatePromptPreference);
+        final previous = preferences.getInt(promptKey);
         if (!userInitiated &&
             previous != null &&
             now - previous < const Duration(days: 1).inMilliseconds) {
           return;
         }
         // Save before opening Play so dismissal and process death keep the cooldown.
-        await preferences.setInt(_updatePromptPreference, now);
+        await preferences.setInt(promptKey, now);
         if (!_updatesVisible) return;
         starting = true;
         final accepted = await _updatesChannel.invokeMethod<bool>('start');

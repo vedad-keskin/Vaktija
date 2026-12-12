@@ -39,7 +39,8 @@ enum CalendarTarget {
   night23(OccasionKind.qadr, 23),
   night25(OccasionKind.qadr, 25),
   night27(OccasionKind.qadr, 27),
-  night29(OccasionKind.qadr, 29);
+  night29(OccasionKind.qadr, 29),
+  whiteDays(OccasionKind.whiteDays);
 
   const CalendarTarget(this.kind, [this.number]);
   final OccasionKind kind;

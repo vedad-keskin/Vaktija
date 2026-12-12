@@ -10,6 +10,96 @@ import 'package:vaktija/features/prayer_times/timetable.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
+    'one white-days target schedules every month, including Ramadan',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final calendar = OccasionRepository(
+        await SharedPreferences.getInstance(),
+      );
+      await calendar.open();
+      addTearDown(calendar.dispose);
+      const before = 'calendar.whiteDays.dayBefore';
+      const onDate = 'calendar.whiteDays.onDate';
+      final now = DateTime.utc(2027);
+      final alarms = calendarAlarms(calendar, {before, onDate}, now, true);
+      expect(alarms.length, 24);
+      expect(alarms.map((alarm) => alarm.id).toSet().length, 24);
+      for (final start in [
+        '2027-01-21',
+        '2027-02-20',
+        '2027-03-21',
+        '2027-04-20',
+        '2027-05-20',
+      ]) {
+        final block = alarms.where(
+          (alarm) => dayKey(alarm.event.start) == start,
+        );
+        expect(block.length, 2);
+        expect(
+          block.map((alarm) => alarm.title),
+          containsAll(['Sutra: Bijeli dani', 'Danas: Bijeli dani']),
+        );
+      }
+      final hijjah = alarms.singleWhere(
+        (alarm) =>
+            dayKey(alarm.event.start) == '2027-05-20' && alarm.key == before,
+      );
+      expect(dayKey(hijjah.trigger), '2027-05-19');
+      expect(hijjah.trigger.hour, 8);
+      expect(hijjah.trigger.timeZoneOffset, const Duration(hours: 2));
+      final january = alarms.singleWhere(
+        (alarm) =>
+            dayKey(alarm.event.start) == '2027-01-21' && alarm.key == onDate,
+      );
+      expect(january.trigger.hour, 0);
+      expect(january.trigger.timeZoneOffset, const Duration(hours: 1));
+      expect(calendarAlarms(calendar, {before}, now, false).length, 12);
+      expect(
+        calendarAlarms(calendar, {onDate}, now, false).first.title,
+        'Today: White Days',
+      );
+      expect(calendarAlarms(calendar, {}, now, true), isEmpty);
+      final late = calendarAlarms(
+        calendar,
+        {before, onDate},
+        january.trigger.subtract(const Duration(hours: 1)),
+        true,
+      );
+      expect(
+        late
+            .where((alarm) => dayKey(alarm.event.start) == '2027-01-21')
+            .single
+            .key,
+        onDate,
+      );
+      final passed = calendarAlarms(
+        calendar,
+        {before, onDate},
+        january.trigger,
+        true,
+      );
+      expect(
+        passed.any((alarm) => dayKey(alarm.event.start) == '2027-01-21'),
+        isFalse,
+      );
+      expect(
+        passed.every(
+          (alarm) => alarm.trigger.difference(january.trigger).inDays <= 366,
+        ),
+        isTrue,
+      );
+      expect(CalendarTarget.whiteDays.index, 14);
+      expect(CalendarTarget.night29.index, 13);
+      final crossing = calendarAlarms(
+        calendar,
+        {onDate},
+        DateTime.utc(2027, 12, 31),
+        true,
+      );
+      expect(dayKey(crossing.first.event.start), '2028-01-10');
+    },
+  );
+  test(
     'calendar alarms use morning before, midnight on date and Maghrib for odd nights',
     () async {
       SharedPreferences.setMockInitialValues({});

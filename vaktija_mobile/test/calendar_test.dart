@@ -1370,7 +1370,11 @@ void main() {
         );
         expect(
           find.byKey(const ValueKey('calendar.whiteDays.dayBefore')),
-          findsNothing,
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('calendar.whiteDays.onDate')),
+          findsOneWidget,
         );
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
