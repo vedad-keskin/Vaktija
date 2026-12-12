@@ -133,6 +133,49 @@ it('handles two Ramadan starts and cross-year ranges without inventing an unpubl
   ).toEqual(['2031-01-14', '2031-01-16', '2031-01-18', '2031-01-20', '2031-01-22']);
 });
 
+it('derives monthly white days including Ramadan and omits the prohibited Dhul-Hijjah day', () => {
+  const calendar = parseHijri(hijri);
+  const ranges = calendarOccasions([], calendar).filter((event) => event.kind === 'whiteDays');
+  for (const [start, end] of [
+    ['2026-12-22', '2026-12-24'],
+    ['2027-01-21', '2027-01-23'],
+    ['2027-02-20', '2027-02-22'],
+    ['2027-03-21', '2027-03-23'],
+    ['2027-04-20', '2027-04-22'],
+    ['2027-05-20', '2027-05-21'],
+    ['2028-01-10', '2028-01-12'],
+  ]) {
+    const range = ranges.find((event) => dateKey(event.start) === start)!;
+    expect(dateKey(range.end!)).toBe(end);
+    expect(contains(range, parseDate(end))).toBe(true);
+    expect(contains(range, range.end! + DAY)).toBe(false);
+  }
+  expect(ranges.some((event) => contains(event, parseDate('2027-05-19')))).toBe(false);
+  expect(ranges).toHaveLength(calendar.months.length);
+  expect(new Set(ranges.map((event) => event.id)).size).toBe(ranges.length);
+  expect(
+    ranges.every((event) => event.start >= calendar.months[0][0] && event.end! < calendar.end),
+  ).toBe(true);
+  expect(calendarOccasions([])).toEqual([]);
+  const crossing = parseHijri({
+    months: [
+      ['2027-12-19', 1449, 6],
+      ['2028-01-17', 1449, 7],
+      ['2028-02-16', 1449, 8],
+    ],
+    end: '2028-03-16',
+  });
+  expect(
+    calendarOccasions([], crossing)
+      .filter((event) => event.kind === 'whiteDays')
+      .map((event) => [dateKey(event.start), dateKey(event.end!)]),
+  ).toEqual([
+    ['2027-12-31', '2028-01-02'],
+    ['2028-01-29', '2028-01-31'],
+    ['2028-02-28', '2028-03-01'],
+  ]);
+});
+
 it('matches mobile civil-day times and previous-night markers across DST, preserving the home timetable', async () => {
   const service = TestBed.inject(PrayerTimeService),
     method = TestBed.inject(CalculationMethodService);
@@ -237,3 +280,77 @@ it('renders overlapping occasions, navigation order, languages and city-aware di
   await harness.navigateByUrl('/calendar/unknown-city');
   expect(TestBed.inject(Router).url).toBe('/sarajevo');
 });
+
+it.each(['bs', 'en'])(
+  'shows white days in the calendar prayer panel and one current/next block (%s)',
+  async (language) => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    localStorage.setItem('vaktija_lang', language);
+    vi.setSystemTime(new Date('2027-04-21T12:00:00Z'));
+    await TestBed.configureTestingModule({
+      providers: [provideRouter(routes)],
+    }).compileComponents();
+    const harness = await RouterTestingHarness.create('/calendar/sarajevo');
+    await harness.fixture.whenStable();
+    const element = () => harness.routeNativeElement!;
+    element().querySelector<HTMLElement>('.calendar-grid')!.scrollIntoView = vi.fn();
+    const upcoming = () => element().querySelectorAll('.upcoming-item [data-kind="whiteDays"]');
+    const selected = () => element().querySelector('.selected-occasions [data-kind="whiteDays"]');
+    const legend = element().querySelector<HTMLButtonElement>(
+      '.calendar-legend [data-kind="whiteDays"]',
+    )!;
+    expect(legend.textContent).toContain(language === 'bs' ? 'Bijeli dani' : 'White Days');
+    expect(legend.disabled).toBe(false);
+    expect(legend.classList.contains('highlighted')).toBe(true);
+    expect(selected()?.textContent).toContain(
+      language === 'bs' ? 'Bijeli dani · Zul-ka’de' : 'White Days · Dhu al-Qi’dah',
+    );
+    const day = element().querySelector('[data-day="2027-04-21"]')!;
+    expect(day.querySelectorAll('.day-dots .dot')).toHaveLength(2);
+    expect(day.getAttribute('data-kind')).toBe('sacredMonths');
+    expect(day.getAttribute('aria-label')).toContain(
+      language === 'bs' ? 'Bijeli dani' : 'White Days',
+    );
+    expect(upcoming()).toHaveLength(1);
+    expect(upcoming()[0].querySelector('.occasion-status')?.textContent).toContain(
+      language === 'bs' ? 'U toku' : 'Ongoing',
+    );
+    expect(element().querySelector('[data-event="whiteDays.2027-04-20"]')).not.toBeNull();
+
+    element().querySelector<HTMLButtonElement>('[data-day="2027-04-23"]')!.click();
+    await harness.fixture.whenStable();
+    expect(selected()).toBeNull();
+    legend.click();
+    await harness.fixture.whenStable();
+    expect(element().querySelector('[data-day="2027-04-20"]')?.getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+
+    vi.setSystemTime(new Date('2027-04-23T12:00:00Z'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await harness.fixture.whenStable();
+    expect(upcoming()).toHaveLength(1);
+    expect(element().querySelector('[data-event="whiteDays.2027-05-20"]')).not.toBeNull();
+    expect(upcoming()[0].textContent).toContain(
+      language === 'bs' ? 'dana tešrika' : 'day of Tashreeq',
+    );
+
+    vi.setSystemTime(new Date('2027-02-21T12:00:00Z'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await harness.fixture.whenStable();
+    expect(upcoming()).toHaveLength(1);
+    expect(element().querySelector('[data-event="whiteDays.2027-02-20"]')).not.toBeNull();
+    expect(upcoming()[0].textContent).toContain(
+      language === 'bs'
+        ? 'Post tih dana je preporučen i potvrđen hadisima.'
+        : 'Fasting on these days is recommended and supported by hadith.',
+    );
+    upcoming()[0].querySelector<HTMLButtonElement>('.occasion-link')!.click();
+    await harness.fixture.whenStable();
+    expect(selected()).not.toBeNull();
+    expect(element().querySelector('.selected-occasions [data-kind="ramadan"]')).not.toBeNull();
+    const ramadan = element().querySelector('[data-day="2027-02-20"]')!;
+    expect(ramadan.querySelectorAll('.day-dots .dot')).toHaveLength(2);
+    expect(ramadan.getAttribute('data-kind')).toBe('ramadan');
+  },
+);

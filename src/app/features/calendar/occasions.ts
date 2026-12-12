@@ -8,6 +8,7 @@ export const occasionKinds = [
   'adha',
   'ashura',
   'sacredMonths',
+  'whiteDays',
 ] as const;
 export type OccasionKind = (typeof occasionKinds)[number];
 export interface Occasion {
@@ -37,6 +38,7 @@ export const occasionNames: Record<OccasionKind, [string, string]> = {
   adha: ['Kurban-bajram', 'Eid al-Adha'],
   ashura: ['Dan Ašure', 'Day of Ashura'],
   sacredMonths: ['Sveti mjeseci', 'Sacred months'],
+  whiteDays: ['Bijeli dani', 'White Days'],
 };
 export const hijriNames = {
   bs: [
@@ -195,6 +197,8 @@ export function calendarOccasions(
   hijri?.months.forEach(([start, , month], i) => {
     if ([1, 7, 11, 12].includes(month))
       add('sacredMonths', start, (hijri.months[i + 1]?.[0] ?? hijri.end) - DAY, false);
+    // The 13th of Dhul-Hijjah is a day of Tashreeq, when fasting is prohibited.
+    add('whiteDays', start + (month === 12 ? 13 : 12) * DAY, start + 14 * DAY, false);
   });
   return result;
 }

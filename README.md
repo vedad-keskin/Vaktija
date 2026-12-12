@@ -32,6 +32,8 @@ Prayer rows are Fajr, sunrise, Dhuhr (Jumu'ah on Friday), Asr, Maghrib, and Isha
 
 The calendar marks Ramadan, the odd nights of its last ten nights (21, 23, 25, 27, 29), both Eids, Arafah, Ashura, and every day of the four sacred months (Rajab, Dhul-Qa'dah, Dhul-Hijjah, Muharram). Dates come from Saat Tarih’s keyless Diyanet-based feed (`time.bumba.tr`, CC BY 4.0), which the Islamic Community also follows. They can differ from the official IZ BiH calendar. Years 2026–2027 are bundled and work offline. Opening the calendar checks 2026–2031 once a day and keeps a valid update; later years are marked projected. The month markings are separate from the prayer-table occasions.
 
+Bijeli dani (White Days) are derived from the same Hijri month starts: days 13–15, including Ramadan, and 14–15 in Dhul-Hijjah because the 13th is a day of Tashreeq. Both calendars show a legend item, daily dots, and an event under the selected day's prayer times. Upcoming occasions lists only the current or next monthly block. Monthly reminders and occasion-widget support are planned separately.
+
 Duas are grouped by occasion (wudu, prayer, travel, fasting, and the rest), with Arabic, transcription, translation, and a source link where one is recorded. Dhikr is a separate collection. The web keeps the text in `src/app/features/duas/`. The phone reads the JSON exported from those files.
 
 Qibla uses the selected city without a location permission. “My location” is optional and is used only in memory to compute the bearing. The compass reads the device orientation on the device and is not uploaded.

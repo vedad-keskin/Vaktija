@@ -39,6 +39,12 @@ when the calendar opens. The feed covers 2026–2031 and marks later years as
 projected. Occasion dates may differ from the official IZ BiH Takvim. Prayer
 times on the calendar use the same local calculations as the home screen.
 
+Bijeli dani (White Days) use the existing Hijri month starts: days 13–15,
+including Ramadan, and 14–15 in Dhul-Hijjah, excluding the day of Tashreeq.
+The calendar shows their legend, dots, and selected-day event; Upcoming occasions
+shows only the current or next monthly block. Reminders and widget support for
+Bijeli dani are planned separately.
+
 Run `node scripts/sync-mobile-assets.mjs` from the repo root after changes to
 the web timetable, cities, prayer labels, or artwork. Commit the regenerated
 mobile assets with their source changes.

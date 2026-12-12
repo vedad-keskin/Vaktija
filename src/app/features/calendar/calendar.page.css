@@ -9,6 +9,7 @@
   --adha: #c59aff;
   --ashura: #ff858b;
   --sacredMonths: #4dd4e3;
+  --whiteDays: #e2e5ed;
 }
 :host-context([data-theme='light']) .calendar-page {
   --ramadan: #146c43;
@@ -18,6 +19,7 @@
   --adha: #7936c1;
   --ashura: #bd3038;
   --sacredMonths: #007a89;
+  --whiteDays: #596579;
 }
 [data-kind='ramadan'] {
   --occasion: var(--ramadan);
@@ -39,6 +41,9 @@
 }
 [data-kind='sacredMonths'] {
   --occasion: var(--sacredMonths);
+}
+[data-kind='whiteDays'] {
+  --occasion: var(--whiteDays);
 }
 button,
 a {

@@ -17,7 +17,8 @@ enum OccasionKind {
   arafah('Dan Arefata', 'Day of Arafah'),
   adha('Kurban-bajram', 'Eid al-Adha'),
   ashura('Dan Ašure', 'Day of Ashura'),
-  sacredMonths('Sveti mjeseci', 'Sacred months');
+  sacredMonths('Sveti mjeseci', 'Sacred months'),
+  whiteDays('Bijeli dani', 'White Days');
 
   const OccasionKind(this.bosnian, this.english);
   final String bosnian, english;
@@ -273,6 +274,18 @@ class HijriCalendar {
           ),
           projected: false,
         ),
+  ];
+
+  // Separate ranges let reminders and widgets opt in independently.
+  List<Occasion> get whiteDays => [
+    for (final (start, _, month) in months)
+      Occasion(
+        OccasionKind.whiteDays,
+        // The 13th of Dhul-Hijjah is a day of Tashreeq, when fasting is prohibited.
+        start.add(Duration(days: month == 12 ? 13 : 12)),
+        start.add(const Duration(days: 14)),
+        projected: false,
+      ),
   ];
 
   String subtitle(DateTime month, bool bs) {

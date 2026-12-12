@@ -390,6 +390,7 @@ class _CalendarPageState extends State<CalendarPage>
       OccasionKind.sacredMonths => Color(
         palette.dark ? 0xff4dd4e3 : 0xff007a89,
       ),
+      OccasionKind.whiteDays => Color(palette.dark ? 0xffe2e5ed : 0xff596579),
     };
   }
 
@@ -443,7 +444,11 @@ class _CalendarPageState extends State<CalendarPage>
   Widget build(BuildContext context) {
     final colors = VaktijaPalette.of(context);
     final events = _occasions.occasions;
-    final listedEvents = [...events, ...?_occasions.hijri?.sacredMonths];
+    final listedEvents = [
+      ...events,
+      ...?_occasions.hijri?.sacredMonths,
+      ...?_occasions.hijri?.whiteDays,
+    ];
     final selectedEvents = listedEvents
         .where((event) => event.contains(_selected))
         .toList();
@@ -452,6 +457,12 @@ class _CalendarPageState extends State<CalendarPage>
         final active = (_ongoing(a) ? 0 : 1).compareTo(_ongoing(b) ? 0 : 1);
         return active != 0 ? active : a.start.compareTo(b.start);
       });
+    final nextWhiteDays = upcoming
+        .where((event) => event.kind == OccasionKind.whiteDays)
+        .firstOrNull;
+    upcoming.removeWhere(
+      (event) => event.kind == OccasionKind.whiteDays && event != nextWhiteDays,
+    );
     return LayoutBuilder(
       builder: (context, bounds) {
         final gutter = math.max(12.0, (bounds.maxWidth - 700) / 2);
@@ -478,7 +489,7 @@ class _CalendarPageState extends State<CalendarPage>
                       ),
                     ),
                     const SizedBox(height: 20),
-                    _calendar(events),
+                    _calendar(listedEvents),
                     const SizedBox(height: 20),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -664,8 +675,7 @@ class _CalendarPageState extends State<CalendarPage>
     );
   }
 
-  Widget _calendar(List<Occasion> events) {
-    final markedEvents = [...events, ...?_occasions.hijri?.sacredMonths];
+  Widget _calendar(List<Occasion> markedEvents) {
     final colors = VaktijaPalette.of(context);
     final todaySelected = _selected == _today;
     final hijri =
@@ -1017,6 +1027,9 @@ class _CalendarPageState extends State<CalendarPage>
   }) {
     final colors = VaktijaPalette.of(context);
     final color = _color(event.kind);
+    final title = event.kind == OccasionKind.sacredMonths
+        ? _copy('Sveti mjesec', 'Sacred month')
+        : event.title(widget.labels.bosnian);
     return Semantics(
       selected: highlighted,
       child: Container(
@@ -1042,10 +1055,11 @@ class _CalendarPageState extends State<CalendarPage>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    event.kind == OccasionKind.sacredMonths
-                        ? '${_copy('Sveti mjesec', 'Sacred month')} · '
+                    event.kind == OccasionKind.sacredMonths ||
+                            event.kind == OccasionKind.whiteDays
+                        ? '$title · '
                               '${_occasions.hijri!.monthName(event.start, widget.labels.bosnian)}'
-                        : event.title(widget.labels.bosnian),
+                        : title,
                     style: TextStyle(
                       color: colors.text,
                       fontSize: 15,
@@ -1074,6 +1088,28 @@ class _CalendarPageState extends State<CalendarPage>
                             _copy(
                               'Najvrjedniji post nakon ramazana je post u muharremu.',
                               'The most virtuous fast after Ramadan is the fast in Muharram.',
+                            ),
+                        ].join(' '),
+                        style: TextStyle(
+                          color: colors.secondary,
+                          fontSize: 12,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  if (upcoming && event.kind == OccasionKind.whiteDays)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        [
+                          _copy(
+                            'Bijeli dani su 13., 14. i 15. dan svakog hidžretskog mjeseca. Post tih dana je preporučen i potvrđen hadisima.',
+                            'The White Days are the 13th, 14th and 15th of each Hijri month. Fasting on these days is recommended and supported by hadith.',
+                          ),
+                          if (_occasions.hijri!.monthNumber(event.start) == 12)
+                            _copy(
+                              'U zul-hidždžetu prikazani su samo 14. i 15. dan, jer je 13. dan jedan od dana tešrika, kada se ne posti.',
+                              'In Dhul-Hijjah, only the 14th and 15th are shown because the 13th is a day of Tashreeq, when fasting is prohibited.',
                             ),
                         ].join(' '),
                         style: TextStyle(
@@ -1155,6 +1191,23 @@ class _CalendarPageState extends State<CalendarPage>
                         (
                           _copy('Muslim 1163', 'Muslim 1163'),
                           'https://sunnah.com/muslim:1163',
+                        ),
+                    ]),
+                  if (upcoming && event.kind == OccasionKind.whiteDays)
+                    _occasionSources([
+                      (
+                        'Islam.ba',
+                        'https://www.islam.ba/pitanja-i-odgovori/post-i-ramazan/nagrada-za-post-bijelih-dana',
+                      ),
+                      if (_occasions.hijri!.monthNumber(event.start) == 9)
+                        (
+                          _copy('Ramazanski post', 'Ramadan fasting'),
+                          'https://www.islam.ba/teme/fikh/kako-i-kada-je-propisan-post',
+                        ),
+                      if (_occasions.hijri!.monthNumber(event.start) == 12)
+                        (
+                          'Dar al-Ifta',
+                          'https://www.dar-alifta.org/en/fatwa/details/917/fasting-on-the-days-of-tashreeq',
                         ),
                     ]),
                   if (upcoming && event.kind == OccasionKind.ashura)

@@ -105,7 +105,7 @@ export class CalendarPage {
   protected readonly upcoming = computed(() => {
     const horizon = new Date(this.today());
     horizon.setUTCFullYear(horizon.getUTCFullYear() + 1);
-    return this.calendar
+    const events = this.calendar
       .events()
       .filter(
         (event) =>
@@ -114,6 +114,8 @@ export class CalendarPage {
             (event.kind === 'qadr' && event.start + DAY === this.today() && this.beforeFajr())),
       )
       .sort((a, b) => Number(this.ongoing(b)) - Number(this.ongoing(a)) || a.start - b.start);
+    const nextWhiteDays = events.find((event) => event.kind === 'whiteDays');
+    return events.filter((event) => event.kind !== 'whiteDays' || event === nextWhiteDays);
   });
   protected readonly hijriSubtitle = computed(() => {
     const calendar = this.calendar.hijri();
@@ -213,6 +215,8 @@ export class CalendarPage {
       );
     if (event.kind === 'sacredMonths')
       return `${this.copy('Sveti mjesec', 'Sacred month')} · ${this.hijriMonthName(event)}`;
+    if (event.kind === 'whiteDays')
+      return `${this.kindTitle(event.kind)} · ${this.hijriMonthName(event)}`;
     return this.kindTitle(event.kind);
   }
   private hijriMonthName(event: Occasion): string {
@@ -342,6 +346,19 @@ export class CalendarPage {
 
   protected description(event: Occasion): string {
     switch (event.kind) {
+      case 'whiteDays':
+        return (
+          this.copy(
+            'Bijeli dani su 13., 14. i 15. dan svakog hidžretskog mjeseca. Post tih dana je preporučen i potvrđen hadisima.',
+            'The White Days are the 13th, 14th and 15th of each Hijri month. Fasting on these days is recommended and supported by hadith.',
+          ) +
+          (hijriMonth(this.calendar.hijri(), event.start)?.[2] === 12
+            ? this.copy(
+                ' U zul-hidždžetu prikazani su samo 14. i 15. dan, jer je 13. dan jedan od dana tešrika, kada se ne posti.',
+                ' In Dhul-Hijjah, only the 14th and 15th are shown because the 13th is a day of Tashreeq, when fasting is prohibited.',
+              )
+            : '')
+        );
       case 'sacredMonths':
         return (
           this.copy(
@@ -376,6 +393,29 @@ export class CalendarPage {
   }
   protected sources(event: Occasion): { title: string; url: string }[] {
     switch (event.kind) {
+      case 'whiteDays':
+        return [
+          {
+            title: 'Islam.ba',
+            url: 'https://www.islam.ba/pitanja-i-odgovori/post-i-ramazan/nagrada-za-post-bijelih-dana',
+          },
+          ...(hijriMonth(this.calendar.hijri(), event.start)?.[2] === 9
+            ? [
+                {
+                  title: this.copy('Ramazanski post', 'Ramadan fasting'),
+                  url: 'https://www.islam.ba/teme/fikh/kako-i-kada-je-propisan-post',
+                },
+              ]
+            : []),
+          ...(hijriMonth(this.calendar.hijri(), event.start)?.[2] === 12
+            ? [
+                {
+                  title: 'Dar al-Ifta',
+                  url: 'https://www.dar-alifta.org/en/fatwa/details/917/fasting-on-the-days-of-tashreeq',
+                },
+              ]
+            : []),
+        ];
       case 'sacredMonths':
         return [
           { title: this.copy('Et-Tevba, 36.', 'At-Tawbah 36'), url: 'https://quran.com/9/36' },

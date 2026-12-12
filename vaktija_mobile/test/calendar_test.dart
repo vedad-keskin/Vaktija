@@ -27,6 +27,68 @@ void main() {
   });
 
   test(
+    'white days include Ramadan and omit the prohibited day of Dhul-Hijjah',
+    () async {
+      final calendar = HijriCalendar.parse(
+        jsonDecode(await rootBundle.loadString('assets/calendar/hijri.json')),
+      );
+      final ranges = calendar.whiteDays;
+      for (final (start, end) in [
+        ('2026-12-22', '2026-12-24'),
+        ('2027-01-21', '2027-01-23'),
+        ('2027-02-20', '2027-02-22'),
+        ('2027-03-21', '2027-03-23'),
+        ('2027-04-20', '2027-04-22'),
+        ('2027-05-20', '2027-05-21'),
+        ('2028-01-10', '2028-01-12'),
+      ]) {
+        final range = ranges.singleWhere(
+          (event) => dayKey(event.start) == start,
+        );
+        expect(dayKey(range.end!), end);
+        expect(range.contains(DateTime.parse(end)), isTrue);
+        expect(
+          range.contains(range.end!.add(const Duration(days: 1))),
+          isFalse,
+        );
+      }
+      expect(
+        ranges.any((event) => event.contains(DateTime.utc(2027, 5, 19))),
+        isFalse,
+      );
+      expect(ranges.length, calendar.months.length);
+      expect(ranges.map((event) => event.id).toSet().length, ranges.length);
+      expect(
+        ranges.every(
+          (event) =>
+              !event.start.isBefore(calendar.months.first.$1) &&
+              event.end!.isBefore(calendar.end),
+        ),
+        isTrue,
+      );
+
+      final crossing = HijriCalendar.parse({
+        'months': [
+          ['2027-12-19', 1449, 6],
+          ['2028-01-17', 1449, 7],
+          ['2028-02-16', 1449, 8],
+        ],
+        'end': '2028-03-16',
+      });
+      expect(
+        crossing.whiteDays.map(
+          (event) => [dayKey(event.start), dayKey(event.end!)],
+        ),
+        [
+          ['2027-12-31', '2028-01-02'],
+          ['2028-01-29', '2028-01-31'],
+          ['2028-02-28', '2028-03-01'],
+        ],
+      );
+    },
+  );
+
+  test(
     'occasion widget exposes separate month/night choices with offline dates',
     () async {
       final repository = OccasionRepository(
@@ -228,7 +290,11 @@ void main() {
       expect(
         events.map((event) => event.kind).toSet(),
         OccasionKind.values
-            .where((kind) => kind != OccasionKind.sacredMonths)
+            .where(
+              (kind) =>
+                  kind != OccasionKind.sacredMonths &&
+                  kind != OccasionKind.whiteDays,
+            )
             .toSet(),
       );
       expect(events.length, 10);
@@ -427,10 +493,11 @@ void main() {
             );
           },
         );
+        var now = DateTime.utc(2027, 3, 5, 12);
         final prayers = PrayerRepository(
           catalog,
           preferences,
-          clock: () => DateTime.utc(2027, 3, 5, 12),
+          clock: () => now,
         );
         final labels = catalog.labels(bs);
         final palette = VaktijaPalette(bs);
@@ -1161,6 +1228,149 @@ void main() {
         expect(
           find.byKey(const ValueKey('calendar.ramadan.dayBefore')),
           findsOneWidget,
+        );
+        final whiteLegend = find.byKey(
+          const ValueKey('calendar-legend.whiteDays'),
+        );
+        expect(
+          find.descendant(
+            of: whiteLegend,
+            matching: find.text(bs ? 'Bijeli dani' : 'White Days'),
+          ),
+          findsOneWidget,
+        );
+        Finder whiteUpcoming() => find.byWidgetPredicate(
+          (widget) =>
+              widget is InkWell &&
+              widget.key is ValueKey<String> &&
+              (widget.key! as ValueKey<String>).value.startsWith(
+                'upcoming.whiteDays.',
+              ),
+        );
+        expect(whiteUpcoming(), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('upcoming.whiteDays.2027-03-21')),
+          findsOneWidget,
+        );
+        await tester.ensureVisible(whiteLegend);
+        await tester.pumpAndSettle();
+        await tester.tap(whiteLegend);
+        await tester.pumpAndSettle();
+        final whiteDay = find.byKey(
+          const ValueKey('occasion.whiteDays.2027-03-21.day'),
+        );
+        expect(
+          find.descendant(
+            of: whiteDay,
+            matching: find.text(
+              bs ? 'Bijeli dani · Ševval' : 'White Days · Shawwal',
+            ),
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const ValueKey('calendar-day.2027-03-24')));
+        await tester.pumpAndSettle();
+        expect(whiteDay, findsNothing);
+
+        now = DateTime.utc(2027, 4, 21, 12);
+        await tester.pump(const Duration(minutes: 1));
+        await tester.pumpAndSettle();
+        expect(whiteUpcoming(), findsOneWidget);
+        final april = find.byKey(
+          const ValueKey('upcoming.whiteDays.2027-04-20'),
+        );
+        expect(april, findsOneWidget);
+        expect(
+          find.descendant(
+            of: april,
+            matching: find.text(bs ? 'U toku' : 'Ongoing'),
+          ),
+          findsOneWidget,
+        );
+        await tester.ensureVisible(april);
+        await tester.pumpAndSettle();
+        await tester.tap(april);
+        await tester.pumpAndSettle();
+        final overlap = find.byKey(const ValueKey('calendar-day.2027-04-20'));
+        expect(
+          tester
+              .widgetList<Container>(
+                find.descendant(of: overlap, matching: find.byType(Container)),
+              )
+              .length,
+          2,
+        );
+        final whiteSemantics = tester.ensureSemantics();
+        expect(
+          tester.getSemantics(overlap).label,
+          contains(bs ? 'Bijeli dani' : 'White Days'),
+        );
+        whiteSemantics.dispose();
+        now = DateTime.utc(2027, 4, 23, 12);
+        await tester.pump(const Duration(minutes: 1));
+        await tester.pumpAndSettle();
+        expect(whiteUpcoming(), findsOneWidget);
+        final hijjah = find.byKey(
+          const ValueKey('upcoming.whiteDays.2027-05-20'),
+        );
+        expect(hijjah, findsOneWidget);
+        expect(
+          find.descendant(
+            of: hijjah,
+            matching: find.textContaining(
+              bs ? 'dana tešrika' : 'day of Tashreeq',
+            ),
+          ),
+          findsOneWidget,
+        );
+
+        now = DateTime.utc(2027, 2, 21, 12);
+        await tester.pump(const Duration(minutes: 1));
+        await tester.pumpAndSettle();
+        final ramadanWhite = find.byKey(
+          const ValueKey('upcoming.whiteDays.2027-02-20'),
+        );
+        expect(whiteUpcoming(), findsOneWidget);
+        expect(
+          find.descendant(
+            of: ramadanWhite,
+            matching: find.textContaining(
+              bs
+                  ? 'Post tih dana je preporučen i potvrđen hadisima.'
+                  : 'Fasting on these days is recommended and supported by hadith.',
+            ),
+          ),
+          findsOneWidget,
+        );
+        await tester.ensureVisible(ramadanWhite);
+        await tester.pumpAndSettle();
+        await tester.tap(ramadanWhite);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('occasion.whiteDays.2027-02-20.day')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('occasion.ramadan.2027-02-08.day')),
+          findsOneWidget,
+        );
+        final ramadanDay = find.byKey(
+          const ValueKey('calendar-day.2027-02-20'),
+        );
+        expect(
+          tester
+              .widgetList<Container>(
+                find.descendant(
+                  of: ramadanDay,
+                  matching: find.byType(Container),
+                ),
+              )
+              .length,
+          2,
+        );
+        expect(
+          find.byKey(const ValueKey('calendar.whiteDays.dayBefore')),
+          findsNothing,
         );
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
