@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vaktija/app/app_shell.dart';
+import 'package:vaktija/app/play_update_card.dart';
 import 'package:vaktija/features/prayer_times/prayer_repository.dart';
 import 'package:vaktija/features/prayer_times/timetable.dart';
 
@@ -32,25 +35,62 @@ void main() {
     }))!;
     final calls = <String>[];
     var status = 'available';
+    var accepted = false;
     var failCheck = false;
     var failInstall = false;
+    var textScale = 1.0;
+    Completer<Map<String, Object?>>? delayedCheck;
     final messages = tester.binding.defaultBinaryMessenger;
     messages.setMockMethodCallHandler(channel, (call) async {
       calls.add(call.method);
       if (call.method == 'check') {
+        if (delayedCheck != null) return delayedCheck.future;
         if (failCheck) throw PlatformException(code: 'play_unavailable');
-        return status;
+        return {'status': status, 'downloaded': 0, 'total': 0};
       }
       if (call.method == 'complete' && failInstall) {
         throw PlatformException(code: 'install_failed');
       }
+      if (call.method == 'start') return accepted;
       return null;
     });
     addTearDown(() => messages.setMockMethodCallHandler(channel, null));
 
+    Future<void> settle() async {
+      // Download/installation indicators intentionally keep animating.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+    }
+
+    Future<void> notify(
+      String value, {
+      int downloaded = 0,
+      int total = 0,
+    }) async {
+      await messages.handlePlatformMessage(
+        channel.name,
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall('state', {
+            'status': value,
+            'downloaded': downloaded,
+            'total': total,
+          }),
+        ),
+        (_) {},
+      );
+      await settle();
+    }
+
     Future<void> open({bool ready = true}) async {
       await tester.pumpWidget(
         MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
           home: AppShell(
             repository: repository,
             onThemeChanged: (_) {},
@@ -58,7 +98,7 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await settle();
     }
 
     Future<void> resume() async {
@@ -72,13 +112,18 @@ void main() {
       ]) {
         tester.binding.handleAppLifecycleStateChanged(state);
       }
-      await tester.pumpAndSettle();
+      await settle();
     }
 
     await open(ready: false);
     expect(calls, isEmpty);
     await open();
     expect(calls, ['check', 'start']);
+    expect(
+      find.byType(PlayUpdateCard),
+      findsNothing,
+      reason: 'Consent was canceled',
+    );
     expect(repository.preferences.getInt('playUpdatePromptAt'), isNotNull);
     await resume(); // Dismissing Play's prompt must not immediately reopen it.
     expect(calls.where((method) => method == 'start'), hasLength(1));
@@ -92,55 +137,173 @@ void main() {
     status = 'downloading';
     await resume();
     expect(calls.where((method) => method == 'start'), hasLength(1));
+    expect(
+      tester
+          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+          .value,
+      isNull,
+    );
+    await notify('downloading', downloaded: 50, total: 100);
+    expect(find.text('50%'), findsOneWidget);
+    expect(
+      tester
+          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+          .value,
+      .5,
+    );
+    await tester.tap(find.byTooltip('Hide update'));
+    await settle();
+    await notify('downloading', downloaded: 60, total: 100);
+    expect(find.byType(PlayUpdateCard), findsNothing);
     status = 'available';
     await resume();
     expect(calls.where((method) => method == 'start'), hasLength(2));
-
-    await messages.handlePlatformMessage(
-      channel.name,
-      const StandardMethodCodec().encodeMethodCall(
-        const MethodCall('downloaded'),
-      ),
-      (_) {},
+    await repository.preferences.setInt('playUpdatePromptAt', 0);
+    accepted = true;
+    await resume();
+    expect(find.text('Downloading update…'), findsOneWidget);
+    status = 'failed';
+    await notify('failed');
+    expect(find.text('Download interrupted'), findsOneWidget);
+    final prompts = calls.where((method) => method == 'start').length;
+    await tester.tap(find.text('Try again'));
+    await settle();
+    expect(
+      calls.where((method) => method == 'start'),
+      hasLength(prompts + 1),
+      reason: 'Explicit retry must bypass the automatic prompt cooldown',
     );
-    await tester.pumpAndSettle();
-    expect(find.text('Update ready.'), findsOneWidget);
+    delayedCheck = Completer();
+    await resume();
+    await notify('downloaded');
+    delayedCheck.complete({'status': 'available'});
+    delayedCheck = null;
+    await settle();
+    expect(find.text('Update ready'), findsOneWidget);
+    await notify('downloading', downloaded: 99, total: 100);
+    expect(
+      find.text('Update ready'),
+      findsOneWidget,
+      reason: 'Ignore late progress',
+    );
     status = 'downloaded';
     await resume();
-    expect(find.byType(SnackBar), findsOneWidget);
+    expect(find.byType(PlayUpdateCard), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    for (final size in [const Size(320, 640), const Size(640, 320)]) {
+      tester.view.physicalSize = size;
+      textScale = 1.6;
+      await open();
+      expect(tester.takeException(), isNull, reason: 'Card in shell at $size');
+      await tester.ensureVisible(find.text('Restart'));
+      await settle();
+      expect(find.text('Restart').hitTestable(), findsOneWidget);
+    }
+    tester.view.physicalSize = const Size(384, 832);
+    textScale = 1;
+    await open();
     failInstall = true;
     await tester.tap(find.text('Restart'));
-    await tester.pumpAndSettle();
+    await settle();
     expect(calls.last, 'complete');
-    expect(
-      find.text('Could not install the update. Try again.'),
-      findsOneWidget,
-    );
+    expect(find.text('Could not install update'), findsOneWidget);
     failInstall = false;
     await tester.tap(find.text('Restart'));
-    await tester.pumpAndSettle();
+    await settle();
     expect(calls.where((method) => method == 'complete'), hasLength(2));
-
+    expect(find.text('Installing update…'), findsOneWidget);
+    await notify('failed');
+    expect(find.text('Could not install update'), findsOneWidget);
+    await tester.tap(find.text('Restart'));
+    await settle();
+    expect(calls.where((method) => method == 'complete'), hasLength(3));
     await tester.pumpWidget(const SizedBox.shrink());
     await repository.preferences.setString('language', 'bs');
     await open();
-    expect(find.text('Ažuriranje je spremno.'), findsOneWidget);
+    expect(find.text('Ažuriranje je spremno'), findsOneWidget);
     expect(find.text('Ponovo pokreni'), findsOneWidget);
-    await tester.tap(find.byTooltip('Close'));
-    await tester.pumpAndSettle();
-    expect(find.byType(SnackBar), findsNothing);
+    await tester.tap(find.text('Kasnije'));
+    await settle();
+    expect(find.byType(PlayUpdateCard), findsNothing);
     await resume();
-    expect(find.text('Ažuriranje je spremno.'), findsOneWidget);
+    expect(
+      find.byType(PlayUpdateCard),
+      findsNothing,
+      reason: 'Later survives resume',
+    );
     await tester.pumpWidget(const SizedBox.shrink());
     failCheck = true;
     await open();
-    expect(find.byType(SnackBar), findsNothing);
+    expect(find.byType(PlayUpdateCard), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     calls.clear();
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     await open();
     expect(calls, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('update card fits large text in both themes and languages', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    for (final brightness in Brightness.values) {
+      for (final bosnian in [false, true]) {
+        for (final stage in PlayUpdateStage.values) {
+          var actions = 0;
+          var dismissals = 0;
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeData(brightness: brightness),
+              home: MediaQuery(
+                data: const MediaQueryData(textScaler: TextScaler.linear(1.8)),
+                child: Scaffold(
+                  body: SingleChildScrollView(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: PlayUpdateCard(
+                        stage: stage,
+                        bosnian: bosnian,
+                        progress: .5,
+                        onAction: () => actions++,
+                        onDismiss: () => dismissals++,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: '$brightness/$bosnian/$stage',
+          );
+          if (stage != PlayUpdateStage.downloading &&
+              stage != PlayUpdateStage.installing) {
+            final action = find.text(
+              stage == PlayUpdateStage.downloadFailed
+                  ? (bosnian ? 'Pokušaj ponovo' : 'Try again')
+                  : (bosnian ? 'Ponovo pokreni' : 'Restart'),
+            );
+            await tester.ensureVisible(action);
+            await tester.pump();
+            await tester.tap(action);
+            expect(actions, 1);
+            final later = find.text(bosnian ? 'Kasnije' : 'Later');
+            await tester.ensureVisible(later);
+            await tester.pump();
+            await tester.tap(later);
+            expect(dismissals, 1);
+          }
+        }
+      }
+    }
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

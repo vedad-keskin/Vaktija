@@ -155,6 +155,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        playUpdates?.activityResult(requestCode, resultCode)
         if (requestCode == WIDGET_SETTINGS_REQUEST) {
             val reply = widgetSettingsReply
             widgetSettingsReply = null

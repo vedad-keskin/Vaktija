@@ -21,6 +21,7 @@ import '../features/widgets/widgets_page.dart';
 import 'mobile_header.dart';
 import '../features/prayer_times/prayer_controls.dart';
 import 'method_choice.dart';
+import 'play_update_card.dart';
 import 'vaktija_palette.dart';
 
 enum _Overlay { none, menu, cities }
@@ -51,7 +52,10 @@ class _AppShellState extends State<AppShell>
   static const _updatePromptPreference = 'playUpdatePromptAt';
   bool _checkingUpdates = false;
   bool _installingUpdate = false;
-  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _updateBar;
+  PlayUpdateStage? _updateStage;
+  double? _updateProgress;
+  bool _updateHidden = false;
+  int _updateRevision = 0;
   late final _fullscreenTransition = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 520),
@@ -97,7 +101,10 @@ class _AppShellState extends State<AppShell>
     WidgetsBinding.instance.addObserver(this);
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       _updatesChannel.setMethodCallHandler((call) async {
-        if (call.method == 'downloaded') _showUpdateReady();
+        if (call.method == 'state') {
+          _updateRevision++;
+          _receiveUpdateState(call.arguments as Map<Object?, Object?>?);
+        }
       });
     }
     PrayerReminders.calendarTarget.addListener(_onCalendarNotification);
@@ -229,7 +236,7 @@ class _AppShellState extends State<AppShell>
       (WidgetsBinding.instance.lifecycleState == null ||
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed);
 
-  Future<void> _checkForUpdates() async {
+  Future<void> _checkForUpdates({bool userInitiated = false}) async {
     if (kIsWeb ||
         defaultTargetPlatform != TargetPlatform.android ||
         !_updatesVisible ||
@@ -238,71 +245,93 @@ class _AppShellState extends State<AppShell>
       return;
     }
     _checkingUpdates = true;
+    var starting = userInitiated;
     try {
-      final status = await _updatesChannel.invokeMethod<String>('check');
-      if (!_updatesVisible) return;
-      if (status == 'downloaded') {
-        _showUpdateReady();
-      } else if (status == 'available') {
+      final revision = _updateRevision;
+      final state = await _updatesChannel.invokeMapMethod<String, Object?>(
+        'check',
+      );
+      if (!_updatesVisible || revision != _updateRevision) return;
+      _receiveUpdateState(state);
+      final status = state?['status'];
+      if (status == 'available' ||
+          (userInitiated && (status == 'failed' || status == 'canceled'))) {
         final preferences = widget.repository.preferences;
         final now = DateTime.now().millisecondsSinceEpoch;
         final previous = preferences.getInt(_updatePromptPreference);
-        if (previous != null &&
+        if (!userInitiated &&
+            previous != null &&
             now - previous < const Duration(days: 1).inMilliseconds) {
           return;
         }
         // Save before opening Play so dismissal and process death keep the cooldown.
         await preferences.setInt(_updatePromptPreference, now);
-        if (_updatesVisible) await _updatesChannel.invokeMethod<void>('start');
+        if (!_updatesVisible) return;
+        starting = true;
+        final accepted = await _updatesChannel.invokeMethod<bool>('start');
+        if (!mounted) return;
+        if (accepted != true) {
+          _receiveUpdateState({'status': 'canceled'});
+        } else if (_updateStage == null ||
+            _updateStage == PlayUpdateStage.downloadFailed) {
+          _receiveUpdateState({'status': 'pending'});
+        }
       }
     } catch (error) {
       // Play may be unavailable offline, on debug builds, or on sideloaded installs.
       debugPrint('Could not check Google Play updates: $error');
+      if (starting) _receiveUpdateState({'status': 'failed'});
     } finally {
       _checkingUpdates = false;
     }
   }
 
-  void _showUpdateReady({bool failed = false}) {
-    if (!_updatesVisible || _updateBar != null) return;
-    final bar = ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        duration: const Duration(days: 1),
-        showCloseIcon: true,
-        content: Text(
-          failed
-              ? (_bosnian
-                    ? 'Ažuriranje nije uspjelo. Pokušajte ponovo.'
-                    : 'Could not install the update. Try again.')
-              : (_bosnian ? 'Ažuriranje je spremno.' : 'Update ready.'),
-        ),
-        action: SnackBarAction(
-          label: _bosnian ? 'Ponovo pokreni' : 'Restart',
-          onPressed: () {
-            _updateBar = null;
-            unawaited(_installUpdate());
-          },
-        ),
-      ),
-    );
-    _updateBar = bar;
-    unawaited(
-      bar.closed.then((_) {
-        if (identical(_updateBar, bar)) _updateBar = null;
-      }),
-    );
+  void _receiveUpdateState(Map<Object?, Object?>? state) {
+    if (!mounted) return;
+    final next = switch (state?['status']) {
+      'pending' || 'downloading' => PlayUpdateStage.downloading,
+      'downloaded' => PlayUpdateStage.ready,
+      'installing' => PlayUpdateStage.installing,
+      'failed' =>
+        _installingUpdate || _updateStage == PlayUpdateStage.installFailed
+            ? PlayUpdateStage.installFailed
+            : PlayUpdateStage.downloadFailed,
+      _ => null,
+    };
+    // A late progress callback must not replace a completed download.
+    if (next == PlayUpdateStage.downloading &&
+        (_updateStage == PlayUpdateStage.ready ||
+            _updateStage == PlayUpdateStage.installFailed)) {
+      return;
+    }
+    final total = state?['total'] as num? ?? 0;
+    final downloaded = state?['downloaded'] as num? ?? 0;
+    setState(() {
+      if (state?['status'] == 'failed' || state?['status'] == 'canceled') {
+        _installingUpdate = false;
+      }
+      if (next != _updateStage) _updateHidden = false;
+      _updateStage = next;
+      _updateProgress = total > 0 ? (downloaded / total).clamp(0.0, 1.0) : null;
+    });
   }
 
   Future<void> _installUpdate() async {
     if (_installingUpdate) return;
-    _installingUpdate = true;
+    setState(() {
+      _installingUpdate = true;
+      _updateStage = PlayUpdateStage.installing;
+    });
     try {
       await _updatesChannel.invokeMethod<void>('complete');
     } catch (error) {
       debugPrint('Could not install Google Play update: $error');
-      _showUpdateReady(failed: true);
-    } finally {
-      _installingUpdate = false;
+      if (mounted) {
+        setState(() {
+          _installingUpdate = false;
+          _updateStage = PlayUpdateStage.installFailed;
+        });
+      }
     }
   }
 
@@ -499,6 +528,11 @@ class _AppShellState extends State<AppShell>
     final labels = _catalog.labels(_bosnian);
     final preferences = widget.repository.preferences;
     final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    final showUpdate =
+        widget.startupComplete &&
+        _updateStage != null &&
+        !_updateHidden &&
+        keyboardInset == 0;
     final safeInsets = MediaQuery.viewPaddingOf(context);
     final padding = MediaQuery.paddingOf(context);
 
@@ -587,6 +621,40 @@ class _AppShellState extends State<AppShell>
           )
         : mobileHeader;
 
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    final updateCard = showUpdate
+        ? ColoredBox(
+            color: colors.surface,
+            child: SafeArea(
+              top: false,
+              minimum: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              child: Align(
+                heightFactor: 1,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: 560,
+                    maxHeight: MediaQuery.sizeOf(context).height * .45,
+                  ),
+                  child: SingleChildScrollView(
+                    child: PlayUpdateCard(
+                      stage: _updateStage!,
+                      bosnian: _bosnian,
+                      progress: _updateProgress,
+                      onDismiss: () => setState(() => _updateHidden = true),
+                      onAction: () => unawaited(
+                        _updateStage == PlayUpdateStage.downloadFailed
+                            ? _checkForUpdates(userInitiated: true)
+                            : _installUpdate(),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          )
+        : null;
+
     return PopScope<Object?>(
       canPop:
           (!widget.startupComplete || !_fullscreen) &&
@@ -617,9 +685,15 @@ class _AppShellState extends State<AppShell>
           // The city popup accounts for the keyboard without resizing the header.
           resizeToAvoidBottomInset: reading,
           backgroundColor: const Color(0xff041e1b),
+          // Leave the fixed header its space on short landscape screens.
+          bottomNavigationBar: landscape ? null : updateCard,
+          bottomSheet: landscape ? updateCard : null,
           body: TweenAnimationBuilder<EdgeInsets>(
             tween: EdgeInsetsTween(
-              end: EdgeInsets.only(top: padding.top, bottom: padding.bottom),
+              end: EdgeInsets.only(
+                top: padding.top,
+                bottom: showUpdate && !landscape ? 0 : padding.bottom,
+              ),
             ),
             duration: MediaQuery.disableAnimationsOf(context)
                 ? Duration.zero

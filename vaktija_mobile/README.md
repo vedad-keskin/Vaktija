@@ -15,8 +15,11 @@ Run `flutter analyze` and `flutter test` from this directory to check the app.
 Android checks Google Play for flexible in-app updates after startup and on
 resume, once a prayer method is selected. Play's native consent prompt appears
 at most once every 24 hours; downloads run in the background. A dismissible
-English/Bosnian restart bar appears when the update is ready, including after
-reopening the app. Play errors do not block the timetable; iOS skips this flow.
+English/Bosnian card shows real download progress, then offers Restart and Later.
+Later hides the ready card until the next app launch. Reopening recovers pending
+downloads; download and installation failures offer retry in the same card.
+Google Play installs and restarts only after Restart is tapped. The timetable
+stays usable; iOS skips this flow.
 Test the native flow through [Google Play internal app sharing](https://developer.android.com/guide/playcore/in-app-updates/test):
 install a build containing this feature, upload one with a higher version code,
 open its sharing link without installing it, then reopen the installed app.
