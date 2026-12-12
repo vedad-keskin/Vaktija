@@ -1196,14 +1196,9 @@ class _CalendarPageState extends State<CalendarPage>
                   if (upcoming && event.kind == OccasionKind.whiteDays)
                     _occasionSources([
                       (
-                        'Islam.ba',
-                        'https://www.islam.ba/pitanja-i-odgovori/post-i-ramazan/nagrada-za-post-bijelih-dana',
+                        _copy('Tirmizi 761', 'Tirmidhi 761'),
+                        'https://sunnah.com/tirmidhi:761',
                       ),
-                      if (_occasions.hijri!.monthNumber(event.start) == 9)
-                        (
-                          _copy('Ramazanski post', 'Ramadan fasting'),
-                          'https://www.islam.ba/teme/fikh/kako-i-kada-je-propisan-post',
-                        ),
                       if (_occasions.hijri!.monthNumber(event.start) == 12)
                         (
                           'Dar al-Ifta',

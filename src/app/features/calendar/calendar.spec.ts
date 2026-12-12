@@ -312,6 +312,10 @@ it.each(['bs', 'en'])(
       language === 'bs' ? 'Bijeli dani' : 'White Days',
     );
     expect(upcoming()).toHaveLength(1);
+    expect(
+      upcoming()[0].querySelector('a[href="https://sunnah.com/tirmidhi:761"]')?.textContent,
+    ).toContain(language === 'bs' ? 'Tirmizi 761' : 'Tirmidhi 761');
+    expect(upcoming()[0].querySelector('a[href*="islam.ba"]')).toBeNull();
     expect(upcoming()[0].querySelector('.occasion-status')?.textContent).toContain(
       language === 'bs' ? 'U toku' : 'Ongoing',
     );

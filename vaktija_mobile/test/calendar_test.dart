@@ -1159,8 +1159,8 @@ void main() {
           find.descendant(of: arafah, matching: find.text('Muslim 1162')),
           findsOneWidget,
         );
-        expect(find.textContaining('Tirmizi'), findsNothing);
-        expect(find.textContaining('Tirmidhi'), findsNothing);
+        expect(find.text('Tirmizi 761'), bs ? findsOneWidget : findsNothing);
+        expect(find.text('Tirmidhi 761'), bs ? findsNothing : findsOneWidget);
         expect(
           find.descendant(
             of: find.byKey(const ValueKey('calendar-grid')),

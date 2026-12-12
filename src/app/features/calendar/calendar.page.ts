@@ -396,17 +396,9 @@ export class CalendarPage {
       case 'whiteDays':
         return [
           {
-            title: 'Islam.ba',
-            url: 'https://www.islam.ba/pitanja-i-odgovori/post-i-ramazan/nagrada-za-post-bijelih-dana',
+            title: this.copy('Tirmizi 761', 'Tirmidhi 761'),
+            url: 'https://sunnah.com/tirmidhi:761',
           },
-          ...(hijriMonth(this.calendar.hijri(), event.start)?.[2] === 9
-            ? [
-                {
-                  title: this.copy('Ramazanski post', 'Ramadan fasting'),
-                  url: 'https://www.islam.ba/teme/fikh/kako-i-kada-je-propisan-post',
-                },
-              ]
-            : []),
           ...(hijriMonth(this.calendar.hijri(), event.start)?.[2] === 12
             ? [
                 {
