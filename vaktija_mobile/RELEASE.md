@@ -26,14 +26,24 @@ flutter build appbundle --release
 
 Confirm that the successful build produced a fresh, nonempty `build/app/outputs/bundle/release/app-release.aab`. Verify the signature with `jarsigner -verify` and check that it reports `jar verified`. Save a copy as `vaktija-X.Y.Z-N.aab` in the same directory.
 
+After saving the versioned bundle, open its output directory in Windows File Explorer. From `vaktija_mobile`, run:
+
+```powershell
+Invoke-Item -LiteralPath 'build/app/outputs/bundle/release'
+```
+
 ## Write the release notes
 
-Give the release a one- or two-word name based on the main change. Use `Fixes` for a fixes-only release. Describe user-visible changes, with the main change first and one bullet per change.
+Name the release `<Main change> - X.Y.Z`, using the release version without the build code. Use the name supplied by the user; otherwise, choose a short name from the main change identified under **What changed** above. Examples: `Qibla compass - 1.2.3` or `Fixes - 1.2.3` for a fixes-only release. Describe user-visible changes, with the main change first and one bullet per change.
 
-Use the tags and order from the supplied Play Console template. Use English for `en-US` and repeat the same Bosnian wording in `hr`, `sr`, and `bs` whenever those tags appear. Default to the three tags below.
+Use the tags and order from the supplied Play Console template. In `en-US`, include Bosnian first under `Bosanski:`, followed by English under `English:`, so users receiving the English fallback can read both. Repeat the same Bosnian wording alone in `hr` and `sr`. Only include tags available in the Play Console template; do not add `bs` unless it is offered. Keep each language block within 500 Unicode characters, including headings, spaces, and line breaks; the combined Bosnian and English text in `en-US` shares that limit. Default to the three tags below.
 
 ```text
 <en-US>
+Bosanski:
+- Glavna promjena na bosanskom.
+
+English:
 - Main change in English.
 </en-US>
 <hr>
