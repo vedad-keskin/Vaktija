@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
@@ -23,6 +24,217 @@ import 'package:vaktija/features/prayer_times/timetable.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('home reminder pills confirm saved changes only', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 780);
+    addTearDown(tester.view.reset);
+    final repository = (await tester.runAsync(() async {
+      for (final file in ['vaktija-sans-400.ttf', 'vaktija-sans-600.ttf']) {
+        await (FontLoader(
+          'Vaktija Sans',
+        )..addFont(rootBundle.load('assets/fonts/$file'))).load();
+      }
+      // Android supplies Roboto; use bundled font metrics in widget tests.
+      await (FontLoader(
+        'Roboto',
+      )..addFont(rootBundle.load('assets/fonts/vaktija-sans-400.ttf'))).load();
+      SharedPreferences.setMockInitialValues({});
+      return PrayerRepository(
+        await PrayerCatalog.load(),
+        await SharedPreferences.getInstance(),
+        clock: () => DateTime.utc(2026, 12, 11, 12),
+      );
+    }))!;
+    final backend = _MemoryReminders(repository.preferences);
+    final controller = PrayerReminderController(
+      repository,
+      city: repository.catalog.city(77),
+      method: PrayerMethod.iz,
+      labels: repository.catalog.labels(true),
+      reminders: backend,
+    );
+    addTearDown(controller.dispose);
+    var active = true;
+    Future<void> show({
+      bool bosnian = true,
+      double scale = 1,
+      bool dark = false,
+    }) async {
+      controller.updateConfiguration(
+        controller.city,
+        controller.method,
+        repository.catalog.labels(bosnian),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            brightness: dark ? Brightness.dark : Brightness.light,
+            fontFamily: 'Vaktija Sans',
+          ),
+          home: Scaffold(
+            body: MediaQuery(
+              data: MediaQueryData(
+                size: const Size(360, 780),
+                textScaler: TextScaler.linear(scale),
+              ),
+              child: PrayerPage(
+                repository: repository,
+                city: controller.city,
+                method: controller.method,
+                labels: controller.labels,
+                reminderController: controller,
+                active: active,
+                onEnterFullscreen: () {},
+                onExitFullscreen: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    final pill = find.byKey(const ValueKey('home-reminder-confirmation'));
+    void toggle(PrayerKind kind, PrayerReminder reminder) => tester
+        .widget<PrayerTimetableView>(find.byType(PrayerTimetableView))
+        .onToggleReminder!(kind, reminder);
+    await show();
+    backend.saveGate = Completer<void>();
+    toggle(PrayerKind.asr, PrayerReminder.tenBefore);
+    await tester.pumpAndSettle();
+    expect(pill, findsNothing);
+    expect(controller.selection, contains('asr.10'));
+    expect(backend.enabled, isEmpty);
+    backend.saveGate!.complete();
+    await tester.pumpAndSettle();
+    backend.saveGate = null;
+    expect(
+      find.text('Podsjetnik za ikindiju 10 minuta prije uključen.'),
+      findsOneWidget,
+    );
+    final material = tester.widget<Material>(pill);
+    expect(material.color, const Color(0xff6c6c64));
+    expect(material.shape, isA<StadiumBorder>());
+    expect(tester.getSize(pill).width, lessThanOrEqualTo(288));
+    expect(tester.getSize(pill).height, inInclusiveRange(44, 60));
+    expect(tester.getBottomLeft(pill).dy, 780 - 88);
+
+    for (final bosnian in [true, false]) {
+      await show(bosnian: bosnian, scale: 2, dark: !bosnian);
+      for (final reminder in PrayerReminder.values) {
+        for (final enabled in [true, false]) {
+          // Start each check with the opposite selection.
+          if (controller.selection.contains(reminder.key(PrayerKind.asr)) ==
+              enabled) {
+            await controller.toggle(PrayerKind.asr, reminder);
+            await tester.pumpAndSettle();
+          }
+          toggle(PrayerKind.asr, reminder);
+          await tester.pumpAndSettle();
+          final timing = reminder == PrayerReminder.onTime
+              ? (bosnian ? 'u vrijeme namaza' : 'at prayer time')
+              : '${reminder.minutes} ${bosnian ? 'minuta prije' : 'minutes before'}';
+          final message = bosnian
+              ? 'Podsjetnik za ikindiju $timing ${enabled ? 'uključen' : 'isključen'}.'
+              : 'Reminder for Asr $timing turned ${enabled ? 'on' : 'off'}.';
+          expect(find.text(message), findsOneWidget);
+          expect(pill, findsOneWidget);
+          expect(
+            tester.widget<Material>(pill).color,
+            bosnian ? const Color(0xff6c6c64) : const Color(0xff1d2c29),
+          );
+          expect(tester.takeException(), isNull);
+        }
+      }
+    }
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(pill, findsNothing);
+
+    await show();
+    for (final (kind, name, timing) in [
+      (PrayerKind.fajr, 'sabah', 'u vrijeme namaza'),
+      (PrayerKind.sunrise, 'izlazak sunca', 'u zakazano vrijeme'),
+      (PrayerKind.dhuhr, 'džumu', 'u vrijeme namaza'),
+      (PrayerKind.maghrib, 'akšam', 'u vrijeme namaza'),
+      (PrayerKind.isha, 'jaciju', 'u vrijeme namaza'),
+      (PrayerKind.midnight, 'polovinu noći', 'u zakazano vrijeme'),
+      (PrayerKind.lastthird, 'zadnju trećinu noći', 'u zakazano vrijeme'),
+    ]) {
+      toggle(kind, PrayerReminder.onTime);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Podsjetnik za $name $timing uključen.'),
+        findsOneWidget,
+      );
+      expect(pill, findsOneWidget);
+    }
+
+    // Rapid taps during a save report only the final saved choice.
+    backend.saveGate = Completer<void>();
+    toggle(PrayerKind.asr, PrayerReminder.tenBefore);
+    await tester.pumpAndSettle();
+    toggle(PrayerKind.asr, PrayerReminder.tenBefore);
+    await tester.pumpAndSettle();
+    expect(pill, findsNothing);
+    backend.saveGate!.complete();
+    await tester.pumpAndSettle();
+    backend.saveGate = null;
+    expect(
+      find.text('Podsjetnik za ikindiju 10 minuta prije isključen.'),
+      findsOneWidget,
+    );
+
+    backend.failNextSave = true;
+    toggle(PrayerKind.asr, PrayerReminder.tenBefore);
+    await tester.pumpAndSettle();
+    expect(pill, findsNothing);
+    expect(controller.selection, isNot(contains('asr.10')));
+    expect(find.text('Nije moguće sačuvati obavijest.'), findsOneWidget);
+
+    for (final permission in [
+      ReminderPermission.notifications,
+      ReminderPermission.exactAlarms,
+    ]) {
+      backend.permission = permission;
+      await controller.checkStatus();
+      toggle(PrayerKind.asr, PrayerReminder.tenBefore);
+      await tester.pumpAndSettle();
+      expect(pill, findsNothing);
+      expect(find.byType(SnackBar), findsOneWidget);
+      ScaffoldMessenger.of(
+        tester.element(find.byType(PrayerPage)),
+      ).removeCurrentSnackBar();
+    }
+    backend.permission = ReminderPermission.granted;
+    await controller.checkStatus();
+
+    // The real countdown bells use the same confirmation path.
+    await tester.tap(find.byTooltip('10 min prije'));
+    await tester.pumpAndSettle();
+    expect(pill, findsOneWidget);
+    final view = tester.widget<PrayerTimetableView>(
+      find.byType(PrayerTimetableView),
+    );
+    view.onToggleRemindersPaused!();
+    await tester.pumpAndSettle();
+    expect(pill, findsNothing);
+
+    backend.saveGate = Completer<void>();
+    toggle(PrayerKind.asr, PrayerReminder.tenBefore);
+    await tester.pumpAndSettle();
+    active = false;
+    await show();
+    backend.saveGate!.complete();
+    await tester.pumpAndSettle();
+    expect(pill, findsNothing);
+    active = true;
+    await show();
+    expect(pill, findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'notification options appear only in enabled Settings and retain choices',
@@ -789,6 +1001,9 @@ void main() {
 
 class _MemoryReminders extends PrayerReminders {
   _MemoryReminders(super.preferences);
+  Completer<void>? saveGate;
+  bool failNextSave = false;
+  ReminderPermission permission = ReminderPermission.granted;
   bool _paused = false;
   bool soundOpened = false;
   bool failNextPause = false;
@@ -799,11 +1014,9 @@ class _MemoryReminders extends PrayerReminders {
   @override
   bool get paused => _paused;
   @override
-  Future<ReminderPermission> checkPermission() async =>
-      ReminderPermission.granted;
+  Future<ReminderPermission> checkPermission() async => permission;
   @override
-  Future<ReminderPermission> requestPermission() async =>
-      ReminderPermission.granted;
+  Future<ReminderPermission> requestPermission() async => permission;
   @override
   Future<void> saveOptions({required bool paused}) async {
     if (failNextPause) {
@@ -821,6 +1034,11 @@ class _MemoryReminders extends PrayerReminders {
     Set<String> selection, {
     bool refresh = false,
   }) async {
+    await saveGate?.future;
+    if (failNextSave) {
+      failNextSave = false;
+      throw StateError('Could not save reminder');
+    }
     enabled = {...selection};
   }
 

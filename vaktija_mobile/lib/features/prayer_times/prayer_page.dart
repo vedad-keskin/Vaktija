@@ -53,6 +53,10 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
   double _regularOffset = 0;
   Timer? _clock;
   String? _reminderError, _lastReminderError;
+  Timer? _confirmationTimer;
+  String? _reminderMessage;
+  ({String key, bool enabled, String message})? _pendingReminder;
+  int _reminderTap = 0;
   late final _reminderController =
       widget.reminderController ??
       PrayerReminderController(
@@ -73,6 +77,20 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
     }
     if (error == null && _lastReminderError != null) _reminderError = null;
     _lastReminderError = error;
+    final pending = _pendingReminder;
+    if (pending != null && !_reminderController.saving) {
+      _pendingReminder = null;
+      if (widget.active &&
+          error == null &&
+          _reminderController.selection.contains(pending.key) ==
+              pending.enabled) {
+        _reminderMessage = pending.message;
+        _confirmationTimer?.cancel();
+        _confirmationTimer = Timer(const Duration(seconds: 2), () {
+          if (mounted) setState(() => _reminderMessage = null);
+        });
+      }
+    }
     setState(() {});
   }
 
@@ -110,6 +128,12 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(PrayerPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!widget.active ||
+        widget.city != oldWidget.city ||
+        widget.method != oldWidget.method ||
+        widget.labels.bosnian != oldWidget.labels.bosnian) {
+      _clearReminderConfirmation();
+    }
     if (widget.fullscreen &&
         !oldWidget.fullscreen &&
         _regularScroll.hasClients) {
@@ -160,14 +184,65 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
   }
 
   void _toggleRemindersPaused() {
+    _clearReminderConfirmation();
     _reminderError = null;
     _reminderController.setPaused(!_reminderController.paused);
   }
 
+  void _clearReminderConfirmation() {
+    _reminderTap++;
+    _pendingReminder = null;
+    _confirmationTimer?.cancel();
+    _reminderMessage = null;
+  }
+
+  String _reminderConfirmation(
+    PrayerKind kind,
+    PrayerReminder reminder,
+    bool enabled,
+  ) {
+    final labels = widget.labels;
+    final atPrayerTime = kind != PrayerKind.sunrise && !kind.isNightMarker;
+    if (labels.bosnian) {
+      final name = switch (kind) {
+        PrayerKind.fajr => 'sabah',
+        PrayerKind.sunrise => 'izlazak sunca',
+        PrayerKind.dhuhr => _now.weekday == DateTime.friday ? 'džumu' : 'podne',
+        PrayerKind.asr => 'ikindiju',
+        PrayerKind.maghrib => 'akšam',
+        PrayerKind.isha => 'jaciju',
+        PrayerKind.midnight => 'polovinu noći',
+        PrayerKind.lastthird => 'zadnju trećinu noći',
+      };
+      final timing = reminder == PrayerReminder.onTime
+          ? (atPrayerTime ? 'u vrijeme namaza' : 'u zakazano vrijeme')
+          : '${reminder.minutes} minuta prije';
+      return 'Podsjetnik za $name $timing ${enabled ? 'uključen' : 'isključen'}.';
+    }
+    final name = labels.prayer(PrayerTime(kind, _now));
+    final timing = reminder == PrayerReminder.onTime
+        ? (atPrayerTime ? 'at prayer time' : 'at the scheduled time')
+        : '${reminder.minutes} minutes before';
+    return 'Reminder for $name $timing turned ${enabled ? 'on' : 'off'}.';
+  }
+
   Future<void> _toggleReminder(PrayerKind kind, PrayerReminder reminder) async {
+    setState(_clearReminderConfirmation);
+    final tap = _reminderTap;
+    final key = reminder.key(kind);
+    final enabled = !_reminderController.selection.contains(key);
     try {
       final permission = await _reminderController.toggle(kind, reminder);
-      if (!mounted || permission == ReminderPermission.granted) return;
+      if (!mounted || !widget.active || tap != _reminderTap) return;
+      if (permission == ReminderPermission.granted) {
+        _pendingReminder = (
+          key: key,
+          enabled: enabled,
+          message: _reminderConfirmation(kind, reminder, enabled),
+        );
+        _remindersChanged();
+        return;
+      }
       final notifications = permission == ReminderPermission.notifications;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -197,7 +272,9 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
         ),
       );
     } catch (_) {
-      if (mounted) _showReminderSaveError();
+      if (mounted && widget.active && tap == _reminderTap) {
+        _showReminderSaveError();
+      }
     }
   }
 
@@ -254,6 +331,7 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _clock?.cancel();
+    _confirmationTimer?.cancel();
     _reminderController.removeListener(_remindersChanged);
     if (widget.reminderController == null) _reminderController.dispose();
     _regularScroll.dispose();
@@ -338,20 +416,82 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
           ? widget.onExitFullscreen
           : widget.onEnterFullscreen,
     );
-    if (times.isNotEmpty || widget.fullscreen) return timetable;
+    if (times.isNotEmpty || widget.fullscreen) {
+      return _withReminderConfirmation(timetable);
+    }
 
     final motion = widget.fullscreenMotion ?? const AlwaysStoppedAnimation(0.0);
-    return AnimatedBuilder(
-      animation: motion,
-      child: timetable,
-      builder: (context, child) => motion.value == 0
-          ? SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(12, 14, 12, 32),
-              child: fallback,
-            )
-          : child!,
+    return _withReminderConfirmation(
+      AnimatedBuilder(
+        animation: motion,
+        child: timetable,
+        builder: (context, child) => motion.value == 0
+            ? SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(12, 14, 12, 32),
+                child: fallback,
+              )
+            : child!,
+      ),
     );
   }
+
+  Widget _withReminderConfirmation(Widget child) => Stack(
+    fit: StackFit.expand,
+    children: [
+      child,
+      Positioned(
+        left: 24,
+        right: 24,
+        bottom: 88,
+        child: IgnorePointer(
+          child: AnimatedSwitcher(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 150),
+            child: _reminderMessage == null
+                ? const SizedBox.shrink()
+                : Center(
+                    key: ValueKey(_reminderMessage),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Material(
+                        key: const ValueKey('home-reminder-confirmation'),
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? const Color(0xff1d2c29)
+                            : const Color(0xff6c6c64),
+                        shape: const StadiumBorder(),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            minHeight: 44,
+                            maxWidth: 288,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 20,
+                              vertical: 10,
+                            ),
+                            child: Text(
+                              _reminderMessage!,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                inherit: false,
+                                color: Color(0xfff5f5f5),
+                                fontFamily: 'Roboto',
+                                fontSize: 14,
+                                fontWeight: FontWeight.w400,
+                                height: 1.2,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+          ),
+        ),
+      ),
+    ],
+  );
 }
 
 class _PrayerStatus extends StatelessWidget {

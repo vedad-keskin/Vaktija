@@ -70,5 +70,6 @@ flutter {
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     implementation("com.google.android.gms:play-services-location:21.4.0")
+    implementation("com.google.android.play:app-update:2.1.0")
     implementation("androidx.work:work-runtime-ktx:2.11.2")
 }

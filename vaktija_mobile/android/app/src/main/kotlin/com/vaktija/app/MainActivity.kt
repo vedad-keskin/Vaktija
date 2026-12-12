@@ -24,6 +24,7 @@ class MainActivity : FlutterActivity() {
     private var launchReply: MethodChannel.Result? = null
     private var fullscreen = false
     private var qiblaDevice: QiblaDevice? = null
+    private var playUpdates: PlayUpdates? = null
     private var appChannel: MethodChannel? = null
     private var widgetsChannel: MethodChannel? = null
     private var widgetSettingsReply: MethodChannel.Result? = null
@@ -47,6 +48,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         qiblaDevice = QiblaDevice(this, flutterEngine.dartExecutor.binaryMessenger)
+        playUpdates = PlayUpdates(this, flutterEngine.dartExecutor.binaryMessenger)
         widgetsChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vaktija/widgets").apply {
             setMethodCallHandler { call, result ->
                 if (call.method == "customize") customizeWidget(call.arguments as? String, result)
@@ -119,6 +121,8 @@ class MainActivity : FlutterActivity() {
         widgetsChannel = null
         qiblaDevice?.close()
         qiblaDevice = null
+        playUpdates?.close()
+        playUpdates = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

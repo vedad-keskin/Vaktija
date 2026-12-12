@@ -47,6 +47,11 @@ class _AppShellState extends State<AppShell>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   static const _fullscreenChannel = MethodChannel('vaktija/fullscreen');
   static const _fullscreenPreference = 'fullscreen';
+  static const _updatesChannel = MethodChannel('vaktija/updates');
+  static const _updatePromptPreference = 'playUpdatePromptAt';
+  bool _checkingUpdates = false;
+  bool _installingUpdate = false;
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _updateBar;
   late final _fullscreenTransition = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 520),
@@ -90,6 +95,11 @@ class _AppShellState extends State<AppShell>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      _updatesChannel.setMethodCallHandler((call) async {
+        if (call.method == 'downloaded') _showUpdateReady();
+      });
+    }
     PrayerReminders.calendarTarget.addListener(_onCalendarNotification);
     if (PrayerWidgets.supported) {
       _widgetTaps = HomeWidget.widgetClicked.listen(_onWidgetTap);
@@ -172,6 +182,7 @@ class _AppShellState extends State<AppShell>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _consumeWidgetTap();
       _onCalendarNotification();
+      unawaited(_checkForUpdates());
       if (PrayerReminders.supported) {
         unawaited(
           PrayerReminders.initialize(_catalog.labels(_bosnian)).catchError((
@@ -188,6 +199,7 @@ class _AppShellState extends State<AppShell>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && widget.startupComplete) {
       _onCalendarNotification();
+      unawaited(_checkForUpdates());
       _syncWidgets();
       unawaited(_reminderController.checkStatus());
       _reminderController.updateConfiguration(
@@ -208,6 +220,90 @@ class _AppShellState extends State<AppShell>
       refresh: refreshReminders,
     );
     unawaited(_widgets.configure(_city, _method, labels, hour12: _hour12));
+  }
+
+  bool get _updatesVisible =>
+      mounted &&
+      widget.startupComplete &&
+      _method != null &&
+      (WidgetsBinding.instance.lifecycleState == null ||
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed);
+
+  Future<void> _checkForUpdates() async {
+    if (kIsWeb ||
+        defaultTargetPlatform != TargetPlatform.android ||
+        !_updatesVisible ||
+        _checkingUpdates ||
+        _installingUpdate) {
+      return;
+    }
+    _checkingUpdates = true;
+    try {
+      final status = await _updatesChannel.invokeMethod<String>('check');
+      if (!_updatesVisible) return;
+      if (status == 'downloaded') {
+        _showUpdateReady();
+      } else if (status == 'available') {
+        final preferences = widget.repository.preferences;
+        final now = DateTime.now().millisecondsSinceEpoch;
+        final previous = preferences.getInt(_updatePromptPreference);
+        if (previous != null &&
+            now - previous < const Duration(days: 1).inMilliseconds) {
+          return;
+        }
+        // Save before opening Play so dismissal and process death keep the cooldown.
+        await preferences.setInt(_updatePromptPreference, now);
+        if (_updatesVisible) await _updatesChannel.invokeMethod<void>('start');
+      }
+    } catch (error) {
+      // Play may be unavailable offline, on debug builds, or on sideloaded installs.
+      debugPrint('Could not check Google Play updates: $error');
+    } finally {
+      _checkingUpdates = false;
+    }
+  }
+
+  void _showUpdateReady({bool failed = false}) {
+    if (!_updatesVisible || _updateBar != null) return;
+    final bar = ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: const Duration(days: 1),
+        showCloseIcon: true,
+        content: Text(
+          failed
+              ? (_bosnian
+                    ? 'Ažuriranje nije uspjelo. Pokušajte ponovo.'
+                    : 'Could not install the update. Try again.')
+              : (_bosnian ? 'Ažuriranje je spremno.' : 'Update ready.'),
+        ),
+        action: SnackBarAction(
+          label: _bosnian ? 'Ponovo pokreni' : 'Restart',
+          onPressed: () {
+            _updateBar = null;
+            unawaited(_installUpdate());
+          },
+        ),
+      ),
+    );
+    _updateBar = bar;
+    unawaited(
+      bar.closed.then((_) {
+        if (identical(_updateBar, bar)) _updateBar = null;
+      }),
+    );
+  }
+
+  Future<void> _installUpdate() async {
+    if (_installingUpdate) return;
+    _installingUpdate = true;
+    try {
+      await _updatesChannel.invokeMethod<void>('complete');
+    } catch (error) {
+      debugPrint('Could not install Google Play update: $error');
+      _showUpdateReady(failed: true);
+    } finally {
+      _installingUpdate = false;
+    }
   }
 
   void _onCalendarNotification() {
@@ -258,6 +354,7 @@ class _AppShellState extends State<AppShell>
         syncWidgets: true,
       ),
     );
+    unawaited(_checkForUpdates());
   }
 
   Future<void> _persist(
@@ -376,6 +473,9 @@ class _AppShellState extends State<AppShell>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      _updatesChannel.setMethodCallHandler(null);
+    }
     PrayerReminders.calendarTarget.removeListener(_onCalendarNotification);
     _reminderController.dispose();
     unawaited(_widgetTaps?.cancel());

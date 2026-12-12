@@ -12,6 +12,15 @@ flutter run
 
 Run `flutter analyze` and `flutter test` from this directory to check the app.
 
+Android checks Google Play for flexible in-app updates after startup and on
+resume, once a prayer method is selected. Play's native consent prompt appears
+at most once every 24 hours; downloads run in the background. A dismissible
+English/Bosnian restart bar appears when the update is ready, including after
+reopening the app. Play errors do not block the timetable; iOS skips this flow.
+Test the native flow through [Google Play internal app sharing](https://developer.android.com/guide/playcore/in-app-updates/test):
+install a build containing this feature, upload one with a higher version code,
+open its sharing link without installing it, then reopen the installed app.
+
 `lib/app/` contains the app shell, header, and theme. `lib/features/prayer_times/`
 contains the timetable view, calculation, and data loading. The Android and iOS
 apps bundle the IZ timetable and calculate 14.6° times locally using a pinned
