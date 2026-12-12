@@ -58,13 +58,6 @@ class CalendarRemindersPanel extends StatelessWidget {
               'Day before at ${_clock(8)} · On date at ${_clock(0)} for all occasions except odd nights, when the reminder is sent at local Maghrib.',
             ),
           ),
-          const SizedBox(height: 4),
-          VaktijaFooterText(
-            _copy(
-              'Bijeli dani: jednom mjesečno, na početku perioda.',
-              'White Days: once per month, at the start of the period.',
-            ),
-          ),
         ],
       );
     },

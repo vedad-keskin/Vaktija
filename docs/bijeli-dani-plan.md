@@ -89,7 +89,7 @@ Both switches start off and are independent. Turning either on once applies it t
 
 1. In `occasions.dart`, append `CalendarTarget.whiteDays` at the end of the enum. It yields `calendar.whiteDays.dayBefore` and `calendar.whiteDays.onDate`. Appending preserves existing target indices and notification IDs; no preference migration is needed.
 2. In `calendar_reminders.dart`, add `calendar.hijri?.whiteDays` to the event list in `calendarAlarms`. Every monthly block maps to that same target; its start date keeps its alarm IDs distinct. Reuse `CalendarReminder.trigger` and the existing scheduling/cancellation code.
-3. The shared `CalendarRemindersPanel` already iterates over targets, so the new target adds one row in both the calendar and notification settings. Add a short localized note: `Bijeli dani: jednom mjesečno, na početku perioda.` / `White Days: once per month, at the start of the period.` Keep the existing two columns, bells, persistence, and error handling.
+3. The shared `CalendarRemindersPanel` already iterates over targets, so the new target adds one row in both the calendar and notification settings. Keep the existing two columns, bells, persistence, and error handling. No additional White Days footer label is shown.
 4. Extend the existing calendar reminder and calendar UI tests. Do not modify the native widget choices, widget payload, general automatic occasion sequence, or daily Sehur/Iftar reminders in this phase. The existing reminder scheduler already handles refresh and cancellation; no new service or background task is needed.
 
 **Acceptance checks**
