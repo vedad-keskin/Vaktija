@@ -19,7 +19,7 @@ class PlayUpdates(private val activity: Activity, messenger: BinaryMessenger) {
     private var startReply: MethodChannel.Result? = null
     private val listener = InstallStateUpdatedListener { state ->
         channel.invokeMethod("state", snapshot(
-            status(state.installStatus()), state.bytesDownloaded(), state.totalBytesToDownload(),
+            status(state.installStatus()), state.bytesDownloaded(), state.totalBytesToDownload(), update?.availableVersionCode(),
         ))
     }
 

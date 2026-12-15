@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'update_visuals.dart';
 
 import 'components/vaktija_button.dart';
 import 'components/vaktija_card.dart';
@@ -10,6 +11,7 @@ enum PlayUpdateStage {
   installing,
   downloadFailed,
   installFailed,
+  saveFailed,
 }
 
 class PlayUpdateCard extends StatelessWidget {
@@ -36,7 +38,8 @@ class PlayUpdateCard extends StatelessWidget {
     final installing = stage == PlayUpdateStage.installing;
     final failed =
         stage == PlayUpdateStage.downloadFailed ||
-        stage == PlayUpdateStage.installFailed;
+        stage == PlayUpdateStage.installFailed ||
+        stage == PlayUpdateStage.saveFailed;
     final title = switch (stage) {
       PlayUpdateStage.downloading => copy(
         'Preuzimanje ažuriranja…',
@@ -50,6 +53,10 @@ class PlayUpdateCard extends StatelessWidget {
       PlayUpdateStage.downloadFailed => copy(
         'Preuzimanje nije uspjelo',
         'Download interrupted',
+      ),
+      PlayUpdateStage.saveFailed => copy(
+        'Postavke nisu sačuvane',
+        'Could not save settings',
       ),
       PlayUpdateStage.installFailed => copy(
         'Ažuriranje nije uspjelo',
@@ -72,6 +79,10 @@ class PlayUpdateCard extends StatelessWidget {
       PlayUpdateStage.downloadFailed => copy(
         'Provjerite vezu i pokušajte ponovo.',
         'Check your connection and try again.',
+      ),
+      PlayUpdateStage.saveFailed => copy(
+        'Pokušajte ponovo prije ponovnog pokretanja.',
+        'Retry saving before restarting.',
       ),
       PlayUpdateStage.installFailed => copy(
         'Pokušajte ponovo pokrenuti aplikaciju.',
@@ -120,29 +131,27 @@ class PlayUpdateCard extends StatelessWidget {
                 const SizedBox(height: 40),
             ],
           ),
-          Text(detail, style: TextStyle(color: colors.secondary, fontSize: 14)),
-          if (downloading || installing) ...[
-            const SizedBox(height: 12),
-            LinearProgressIndicator(
-              value: installing ? null : progress,
-              minHeight: 4,
-              borderRadius: BorderRadius.circular(4),
+          if (!downloading && !(stage == PlayUpdateStage.ready))
+            Text(
+              detail,
+              style: TextStyle(color: colors.secondary, fontSize: 14),
+            ),
+          if (downloading || installing || stage == PlayUpdateStage.ready) ...[
+            const SizedBox(height: 6),
+            UpdateProgress(
+              value: stage == PlayUpdateStage.ready
+                  ? 1
+                  : installing
+                  ? null
+                  : progress,
               color: colors.heroGold,
               backgroundColor: colors.selected,
-              semanticsLabel: title,
+              label: title,
+              pixel: false,
             ),
-            if (downloading && progress != null) ...[
-              const SizedBox(height: 6),
-              Align(
-                alignment: Alignment.centerRight,
-                child: Text(
-                  '${(progress! * 100).round()}%',
-                  style: TextStyle(color: colors.secondary, fontSize: 12),
-                ),
-              ),
-            ],
-          ] else ...[
-            const SizedBox(height: 12),
+          ],
+          if (!downloading && !installing) ...[
+            const SizedBox(height: 6),
             OverflowBar(
               alignment: MainAxisAlignment.end,
               spacing: 8,

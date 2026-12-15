@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'update_visuals.dart';
+import 'local_writes.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -51,6 +53,9 @@ class _AppShellState extends State<AppShell>
   static const _updatesChannel = MethodChannel('vaktija/updates');
   static const _updatePromptPreference = 'playUpdatePromptAt';
   bool _checkingUpdates = false;
+  bool _checkPending = false;
+  bool _pendingUserInitiated = false;
+  int? _versionCode;
   bool _installingUpdate = false;
   PlayUpdateStage? _updateStage;
   double? _updateProgress;
@@ -233,6 +238,8 @@ class _AppShellState extends State<AppShell>
       mounted &&
       widget.startupComplete &&
       _method != null &&
+      _overlay == _Overlay.none &&
+      (ModalRoute.of(context)?.isCurrent ?? true) &&
       (WidgetsBinding.instance.lifecycleState == null ||
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed);
 
@@ -240,58 +247,82 @@ class _AppShellState extends State<AppShell>
     if (kIsWeb ||
         defaultTargetPlatform != TargetPlatform.android ||
         !_updatesVisible ||
-        _checkingUpdates ||
-        _installingUpdate) {
+        _installingUpdate)
+      return;
+    if (_checkingUpdates) {
+      _checkPending = true;
+      _pendingUserInitiated |= userInitiated;
       return;
     }
+    userInitiated |= _pendingUserInitiated;
+    _pendingUserInitiated = false;
     _checkingUpdates = true;
+    _checkPending = false;
     var starting = userInitiated;
     try {
       final revision = _updateRevision;
-      final state = await _updatesChannel.invokeMapMethod<String, Object?>(
-        'check',
-      );
+      final state = await _updatesChannel
+          .invokeMapMethod<String, Object?>('check')
+          .timeout(const Duration(seconds: 15));
       if (!_updatesVisible || revision != _updateRevision) return;
       _receiveUpdateState(state);
       final status = state?['status'];
-      if (status == 'available' ||
-          (userInitiated && (status == 'failed' || status == 'canceled'))) {
-        final preferences = widget.repository.preferences;
-        final versionCode = state?['versionCode'] as int?;
-        if (versionCode == null) return;
-        final promptKey = '$_updatePromptPreference.$versionCode';
-        final now = DateTime.now().millisecondsSinceEpoch;
-        final previous = preferences.getInt(promptKey);
-        if (!userInitiated &&
-            previous != null &&
-            now - previous < const Duration(days: 1).inMilliseconds) {
-          return;
-        }
-        // Save before opening Play so dismissal and process death keep the cooldown.
-        await preferences.setInt(promptKey, now);
-        if (!_updatesVisible) return;
-        starting = true;
-        final accepted = await _updatesChannel.invokeMethod<bool>('start');
-        if (!mounted) return;
-        if (accepted != true) {
-          _receiveUpdateState({'status': 'canceled'});
-        } else if (_updateStage == null ||
-            _updateStage == PlayUpdateStage.downloadFailed) {
-          _receiveUpdateState({'status': 'pending'});
-        }
+      if (status == 'available' &&
+          _updateStage != null &&
+          _updateStage != PlayUpdateStage.downloadFailed) {
+        return;
+      }
+      if (status != 'available' &&
+          !(userInitiated && (status == 'failed' || status == 'canceled'))) {
+        return;
+      }
+      final code = state?['versionCode'] as int?;
+      if (code == null || code <= 0) return;
+      final prefs = widget.repository.preferences;
+      final key = '$_updatePromptPreference.$code';
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final previous = prefs.getInt(key);
+      if (!userInitiated &&
+          previous != null &&
+          now - previous < const Duration(days: 1).inMilliseconds) {
+        return;
+      }
+      if (!_updatesVisible || revision != _updateRevision) return;
+      // Save before consent so dismissal and process death keep the cooldown.
+      if (!await prefs.setInt(key, now)) return;
+      if (!_updatesVisible || revision != _updateRevision) return;
+      starting = true;
+      final accepted = await _updatesChannel.invokeMethod<bool>('start');
+      if (!mounted) return;
+      if (accepted != true) {
+        _receiveUpdateState({'status': 'canceled'});
+      } else if (_updateStage == null ||
+          _updateStage == PlayUpdateStage.downloadFailed) {
+        _receiveUpdateState({'status': 'pending'});
       }
     } catch (error) {
-      // Play may be unavailable offline, on debug builds, or on sideloaded installs.
       debugPrint('Could not check Google Play updates: $error');
-      if (starting) _receiveUpdateState({'status': 'failed'});
+      if (starting && mounted) _receiveUpdateState({'status': 'failed'});
     } finally {
       _checkingUpdates = false;
+      if (_checkPending && _updatesVisible)
+        unawaited(_checkForUpdates(userInitiated: _pendingUserInitiated));
     }
   }
 
   void _receiveUpdateState(Map<Object?, Object?>? state) {
     if (!mounted) return;
-    final next = switch (state?['status']) {
+    final code = state?['versionCode'] as int?;
+    if (code != null &&
+        code > 0 &&
+        _versionCode != null &&
+        code < _versionCode!) {
+      return;
+    }
+    final newer = code != null && code > 0 && code != _versionCode;
+    if (code != null && code > 0) _versionCode = code;
+    final status = state?['status'];
+    final next = switch (status) {
       'pending' || 'downloading' => PlayUpdateStage.downloading,
       'downloaded' => PlayUpdateStage.ready,
       'installing' => PlayUpdateStage.installing,
@@ -301,38 +332,80 @@ class _AppShellState extends State<AppShell>
             : PlayUpdateStage.downloadFailed,
       _ => null,
     };
-    // A late progress callback must not replace a completed download.
-    if (next == PlayUpdateStage.downloading &&
-        (_updateStage == PlayUpdateStage.ready ||
-            _updateStage == PlayUpdateStage.installFailed)) {
-      return;
+    if (!newer) {
+      // Play can briefly report available before its download status catches up.
+      if (status == 'available' && _updateStage == PlayUpdateStage.downloading)
+        return;
+      final downloaded =
+          _updateStage == PlayUpdateStage.ready ||
+          _updateStage == PlayUpdateStage.installFailed ||
+          _updateStage == PlayUpdateStage.saveFailed ||
+          _updateStage == PlayUpdateStage.installing;
+      if (downloaded &&
+          (next == PlayUpdateStage.downloading || status == 'available')) {
+        return;
+      }
+      if (_installingUpdate &&
+          _updateStage == PlayUpdateStage.installing &&
+          next == PlayUpdateStage.ready) {
+        return;
+      }
     }
     final total = state?['total'] as num? ?? 0;
     final downloaded = state?['downloaded'] as num? ?? 0;
     setState(() {
-      if (state?['status'] == 'failed' || state?['status'] == 'canceled') {
+      if (status == 'failed' ||
+          status == 'canceled' ||
+          status == 'unavailable') {
         _installingUpdate = false;
       }
-      if (next != _updateStage) _updateHidden = false;
+      if (newer || next != _updateStage) _updateHidden = false;
       _updateStage = next;
       _updateProgress = total > 0 ? (downloaded / total).clamp(0.0, 1.0) : null;
     });
   }
 
   Future<void> _installUpdate() async {
-    if (_installingUpdate) return;
+    if (kIsWeb ||
+        defaultTargetPlatform != TargetPlatform.android ||
+        !_updatesVisible ||
+        _installingUpdate)
+      return;
     setState(() {
       _installingUpdate = true;
       _updateStage = PlayUpdateStage.installing;
     });
+    var saved = false;
     try {
+      if (_reminderController.saving ||
+          _reminderController.savingTimetableNotification) {
+        throw StateError('Reminder settings are still being saved');
+      }
+      await _bookmarkWrite.timeout(const Duration(seconds: 8));
+      await LocalWrites.flush().timeout(const Duration(seconds: 8));
+      saved = true;
+      if (!mounted ||
+          !_installingUpdate ||
+          _updateStage != PlayUpdateStage.installing)
+        return;
+      if (!_updatesVisible) {
+        if (mounted) {
+          setState(() {
+            _installingUpdate = false;
+            _updateStage = PlayUpdateStage.ready;
+          });
+        }
+        return;
+      }
       await _updatesChannel.invokeMethod<void>('complete');
     } catch (error) {
-      debugPrint('Could not install Google Play update: $error');
+      debugPrint('Could not finish Google Play update: $error');
       if (mounted) {
         setState(() {
           _installingUpdate = false;
-          _updateStage = PlayUpdateStage.installFailed;
+          _updateStage = saved
+              ? PlayUpdateStage.installFailed
+              : PlayUpdateStage.saveFailed;
         });
       }
     }
@@ -382,7 +455,8 @@ class _AppShellState extends State<AppShell>
     });
     unawaited(
       _persist(
-        widget.repository.preferences.setString('method', method.name),
+        'method',
+        () => widget.repository.preferences.setString('method', method.name),
         syncWidgets: true,
       ),
     );
@@ -390,12 +464,13 @@ class _AppShellState extends State<AppShell>
   }
 
   Future<void> _persist(
-    Future<bool> operation, {
+    String key,
+    Future<bool> Function() operation, {
     bool syncWidgets = false,
     bool refreshReminders = false,
   }) async {
     try {
-      await operation;
+      await LocalWrites.run(key, operation);
       if (syncWidgets && mounted) {
         _syncWidgets(refreshReminders: refreshReminders);
         _consumeWidgetTap();
@@ -435,14 +510,21 @@ class _AppShellState extends State<AppShell>
     // Finish writes in order even if the reader closes and reopens.
     return _bookmarkWrite = _bookmarkWrite.then((_) async {
       try {
-        return await preferences.setStringList(collection.bookmarkKey, ids);
+        await LocalWrites.run(
+          collection.bookmarkKey,
+          () => preferences.setStringList(collection.bookmarkKey, ids),
+        );
+        return true;
       } catch (_) {
         return false;
       }
     });
   }
 
-  void _closeOverlay() => setState(() => _setOverlay(_Overlay.none));
+  void _closeOverlay() {
+    setState(() => _setOverlay(_Overlay.none));
+    unawaited(_checkForUpdates());
+  }
 
   bool _closeMenuOnPageDrag(ScrollStartNotification notification) {
     if (_overlay != _Overlay.menu || notification.dragDetails == null) {
@@ -470,7 +552,11 @@ class _AppShellState extends State<AppShell>
     }
     unawaited(
       _persist(
-        widget.repository.preferences.setBool(_fullscreenPreference, enabled),
+        _fullscreenPreference,
+        () => widget.repository.preferences.setBool(
+          _fullscreenPreference,
+          enabled,
+        ),
       ),
     );
   }
@@ -535,6 +621,7 @@ class _AppShellState extends State<AppShell>
         widget.startupComplete &&
         _updateStage != null &&
         !_updateHidden &&
+        _overlay == _Overlay.none &&
         keyboardInset == 0;
     final safeInsets = MediaQuery.viewPaddingOf(context);
     final padding = MediaQuery.paddingOf(context);
@@ -582,7 +669,11 @@ class _AppShellState extends State<AppShell>
             _setOverlay(_Overlay.none);
           });
           unawaited(
-            _persist(preferences.setInt('city', city.id), syncWidgets: true),
+            _persist(
+              'city',
+              () => preferences.setInt('city', city.id),
+              syncWidgets: true,
+            ),
           );
         },
       ),
@@ -602,14 +693,18 @@ class _AppShellState extends State<AppShell>
         onTheme: (dark) {
           widget.onThemeChanged(dark);
           unawaited(
-            _persist(preferences.setString('theme', dark ? 'dark' : 'light')),
+            _persist(
+              'theme',
+              () => preferences.setString('theme', dark ? 'dark' : 'light'),
+            ),
           );
         },
         onLanguage: (bosnian) {
           setState(() => _bosnian = bosnian);
           unawaited(
             _persist(
-              preferences.setString('language', bosnian ? 'bs' : 'en'),
+              'language',
+              () => preferences.setString('language', bosnian ? 'bs' : 'en'),
               syncWidgets: true,
             ),
           );
@@ -624,36 +719,20 @@ class _AppShellState extends State<AppShell>
           )
         : mobileHeader;
 
-    final landscape =
-        MediaQuery.orientationOf(context) == Orientation.landscape;
+    final reserveUpdate =
+        !kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        !_fullscreen;
     final updateCard = showUpdate
-        ? ColoredBox(
-            color: colors.surface,
-            child: SafeArea(
-              top: false,
-              minimum: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-              child: Align(
-                heightFactor: 1,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: 560,
-                    maxHeight: MediaQuery.sizeOf(context).height * .45,
-                  ),
-                  child: SingleChildScrollView(
-                    child: PlayUpdateCard(
-                      stage: _updateStage!,
-                      bosnian: _bosnian,
-                      progress: _updateProgress,
-                      onDismiss: () => setState(() => _updateHidden = true),
-                      onAction: () => unawaited(
-                        _updateStage == PlayUpdateStage.downloadFailed
-                            ? _checkForUpdates(userInitiated: true)
-                            : _installUpdate(),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+        ? PlayUpdateCard(
+            stage: _updateStage!,
+            bosnian: _bosnian,
+            progress: _updateProgress,
+            onDismiss: () => setState(() => _updateHidden = true),
+            onAction: () => unawaited(
+              _updateStage == PlayUpdateStage.downloadFailed
+                  ? _checkForUpdates(userInitiated: true)
+                  : _installUpdate(),
             ),
           )
         : null;
@@ -689,231 +768,245 @@ class _AppShellState extends State<AppShell>
           resizeToAvoidBottomInset: reading,
           backgroundColor: const Color(0xff041e1b),
           // Leave the fixed header its space on short landscape screens.
-          bottomNavigationBar: landscape ? null : updateCard,
-          bottomSheet: landscape ? updateCard : null,
-          body: TweenAnimationBuilder<EdgeInsets>(
-            tween: EdgeInsetsTween(
-              end: EdgeInsets.only(
-                top: padding.top,
-                bottom: showUpdate && !landscape ? 0 : padding.bottom,
-              ),
-            ),
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 220),
-            curve: Curves.easeInOut,
-            builder: (context, insets, child) => Padding(
-              padding: padding.copyWith(top: 0, bottom: insets.bottom),
-              child: ColoredBox(
-                color: colors.surface,
-                child: Padding(
-                  padding: EdgeInsets.only(top: insets.top),
-                  child: child,
+          body: UpdateLayout(
+            reserve: reserveUpdate,
+            panel: updateCard,
+            color: colors.surface,
+            child: TweenAnimationBuilder<EdgeInsets>(
+              tween: EdgeInsetsTween(
+                end: EdgeInsets.only(
+                  top: padding.top,
+                  bottom: reserveUpdate ? 0 : padding.bottom,
                 ),
               ),
-            ),
-            child: MediaQuery.removePadding(
-              context: context,
-              removeTop: true,
-              removeBottom: true,
-              removeLeft: true,
-              removeRight: true,
-              child: Column(
-                children: [
-                  if (!scrollingHeader)
-                    AnimatedBuilder(
-                      animation: _fullscreenTransition,
-                      builder: (context, child) {
-                        final progress = _fullscreenMotion.value;
-                        if (progress == 1) return const SizedBox.shrink();
-                        final changing = _fullscreen || progress > 0;
-                        return ClipRect(
-                          child: Align(
-                            alignment: Alignment.topCenter,
-                            heightFactor: 1 - progress,
-                            child: Opacity(
-                              opacity: 1 - progress,
-                              child: ExcludeFocus(
-                                excluding: changing,
-                                child: ExcludeSemantics(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 220),
+              curve: Curves.easeInOut,
+              builder: (context, insets, child) => ExcludeFocus(
+                excluding: _installingUpdate,
+                child: AbsorbPointer(
+                  absorbing: _installingUpdate,
+                  child: Padding(
+                    padding: padding.copyWith(top: 0, bottom: insets.bottom),
+                    child: ColoredBox(
+                      color: colors.surface,
+                      child: Padding(
+                        padding: EdgeInsets.only(top: insets.top),
+                        child: child,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              child: MediaQuery.removePadding(
+                context: context,
+                removeTop: true,
+                removeBottom: true,
+                removeLeft: true,
+                removeRight: true,
+                child: Column(
+                  children: [
+                    if (!scrollingHeader)
+                      AnimatedBuilder(
+                        animation: _fullscreenTransition,
+                        builder: (context, child) {
+                          final progress = _fullscreenMotion.value;
+                          if (progress == 1) return const SizedBox.shrink();
+                          final changing = _fullscreen || progress > 0;
+                          return ClipRect(
+                            child: Align(
+                              alignment: Alignment.topCenter,
+                              heightFactor: 1 - progress,
+                              child: Opacity(
+                                opacity: 1 - progress,
+                                child: ExcludeFocus(
                                   excluding: changing,
-                                  child: IgnorePointer(
-                                    ignoring: changing,
-                                    child: child,
+                                  child: ExcludeSemantics(
+                                    excluding: changing,
+                                    child: IgnorePointer(
+                                      ignoring: changing,
+                                      child: child,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                        );
-                      },
-                      child: mobileHeader,
-                    ),
-                  Expanded(
-                    child: NotificationListener<ScrollStartNotification>(
-                      onNotification: _closeMenuOnPageDrag,
-                      child: Stack(
-                        children: [
-                          IndexedStack(
-                            index: _section.index,
-                            sizing: StackFit.expand,
-                            children: [
-                              PrayerPage(
-                                repository: widget.repository,
-                                reminderController: _reminderController,
-                                active: _section == MobileSection.prayerTimes,
-                                city: _city,
-                                method: _method,
-                                labels: labels,
-                                hour12: _hour12,
-                                fullscreen: _fullscreen,
-                                fullscreenMotion: _fullscreenMotion,
-                                fullscreenRowsMotion: _fullscreenRowsMotion,
-                                onEnterFullscreen: () => _setFullscreen(true),
-                                onExitFullscreen: () => _setFullscreen(false),
-                              ),
-                              for (final section in MobileSection.values.skip(
-                                1,
-                              ))
-                                if (section == _section && collection != null)
-                                  DuasPage(
-                                    key: ValueKey(collection),
-                                    collection: collection,
-                                    header: sectionHeader,
-                                    language: _bosnian ? 'bs' : 'en',
-                                    bookmarks: _bookmarksFor(collection),
-                                    onSaveBookmarks: (ids) =>
-                                        _saveBookmarks(collection, ids),
-                                    onBack: () => _selectSection(
-                                      MobileSection.prayerTimes,
-                                    ),
-                                  )
-                                else if (section == _section &&
-                                    section == MobileSection.calendar)
-                                  CalendarPage(
-                                    reminderController: _reminderController,
-                                    initialDate: _calendarDate,
-                                    header: sectionHeader,
-                                    repository: widget.repository,
-                                    city: _city,
-                                    method: _method,
-                                    labels: labels,
-                                    hour12: _hour12,
-                                    onBack: () => _selectSection(
-                                      MobileSection.prayerTimes,
-                                    ),
-                                  )
-                                else if (section == _section &&
-                                    section == MobileSection.qibla)
-                                  QiblaPage(
-                                    header: sectionHeader,
-                                    city: _city,
-                                    language: _bosnian ? 'bs' : 'en',
-                                    onBack: () => _selectSection(
-                                      MobileSection.prayerTimes,
-                                    ),
-                                  )
-                                else if (section == _section &&
-                                    section == MobileSection.notifications)
-                                  NotificationsPage(
-                                    hour12: _hour12,
-                                    header: sectionHeader,
-                                    controller: _reminderController,
-                                    onBack: () => _selectSection(
-                                      MobileSection.prayerTimes,
-                                    ),
-                                  )
-                                else if (section == _section &&
-                                    section == MobileSection.widgets)
-                                  WidgetsPage(
-                                    header: sectionHeader,
-                                    labels: labels,
-                                    prepare: () => _widgets.preparePreview(
-                                      _city,
-                                      _method,
-                                      labels,
-                                      hour12: _hour12,
-                                    ),
-                                    configuration:
-                                        '${_city.id}.${_method?.name}.${_hour12 ? '12' : '24'}',
-                                    onBack: () => _selectSection(
-                                      MobileSection.prayerTimes,
-                                    ),
-                                  )
-                                else if (section == _section &&
-                                    section == MobileSection.settings)
-                                  SettingsPage(
-                                    header: sectionHeader,
-                                    labels: labels,
-                                    hour12: _hour12,
-                                    showIntro: _showIntro,
-                                    reminders: _reminderController,
-                                    onClock: (hour12) {
-                                      if (hour12 == _hour12) return;
-                                      setState(() => _hour12 = hour12);
-                                      unawaited(
-                                        _persist(
-                                          preferences.setString(
-                                            'clock',
-                                            hour12 ? '12' : '24',
-                                          ),
-                                          syncWidgets: true,
-                                          refreshReminders: true,
-                                        ),
-                                      );
-                                    },
-                                    onIntro: (enabled) {
-                                      if (enabled == _showIntro) return;
-                                      setState(() => _showIntro = enabled);
-                                      unawaited(
-                                        _persist(
-                                          preferences.setBool('intro', enabled),
-                                        ),
-                                      );
-                                    },
-                                    onBack: () => _selectSection(
-                                      MobileSection.prayerTimes,
-                                    ),
-                                  )
-                                else
-                                  const SizedBox.shrink(),
-                            ],
-                          ),
-                          if (_overlay != _Overlay.none)
-                            Positioned.fill(
-                              child: GestureDetector(
-                                onTap: _closeOverlay,
-                                behavior: _overlay == _Overlay.menu
-                                    ? HitTestBehavior.translucent
-                                    : HitTestBehavior.opaque,
-                                excludeFromSemantics: true,
-                              ),
-                            ),
-                          Positioned.fill(
-                            child: scrollingHeader
-                                ? CompositedTransformFollower(
-                                    link: _readerMenuAnchor,
-                                    targetAnchor: Alignment.bottomLeft,
-                                    showWhenUnlinked: false,
-                                    // Constrain the menu inside the follower's full hit area.
-                                    child: Padding(
-                                      padding: EdgeInsets.only(
-                                        bottom:
-                                            _readerMenuAnchor
-                                                .leaderSize
-                                                ?.height ??
-                                            0,
+                          );
+                        },
+                        child: mobileHeader,
+                      ),
+                    Expanded(
+                      child: NotificationListener<ScrollStartNotification>(
+                        onNotification: _closeMenuOnPageDrag,
+                        child: Stack(
+                          children: [
+                            IndexedStack(
+                              index: _section.index,
+                              sizing: StackFit.expand,
+                              children: [
+                                PrayerPage(
+                                  repository: widget.repository,
+                                  reminderController: _reminderController,
+                                  active: _section == MobileSection.prayerTimes,
+                                  city: _city,
+                                  method: _method,
+                                  labels: labels,
+                                  hour12: _hour12,
+                                  fullscreen: _fullscreen,
+                                  fullscreenMotion: _fullscreenMotion,
+                                  fullscreenRowsMotion: _fullscreenRowsMotion,
+                                  onEnterFullscreen: () => _setFullscreen(true),
+                                  onExitFullscreen: () => _setFullscreen(false),
+                                ),
+                                for (final section in MobileSection.values.skip(
+                                  1,
+                                ))
+                                  if (section == _section && collection != null)
+                                    DuasPage(
+                                      key: ValueKey(collection),
+                                      collection: collection,
+                                      header: sectionHeader,
+                                      language: _bosnian ? 'bs' : 'en',
+                                      bookmarks: _bookmarksFor(collection),
+                                      onSaveBookmarks: (ids) =>
+                                          _saveBookmarks(collection, ids),
+                                      onBack: () => _selectSection(
+                                        MobileSection.prayerTimes,
                                       ),
-                                      child: menu,
-                                    ),
-                                  )
-                                : menu,
-                          ),
-                        ],
+                                    )
+                                  else if (section == _section &&
+                                      section == MobileSection.calendar)
+                                    CalendarPage(
+                                      reminderController: _reminderController,
+                                      initialDate: _calendarDate,
+                                      header: sectionHeader,
+                                      repository: widget.repository,
+                                      city: _city,
+                                      method: _method,
+                                      labels: labels,
+                                      hour12: _hour12,
+                                      onBack: () => _selectSection(
+                                        MobileSection.prayerTimes,
+                                      ),
+                                    )
+                                  else if (section == _section &&
+                                      section == MobileSection.qibla)
+                                    QiblaPage(
+                                      header: sectionHeader,
+                                      city: _city,
+                                      language: _bosnian ? 'bs' : 'en',
+                                      onBack: () => _selectSection(
+                                        MobileSection.prayerTimes,
+                                      ),
+                                    )
+                                  else if (section == _section &&
+                                      section == MobileSection.notifications)
+                                    NotificationsPage(
+                                      hour12: _hour12,
+                                      header: sectionHeader,
+                                      controller: _reminderController,
+                                      onBack: () => _selectSection(
+                                        MobileSection.prayerTimes,
+                                      ),
+                                    )
+                                  else if (section == _section &&
+                                      section == MobileSection.widgets)
+                                    WidgetsPage(
+                                      header: sectionHeader,
+                                      labels: labels,
+                                      prepare: () => _widgets.preparePreview(
+                                        _city,
+                                        _method,
+                                        labels,
+                                        hour12: _hour12,
+                                      ),
+                                      configuration:
+                                          '${_city.id}.${_method?.name}.${_hour12 ? '12' : '24'}',
+                                      onBack: () => _selectSection(
+                                        MobileSection.prayerTimes,
+                                      ),
+                                    )
+                                  else if (section == _section &&
+                                      section == MobileSection.settings)
+                                    SettingsPage(
+                                      header: sectionHeader,
+                                      labels: labels,
+                                      hour12: _hour12,
+                                      showIntro: _showIntro,
+                                      reminders: _reminderController,
+                                      onClock: (hour12) {
+                                        if (hour12 == _hour12) return;
+                                        setState(() => _hour12 = hour12);
+                                        unawaited(
+                                          _persist(
+                                            'clock',
+                                            () => preferences.setString(
+                                              'clock',
+                                              hour12 ? '12' : '24',
+                                            ),
+                                            syncWidgets: true,
+                                            refreshReminders: true,
+                                          ),
+                                        );
+                                      },
+                                      onIntro: (enabled) {
+                                        if (enabled == _showIntro) return;
+                                        setState(() => _showIntro = enabled);
+                                        unawaited(
+                                          _persist(
+                                            'intro',
+                                            () => preferences.setBool(
+                                              'intro',
+                                              enabled,
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                      onBack: () => _selectSection(
+                                        MobileSection.prayerTimes,
+                                      ),
+                                    )
+                                  else
+                                    const SizedBox.shrink(),
+                              ],
+                            ),
+                            if (_overlay != _Overlay.none)
+                              Positioned.fill(
+                                child: GestureDetector(
+                                  onTap: _closeOverlay,
+                                  behavior: _overlay == _Overlay.menu
+                                      ? HitTestBehavior.translucent
+                                      : HitTestBehavior.opaque,
+                                  excludeFromSemantics: true,
+                                ),
+                              ),
+                            Positioned.fill(
+                              child: scrollingHeader
+                                  ? CompositedTransformFollower(
+                                      link: _readerMenuAnchor,
+                                      targetAnchor: Alignment.bottomLeft,
+                                      showWhenUnlinked: false,
+                                      // Constrain the menu inside the follower's full hit area.
+                                      child: Padding(
+                                        padding: EdgeInsets.only(
+                                          bottom:
+                                              _readerMenuAnchor
+                                                  .leaderSize
+                                                  ?.height ??
+                                              0,
+                                        ),
+                                        child: menu,
+                                      ),
+                                    )
+                                  : menu,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

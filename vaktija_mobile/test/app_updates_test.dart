@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vaktija/app/app_shell.dart';
 import 'package:vaktija/app/play_update_card.dart';
+import 'package:vaktija/app/local_writes.dart';
 import 'package:vaktija/features/prayer_times/prayer_repository.dart';
 import 'package:vaktija/features/prayer_times/timetable.dart';
 
@@ -80,6 +81,7 @@ void main() {
         const StandardMethodCodec().encodeMethodCall(
           MethodCall('state', {
             'status': value,
+            'versionCode': versionCode,
             'downloaded': downloaded,
             'total': total,
           }),
@@ -180,7 +182,12 @@ void main() {
     expect(find.byType(PlayUpdateCard), findsNothing);
     status = 'available';
     await resume();
-    expect(calls.where((method) => method == 'start'), hasLength(3));
+    expect(
+      calls.where((method) => method == 'start'),
+      hasLength(2),
+      reason: 'Transient availability must not repeat consent during download',
+    );
+    versionCode++;
     await repository.preferences.setInt('playUpdatePromptAt.$versionCode', 0);
     accepted = true;
     await resume();
@@ -225,12 +232,28 @@ void main() {
     tester.view.physicalSize = const Size(384, 832);
     textScale = 1;
     await open();
+    final pendingSave = Completer<bool>();
+    final save = LocalWrites.run('update-test', () => pendingSave.future);
     failInstall = true;
     await tester.tap(find.text('Restart'));
+    await settle();
+    expect(calls.where((method) => method == 'complete'), isEmpty);
+    pendingSave.complete(true);
+    await save;
     await settle();
     expect(calls.last, 'complete');
     expect(find.text('Could not install update'), findsOneWidget);
     failInstall = false;
+    var saveFails = true;
+    await expectLater(
+      LocalWrites.run('update-test', () async => !saveFails),
+      throwsStateError,
+    );
+    await tester.tap(find.text('Restart'));
+    await settle();
+    expect(find.text('Could not save settings'), findsOneWidget);
+    expect(calls.where((method) => method == 'complete'), hasLength(1));
+    saveFails = false;
     await tester.tap(find.text('Restart'));
     await settle();
     expect(calls.where((method) => method == 'complete'), hasLength(2));

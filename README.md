@@ -111,7 +111,7 @@ flutter analyze
 flutter test
 ```
 
-Android release (version bump, signed app bundle, Play Console notes) is [vaktija_mobile/RELEASE.md](vaktija_mobile/RELEASE.md). A shorter mobile-only note is [vaktija_mobile/README.md](vaktija_mobile/README.md).
+Android release (version bump, signed app bundle, Play Console notes) is [RELEASE.md](RELEASE.md). A shorter mobile-only note is [vaktija_mobile/README.md](vaktija_mobile/README.md).
 
 ## Keeping the apps together
 

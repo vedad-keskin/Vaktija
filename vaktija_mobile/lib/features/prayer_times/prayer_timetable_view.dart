@@ -998,15 +998,13 @@ class _PrayerStop extends StatelessWidget {
         ],
       );
       // Fullscreen keeps the split so the clock FittedBox has a bound.
-      // 24-hour rows keep their own width. 12-hour clocks share one column.
-      if (fullscreen || !hour12) {
+      // Bound both clock formats when large text leaves less horizontal room.
+      if (fullscreen) {
         return lined(
-          fullscreen
-              ? Flexible(
-                  flex: 4,
-                  child: Align(alignment: Alignment.centerRight, child: timing),
-                )
-              : timing,
+          Flexible(
+            flex: 4,
+            child: Align(alignment: Alignment.centerRight, child: timing),
+          ),
         );
       }
       return LayoutBuilder(
@@ -1032,14 +1030,11 @@ class _PrayerStop extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (fullscreen)
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerRight,
-              child: clock,
-            )
-          else
-            clock,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: clock,
+          ),
           if (showRelative) ...[
             SizedBox(height: density.mix(1, 3)),
             relativeTime,
