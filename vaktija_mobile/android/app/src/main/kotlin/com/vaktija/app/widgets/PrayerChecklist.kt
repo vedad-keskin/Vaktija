@@ -52,7 +52,8 @@ internal object PrayerChecklist {
     data class Day(val date: String, val start: Long, val end: Long)
     enum class Mode { COMPACT, STANDARD, EXPANDED }
     data class Fit(val mode: Mode, val pictureWidth: Float, val logo: Boolean, val nameLines: Int,
-        val textWidth: Float, val date: String)
+        val textWidth: Float, val date: String, val ringSize: Float = 0f,
+        val nameSize: Float = 12f, val checkSize: Float = 28f)
 
     fun activeDay(data: SharedPreferences, now: Long = System.currentTimeMillis()): Day? {
         val settings = PrayerWidgetRenderer.readSettings(data)?.takeIf { it.ready } ?: return null
@@ -94,7 +95,7 @@ internal object PrayerChecklist {
     }
 
     fun fit(context: Context, size: SizeF, hostScale: Float, appearance: CountdownAppearance,
-            city: String, date: String, shortDate: String, names: List<String>): Fit? {
+            city: String, date: String, shortDate: String, names: List<String>, weekday: String = ""): Fit? {
         val inner = size.width - 26f
         val column = inner / 5f
         val scale = hostScale.coerceIn(.5f, 2f)
@@ -113,10 +114,23 @@ internal object PrayerChecklist {
         val dateHeight = PrayerWidgetRenderer.textHeight(context, "Ag", 12f, inner, includePad = true)
         val head = maxOf(gear, minOf(cityHeight, PrayerWidgetRenderer.textHeight(context, "Ag", 17f, inner, includePad = true)) + dateHeight,
             PrayerWidgetRenderer.textHeight(context, "5", 28f, inner, includePad = true))
+        val ringSize = (size.height * .34f).coerceIn(88f, 104f)
+        val calendarWidth = PrayerWidgetRenderer.measure(context, "28", 29f, 700) + 6f +
+            max(PrayerWidgetRenderer.measure(context, "2026", 12f), PrayerWidgetRenderer.measure(context, "SEPT", 12f))
+        val expandedTextWidth = inner - ringSize - 12f - max(gear, calendarWidth + 8f)
+        val expandedHead = maxOf(ringSize, gear + max(
+            PrayerWidgetRenderer.textHeight(context, "28", 29f, inner, 700, includePad = true), dateHeight * 2f),
+            PrayerWidgetRenderer.textHeight(context, "Ag", 19f, inner, includePad = true) +
+                PrayerWidgetRenderer.textHeight(context, "Ag", 13f, inner, includePad = true))
+        val expandedNameHeight = names.maxOf { PrayerWidgetRenderer.textHeight(context, it, 14f, nameWidth, 400, includePad = true) }
+        val expandedPicture = if (appearance.showPrayerIcon && column >= 42f) minOf(80f, column - 8f,
+            (size.height - 26f - expandedHead - 11f - expandedNameHeight - 36f - 12f) * 156f / 161f) else 0f
+        val expandedBody = max(48f / scale, expandedNameHeight + 36f + 12f + expandedPicture * 161f / 156f)
         val mode = when {
-            size.height * scale >= 240f && size.height - 26f >= max(70f, head) + 18f + body + 48f &&
-                inner - 70f - gear - 24f >= 60f &&
-                PrayerWidgetRenderer.measure(context, "5/5", 18f) <= 70f * (1 - 2 * appearance.ringThickness.ratio) - 2f -> Mode.EXPANDED
+            size.height * scale >= 240f && expandedTextWidth >= 60f &&
+                expandedNameHeight <= PrayerWidgetRenderer.textHeight(context, "Ag", 14f, nameWidth, 400, includePad = true) * 2f + 1f &&
+                (!appearance.showPrayerIcon || column < 42f || expandedPicture >= 44f) &&
+                size.height - 26f >= expandedHead + 11f + expandedBody -> Mode.EXPANDED
             size.height - 20f >= head + 11f + body && inner - gear - total - 12f >= 60f -> Mode.STANDARD
             else -> Mode.COMPACT
         }
@@ -125,18 +139,21 @@ internal object PrayerChecklist {
             mode == Mode.STANDARD -> minOf(64f, column - 8f,
                 (size.height - 20f - head - 11f - body - 4f) * 156f / 161f)
                 .takeIf { it * 161f / 156f >= 40f } ?: 0f
-            mode == Mode.EXPANDED && size.height - 26f - max(70f, head) - 18f >= body + 48f -> 38f
+            mode == Mode.EXPANDED -> expandedPicture
             else -> 0f
         }
-        var textWidth = inner - gear - if (mode == Mode.EXPANDED) 94f else total + 12f
-        val logo = mode == Mode.STANDARD && appearance.showAppLogo &&
-            max(PrayerWidgetRenderer.measure(context, city, 17f),
-                PrayerWidgetRenderer.measure(context, date, 12f)) + 36f <= textWidth
+        var textWidth = if (mode == Mode.EXPANDED) expandedTextWidth else inner - gear - total - 12f
+        val logo = mode != Mode.COMPACT && appearance.showAppLogo &&
+            max(PrayerWidgetRenderer.measure(context, city, if (mode == Mode.EXPANDED) 19f else 17f),
+                PrayerWidgetRenderer.measure(context, if (mode == Mode.EXPANDED) weekday else date,
+                    if (mode == Mode.EXPANDED) 13f else 12f)) + 36f <= textWidth
         if (logo) textWidth -= 36f
         val dateLabel = listOf(date, shortDate, shortDate.take(6)).firstOrNull {
             PrayerWidgetRenderer.measure(context, it, 12f) <= textWidth
         } ?: shortDate.take(6)
-        return Fit(mode, pictureWidth, logo, lines, textWidth, dateLabel)
+        return Fit(mode, pictureWidth, logo, if (mode == Mode.EXPANDED) 2 else lines, textWidth, dateLabel,
+            if (mode == Mode.EXPANDED) ringSize else 0f, if (mode == Mode.EXPANDED) 14f else 12f,
+            if (mode == Mode.EXPANDED) 36f else 28f)
     }
 
     fun prepare(context: Context, data: SharedPreferences, now: Long = System.currentTimeMillis()): PrayerCountdown.Render {
@@ -161,7 +178,8 @@ internal object PrayerChecklist {
             timeZone = parser.timeZone
         }.format(it) }.orEmpty()
         val city = settings?.city ?: "Vaktija"
-        val fit = fit(context, size, scale, appearance, city, date("d. MMMM yyyy."), date("dd.MM.yyyy."), names)
+        val weekday = date("EEEE").replaceFirstChar { it.titlecase(locale) }
+        val fit = fit(context, size, scale, appearance, city, date("d. MMMM yyyy."), date("dd.MM.yyyy."), names, weekday)
         val state = when {
             settings?.ready != true -> WidgetState.SETUP
             day == null -> WidgetState.UNAVAILABLE
@@ -184,7 +202,6 @@ internal object PrayerChecklist {
             HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java, Uri.parse("vaktija://widgets")) else null)
         if (state != null || fit == null || day == null) return views
         val count = Integer.bitCount(checked)
-        val total = "$count/5"
         val expanded = fit.mode == Mode.EXPANDED
         views.setViewVisibility(R.id.checklist_header, if (fit.mode == Mode.COMPACT) View.GONE else View.VISIBLE)
         val verticalPadding = when (fit.mode) {
@@ -198,22 +215,36 @@ internal object PrayerChecklist {
         views.setViewVisibility(R.id.widget_logo, if (fit.logo) View.VISIBLE else View.GONE)
         if (fit.logo) views.setImageViewBitmap(R.id.widget_logo, PrayerWidgetRenderer.image(context,
             R.drawable.widget_logo, 28f, 32f, Rect(35, 15, 122, 112)))
-        views.setImageViewBitmap(R.id.widget_city, PrayerWidgetRenderer.textBitmap(context, city, 17f, fit.textWidth))
+        views.setImageViewBitmap(R.id.widget_city, PrayerWidgetRenderer.textBitmap(context, city, if (expanded) 19f else 17f, fit.textWidth))
         views.setImageViewBitmap(R.id.widget_date, PrayerWidgetRenderer.textBitmap(context, fit.date, 12f, fit.textWidth, weight = 400))
-        views.setContentDescription(R.id.checklist_place_date, "$city, ${date("d. MMMM yyyy.")}")
+        views.setViewVisibility(R.id.widget_date, if (expanded) View.GONE else View.VISIBLE)
+        views.setViewVisibility(R.id.widget_weekday, if (expanded) View.VISIBLE else View.GONE)
+        views.setImageViewBitmap(R.id.widget_weekday, PrayerWidgetRenderer.textBitmap(context, weekday, 13f, fit.textWidth, weight = 400))
+        views.setViewVisibility(R.id.checklist_calendar, if (expanded) View.VISIBLE else View.GONE)
+        if (expanded) {
+            views.setImageViewBitmap(R.id.checklist_calendar_day, PrayerWidgetRenderer.textBitmap(context, date("d"), 29f, size.width, fill = false, weight = 700))
+            views.setImageViewBitmap(R.id.widget_calendar_month, PrayerWidgetRenderer.textBitmap(context,
+                date("MMM").trimEnd('.').uppercase(locale), 12f, size.width, fill = false))
+            views.setImageViewBitmap(R.id.widget_calendar_year, PrayerWidgetRenderer.textBitmap(context, date("yyyy"), 12f, size.width, fill = false))
+        }
+        views.setContentDescription(R.id.checklist_place_date, "$city, $weekday, ${date("d. MMMM yyyy.")}")
         views.setViewVisibility(R.id.checklist_ring_container, if (expanded) View.VISIBLE else View.GONE)
         views.setViewVisibility(R.id.checklist_total, if (expanded) View.GONE else View.VISIBLE)
         views.setImageViewBitmap(R.id.checklist_total, progressTotal(context, count))
-        views.setImageViewBitmap(R.id.checklist_ring_total, PrayerWidgetRenderer.textBitmap(context, total, 18f, 70f, fill = false))
         val accent = appearance.color.resolve(context)
-        if (expanded) views.setImageViewBitmap(R.id.checklist_ring, PrayerCountdown.progressRing(count / 5f, accent,
-            (70 * context.resources.displayMetrics.density).roundToInt(), appearance.ringThickness))
+        if (expanded) {
+            views.setImageViewBitmap(R.id.checklist_ring_total, progressTotal(context, count, 36f, 16f,
+                fit.ringSize * (1f - 2f * appearance.ringThickness.ratio) - 4f))
+            views.setImageViewBitmap(R.id.checklist_ring, PrayerCountdown.progressRing(count / 5f, accent,
+                (fit.ringSize * density).roundToInt(), appearance.ringThickness).apply { this.density = context.resources.displayMetrics.densityDpi })
+        }
         val description = context.getString(R.string.widget_checklist_total, count)
         views.setContentDescription(R.id.checklist_ring_container, description)
         views.setContentDescription(R.id.checklist_total, description)
-        for (view in listOf(R.id.widget_logo, R.id.widget_city, R.id.widget_date, R.id.checklist_total,
+        for (view in listOf(R.id.widget_logo, R.id.widget_city, R.id.widget_date, R.id.widget_weekday,
+            R.id.checklist_calendar_day, R.id.widget_calendar_month, R.id.widget_calendar_year, R.id.checklist_total,
             R.id.checklist_ring_total, R.id.widget_settings_gear)) tint(views, view)
-        views.setViewVisibility(R.id.widget_header_divider, if (fit.mode == Mode.STANDARD) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.widget_header_divider, if (fit.mode != Mode.COMPACT) View.VISIBLE else View.GONE)
         PrayerWidgetRenderer.tint(context, views, R.id.widget_header_divider, "setBackgroundColor",
             appearance.theme, preview, 0x331E2028, 0x33FFFFFF)
         views.setInt(R.id.widget_settings_gear, "setBackgroundResource", if (night)
@@ -230,7 +261,7 @@ internal object PrayerChecklist {
         }
         // RemoteViews padding is in pixels, unlike the measured fit in dp.
         views.setViewPadding(R.id.checklist_header, 0, 0, 0,
-            ((if (expanded) 18f else 5f) * context.resources.displayMetrics.density).roundToInt())
+            (5f * density).roundToInt())
         views.setContentDescription(R.id.widget_settings, context.getString(R.string.widget_countdown_settings))
         if (id != null) views.setOnClickPendingIntent(R.id.widget_settings, CountdownSettingsActivity.intent(context, id, size, scale))
         views.removeAllViews(R.id.checklist_prayers)
@@ -251,12 +282,11 @@ internal object PrayerChecklist {
                 if (monochrome) tint(image, R.id.checklist_image)
                 column.addView(R.id.checklist_column_content, image)
             }
-            val check = checkmark(context, marked, appearance.checkmarkColor.resolve(context))
+            val check = checkmark(context, marked, appearance.checkmarkColor.resolve(context), fit.checkSize)
             if (fit.mode == Mode.COMPACT) add(check, !marked)
             if (fit.pictureWidth > 0f) add(PrayerWidgetRenderer.image(context, pictures[index], fit.pictureWidth,
-                if (fit.mode == Mode.STANDARD) fit.pictureWidth * 161f / 156f else 40f),
-                alpha = if (fit.mode == Mode.STANDARD && !marked) .45f else 1f)
-            add(PrayerWidgetRenderer.textBitmap(context, names[index], 12f, (size.width - 26f) / 5f - 4f,
+                fit.pictureWidth * 161f / 156f), alpha = if (!marked) .45f else 1f)
+            add(PrayerWidgetRenderer.textBitmap(context, names[index], fit.nameSize, (size.width - 26f) / 5f - 4f,
                 maxLines = fit.nameLines, fill = false, weight = 400), true)
             if (fit.mode != Mode.COMPACT) add(check, !marked)
             if (id != null) {
@@ -271,29 +301,34 @@ internal object PrayerChecklist {
         return views
     }
 
-    private fun progressTotal(context: Context, count: Int): Bitmap {
+    private fun progressTotal(context: Context, count: Int, numberSize: Float = 28f, suffixSize: Float = 13f,
+                              innerDiameter: Float? = null): Bitmap {
         val metrics = context.resources.displayMetrics
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = HomeWidgetFonts.typeface(context, "Vaktija Sans", 600, false)
-            textSize = TypedValueCompat.spToPx(28f, metrics)
+            textSize = TypedValueCompat.spToPx(numberSize, metrics)
             color = Color.WHITE
         }
         val text = SpannableString("$count/5").apply {
-            setSpan(AbsoluteSizeSpan(TypedValueCompat.spToPx(13f, metrics).roundToInt()),
+            setSpan(AbsoluteSizeSpan(TypedValueCompat.spToPx(suffixSize, metrics).roundToInt()),
                 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         val width = ceil(Layout.getDesiredWidth(text, paint)).toInt().coerceAtLeast(1)
         val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
             .setIncludePad(true).setMaxLines(1).build()
+        if (innerDiameter != null) {
+            val factor = innerDiameter * metrics.density / Math.hypot(width.toDouble(), layout.height.toDouble()).toFloat()
+            if (factor < 1f) return progressTotal(context, count, numberSize * factor, suffixSize * factor)
+        }
         return Bitmap.createBitmap(width, layout.height, Bitmap.Config.ARGB_8888).also {
             it.density = metrics.densityDpi
             layout.draw(Canvas(it))
         }
     }
 
-    private fun checkmark(context: Context, marked: Boolean, color: Int): Bitmap {
+    private fun checkmark(context: Context, marked: Boolean, color: Int, diameter: Float): Bitmap {
         val density = context.resources.displayMetrics.density
-        val size = (28 * density).roundToInt()
+        val size = (diameter * density).roundToInt()
         return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { bitmap ->
             bitmap.density = context.resources.displayMetrics.densityDpi
             val canvas = Canvas(bitmap)
