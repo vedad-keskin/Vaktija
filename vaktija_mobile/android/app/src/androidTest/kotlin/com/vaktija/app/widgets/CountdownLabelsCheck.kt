@@ -39,6 +39,7 @@ class CountdownLabelsCheck : Instrumentation() {
                     return@FutureTask
                 }
                 val context = targetContext
+                checkWidgetPickerLocales(context)
                 checkPrayerChecklist(context)
                 val widgetManager = android.appwidget.AppWidgetManager.getInstance(context)
                 for (layout in PrayerWidgetLayout.entries) {

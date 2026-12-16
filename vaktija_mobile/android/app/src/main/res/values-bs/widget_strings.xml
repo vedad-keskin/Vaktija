@@ -10,8 +10,8 @@
     <string name="widget_fasting_name">Odbrojavanje posta</string>
     <string name="widget_countdown_picker_name">1. Odbrojavanje namaza</string>
     <string name="widget_fasting_picker_name">3. Odbrojavanje posta</string>
-    <string name="widget_list_picker_name">4. Prayer List</string>
-    <string name="widget_grid_picker_name">5. Prayer Grid</string>
+    <string name="widget_list_picker_name">4. Lista namaza</string>
+    <string name="widget_grid_picker_name">5. Mreža namaza</string>
     <string name="widget_fasting_description">Vrijeme do sehura ili iftara, uz automatsko prebacivanje.</string>
     <string name="widget_sehur">Sehur</string>
     <string name="widget_iftar">Iftar</string>
@@ -26,8 +26,8 @@
     <string name="widget_add_to_home">Dodaj na početni ekran</string>
     <string name="widget_add_manual">Dodirnite i držite početni ekran, odaberite Vidžeti, zatim Vaktija.</string>
     <string name="widget_add_failed">Nije moguće dodati vidžet. Pokušajte ponovo.</string>
-    <string name="widget_list_name">Prayer List</string>
-    <string name="widget_grid_name">Prayer Grid</string>
+    <string name="widget_list_name">Lista namaza</string>
+    <string name="widget_grid_name">Mreža namaza</string>
     <string name="widget_countdown_name">Odbrojavanje namaza</string>
     <string name="widget_list_description">Dnevna vaktija s gradom i datumom.</string>
     <string name="widget_grid_description">Vremena namaza u preglednom rasporedu s dvije kolone.</string>

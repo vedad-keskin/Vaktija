@@ -1,0 +1,28 @@
+<resources>
+    <!-- Share the Bosnian picker artwork without duplicating PNG files. -->
+    <item type="drawable" name="widget_checklist_preview">@drawable/widget_checklist_preview_bs</item>
+    <item type="drawable" name="widget_countdown_preview">@drawable/widget_countdown_preview_bs</item>
+    <item type="drawable" name="widget_grid_preview">@drawable/widget_grid_preview_bs</item>
+    <item type="drawable" name="widget_list_preview">@drawable/widget_list_preview_bs</item>
+    <item type="drawable" name="widget_occasion_preview">@drawable/widget_occasion_preview_bs</item>
+
+    <!-- Picker text follows the same regional fallback as its preview. -->
+    <string name="widget_checklist_name">Evidencija namaza</string>
+    <string name="widget_checklist_picker_name">6. Evidencija namaza</string>
+    <string name="widget_checklist_description">Označite pet dnevnih namaza.</string>
+    <string name="widget_countdown_name">Odbrojavanje namaza</string>
+    <string name="widget_countdown_picker_name">1. Odbrojavanje namaza</string>
+    <string name="widget_countdown_description">Vrijeme do sljedećeg namaza uz prsten koji se postepeno ispunjava.</string>
+    <string name="widget_fasting_name">Odbrojavanje posta</string>
+    <string name="widget_fasting_picker_name">3. Odbrojavanje posta</string>
+    <string name="widget_fasting_description">Vrijeme do sehura ili iftara, uz automatsko prebacivanje.</string>
+    <string name="widget_grid_name">Mreža namaza</string>
+    <string name="widget_grid_picker_name">5. Mreža namaza</string>
+    <string name="widget_grid_description">Vremena namaza u preglednom rasporedu s dvije kolone.</string>
+    <string name="widget_list_name">Lista namaza</string>
+    <string name="widget_list_picker_name">4. Lista namaza</string>
+    <string name="widget_list_description">Dnevna vaktija s gradom i datumom.</string>
+    <string name="widget_occasion_name">Odbrojavanje događaja</string>
+    <string name="widget_occasion_picker_name">2. Odbrojavanje događaja</string>
+    <string name="widget_occasion_description">Dani do ili od događaja, svetog mjeseca ili neparne noći ramazana.</string>
+</resources>

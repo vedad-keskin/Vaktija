@@ -1,0 +1,8 @@
+<resources>
+    <!-- Share the Bosnian picker artwork without duplicating PNG files. -->
+    <item type="drawable" name="widget_checklist_preview">@drawable/widget_checklist_preview_bs</item>
+    <item type="drawable" name="widget_countdown_preview">@drawable/widget_countdown_preview_bs</item>
+    <item type="drawable" name="widget_grid_preview">@drawable/widget_grid_preview_bs</item>
+    <item type="drawable" name="widget_list_preview">@drawable/widget_list_preview_bs</item>
+    <item type="drawable" name="widget_occasion_preview">@drawable/widget_occasion_preview_bs</item>
+</resources>
