@@ -122,9 +122,12 @@ internal fun checkPrayerChecklist(target: Context) {
             val markBitmap = ((firstPrayer.getChildAt(2) as ImageView).drawable as BitmapDrawable).bitmap
             check(markBitmap.getPixel(markBitmap.width / 2, markBitmap.height / 4) == CountdownRingColor.RED.resolve(context))
             val ringBitmap = (colorProbe.findViewById<ImageView>(R.id.checklist_ring).drawable as BitmapDrawable).bitmap
-            val radius = ringBitmap.width * (1 - appearance.ringThickness.ratio) / 2f
+            val radius = ringBitmap.width * (1 - RingThickness.SLIM.ratio) / 2f
             check(ringBitmap.getPixel((ringBitmap.width / 2f + radius * .5f).roundToInt(),
                 (ringBitmap.height / 2f - radius * .866f).roundToInt()) == CountdownRingColor.GREEN.resolve(context))
+            check(Color.alpha(ringBitmap.getPixel(ringBitmap.width / 2, (ringBitmap.height * .2f).roundToInt())) == 0) {
+                "The checklist ring must leave a larger opening with its slim stroke"
+            }
             for ((mode, size) in listOf(
                 PrayerChecklist.Mode.STANDARD to SizeF(360f, 190f),
                 PrayerChecklist.Mode.COMPACT to SizeF(360f, 82f),
@@ -159,8 +162,8 @@ internal fun checkPrayerChecklist(target: Context) {
                 check((ring.visibility == View.VISIBLE) == (mode == PrayerChecklist.Mode.EXPANDED))
                 if (mode == PrayerChecklist.Mode.STANDARD) {
                     val headerGroup = header as ViewGroup
-                    val settingsGroup = view.findViewById<View>(R.id.widget_settings).parent as View
-                    check(headerGroup.indexOfChild(settingsGroup) in 0 until headerGroup.indexOfChild(view.findViewById(R.id.checklist_total)))
+                    check(headerGroup.indexOfChild(view.findViewById(R.id.widget_settings)) in 0 until
+                        headerGroup.indexOfChild(view.findViewById(R.id.checklist_total)))
                     check(divider.left == body.left && divider.width == body.width && divider.bottom <= body.top)
                     for (i in 0..4) {
                         val content = body.getChildAt(i).findViewById<ViewGroup>(R.id.checklist_column_content)
@@ -183,12 +186,26 @@ internal fun checkPrayerChecklist(target: Context) {
                 }
                 if (mode == PrayerChecklist.Mode.EXPANDED) {
                     check(ring.width / density >= 88f)
-                    check(view.findViewById<View>(R.id.checklist_calendar).visibility == View.VISIBLE)
+                    val dateView = view.findViewById<View>(R.id.checklist_expanded_date)
+                    check(dateView.visibility == View.VISIBLE)
                     check(view.findViewById<View>(R.id.widget_weekday).visibility == View.VISIBLE)
                     check(view.findViewById<View>(R.id.widget_date).visibility == View.GONE)
+                    val cityView = view.findViewById<View>(R.id.widget_city)
+                    val weekdayView = view.findViewById<View>(R.id.widget_weekday)
+                    val placeRow = (dateView.parent as ViewGroup).getChildAt(0)
+                    check(dateView.top - placeRow.bottom == weekdayView.top - cityView.bottom)
+                    check(ring.right == header.width && view.findViewById<View>(R.id.widget_settings).right <= ring.left)
+                    val settingsButton = view.findViewById<View>(R.id.widget_settings)
+                    check(settingsButton.top == 0 && settingsButton.top <= ring.top)
+                    val dayImage = view.findViewById<ImageView>(R.id.checklist_calendar_day)
+                    val monthImage = view.findViewById<ImageView>(R.id.widget_calendar_month)
+                    val yearImage = view.findViewById<ImageView>(R.id.widget_calendar_year)
+                    check(dayImage.drawable != null && monthImage.drawable != null && yearImage.drawable != null)
+                    check(dayImage.height > monthImage.height * 1.5f && yearImage.top >= monthImage.bottom)
+                    check(header.paddingBottom == (11f * density).roundToInt())
                     check(divider.bottom <= body.top && divider.width == body.width)
                     val total = view.findViewById<ImageView>(R.id.checklist_ring_total)
-                    val innerDiameter = ring.width * (1f - 2f * appearance.ringThickness.ratio)
+                    val innerDiameter = ring.width * (1f - 2f * RingThickness.SLIM.ratio)
                     check(Math.hypot(total.width.toDouble(), total.height.toDouble()) <= innerDiameter)
                     check(view.findViewById<View>(R.id.checklist_header).height / density >= 88f)
                 }
@@ -257,7 +274,7 @@ internal fun checkPrayerChecklist(target: Context) {
                 if (expanded) {
                     val header = view.findViewById<ViewGroup>(R.id.checklist_header)
                     for (childId in listOf(R.id.checklist_ring_container, R.id.widget_city,
-                        R.id.widget_weekday, R.id.widget_settings, R.id.checklist_calendar)) {
+                        R.id.widget_weekday, R.id.widget_settings, R.id.checklist_expanded_date)) {
                         val child = view.findViewById<View>(childId)
                         val bounds = android.graphics.Rect(0, 0, child.width, child.height)
                         header.offsetDescendantRectToMyCoords(child, bounds)

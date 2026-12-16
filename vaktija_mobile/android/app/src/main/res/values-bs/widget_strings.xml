@@ -3,6 +3,7 @@
     <string name="widget_checklist_picker_name">6. Evidencija namaza</string>
     <string name="widget_checklist_description">Označite pet dnevnih namaza.</string>
     <string name="widget_checkmark_color">Boja oznake</string>
+    <string name="widget_checklist_ring_color">Boja prstena napretka</string>
     <string name="widget_checklist_total">%1$d od 5 namaza označeno</string>
     <string name="widget_checklist_checked">Klanjano</string>
     <string name="widget_checklist_unchecked">Nije označeno</string>

@@ -492,6 +492,7 @@ class CountdownSettingsActivity : Activity() {
         }
 
         if (checklist) {
+            findViewById<TextView>(R.id.widget_countdown_ring_label).setText(R.string.widget_checklist_ring_color)
             findViewById<View>(R.id.widget_checkmark_color_card).visibility = View.VISIBLE
             fillColors(findViewById(R.id.widget_checkmark_colors), appearance.checkmarkColor) {
                 changeAppearance(appearance.copy(checkmarkColor = it))

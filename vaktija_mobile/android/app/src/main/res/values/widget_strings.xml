@@ -3,6 +3,7 @@
     <string name="widget_checklist_picker_name">6. Prayer Checklist</string>
     <string name="widget_checklist_description">Check off your five prayers.</string>
     <string name="widget_checkmark_color">Checkmark color</string>
+    <string name="widget_checklist_ring_color">Progress ring color</string>
     <string name="widget_checklist_total">%1$d of 5 prayers recorded</string>
     <string name="widget_checklist_checked">Prayed</string>
     <string name="widget_checklist_unchecked">Not recorded</string>
