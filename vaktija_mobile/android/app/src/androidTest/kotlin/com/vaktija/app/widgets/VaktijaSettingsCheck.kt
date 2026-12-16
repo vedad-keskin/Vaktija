@@ -90,6 +90,20 @@ internal object VaktijaSettingsCheck {
             for (index in 0..4) check(abs(options.getChildAt(index).width - cellWidth) <= 1)
             check(options.getChildAt(0).left == options.paddingLeft)
             check(options.getChildAt(4).right == pickerWidth - options.paddingRight)
+            check(options.paddingTop == options.paddingBottom)
+            check(options.height == (0 until options.childCount).maxOf { options.getChildAt(it).bottom } + options.paddingBottom) {
+                "Swatch rows must not reserve extra baseline space below their options"
+            }
+            for (cardId in listOf(R.id.widget_checkmark_color_card, R.id.widget_countdown_ring_card, R.id.widget_ring_thickness_card)) {
+                val swatchCard = root.findViewById<LinearLayout>(cardId)
+                VaktijaSettingsControls.sectionCard(swatchCard)
+                check(swatchCard.paddingTop == swatchCard.paddingBottom)
+            }
+            for (rowId in listOf(R.id.widget_checkmark_colors, R.id.widget_countdown_ring_color_row, R.id.widget_ring_thickness)) {
+                val row = root.findViewById<View>(rowId)
+                val margins = row.layoutParams as LinearLayout.LayoutParams
+                check(margins.topMargin == margins.bottomMargin)
+            }
             control.visibility = View.VISIBLE
             control.measure(View.MeasureSpec.makeMeasureSpec((320 * context.resources.displayMetrics.density).roundToInt(), View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))

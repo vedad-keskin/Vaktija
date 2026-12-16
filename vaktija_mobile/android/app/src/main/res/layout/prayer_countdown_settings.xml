@@ -234,7 +234,6 @@
                         android:id="@+id/widget_countdown_ring_color_row"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="4dp"
                         android:orientation="horizontal"
                         android:saveEnabled="false"
                         android:visibility="gone" />
@@ -273,7 +272,7 @@
                     android:id="@+id/widget_ring_thickness"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
+                    android:baselineAligned="false"
                     android:orientation="horizontal"
                     android:saveEnabled="false" />
             </LinearLayout>

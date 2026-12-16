@@ -104,7 +104,8 @@ internal object VaktijaSettingsControls {
     fun colorPicker(group: RadioGroup, options: List<ColorOption>, selectedIndex: Int, onPick: (Int) -> Unit) {
         require(options.size == 5 && selectedIndex in options.indices)
         group.removeAllViews()
-        group.setPadding(group.dp(12f), 0, group.dp(8f), group.dp(6f))
+        group.isBaselineAligned = false
+        group.setPadding(group.dp(12f), 0, group.dp(8f), 0)
         for ((index, option) in options.withIndex()) {
             group.addView(RadioButton(group.context).apply {
                 id = View.generateViewId()

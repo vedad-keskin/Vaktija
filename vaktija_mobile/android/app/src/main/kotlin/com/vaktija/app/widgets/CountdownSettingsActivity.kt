@@ -382,6 +382,7 @@ class CountdownSettingsActivity : Activity() {
                 setBounds(0, 0, swatchSize, swatchSize)
             }
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            includeFontPadding = false
             textSize = 11f
             text = label
             setTextColor(getColorStateList(R.color.countdown_option_text))
