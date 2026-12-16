@@ -83,6 +83,7 @@ internal data class CountdownAppearance(
     val occasionId: String? = null,
     val occasionAutomatic: Boolean = false,
     val occasionReminders: Set<String> = emptySet(),
+    val checkmarkColor: CountdownRingColor = color,
 ) : java.io.Serializable
 
 internal object PrayerCountdown {
@@ -128,6 +129,7 @@ internal object PrayerCountdown {
 
     private fun opacityKey(id: Int) = "vaktija.widgets.countdown.opacity.$id"
     private fun colorKey(id: Int) = "vaktija.widgets.countdown.color.$id"
+    private fun checkmarkColorKey(id: Int) = "vaktija.widgets.checklist.checkmarkColor.$id"
     // Carry existing Segmented selections over to Time-based.
     private fun timeBasedKey(id: Int) = "vaktija.widgets.countdown.segmented.$id"
     private fun prayerTimeKey(id: Int) = "vaktija.widgets.countdown.showPrayerTime.$id"
@@ -145,12 +147,14 @@ internal object PrayerCountdown {
 
     fun appearance(data: SharedPreferences, id: Int): CountdownAppearance {
         val color = data.getString(colorKey(id), null)
+        val checkmarkColor = data.getString(checkmarkColorKey(id), color)
         val theme = data.getString(themeKey(id), null)
         val highlightNextColor = data.getString(highlightColorKey(id), null)
         val highlightCurrentColor = data.getString(highlightCurrentColorKey(id), null)
         return CountdownAppearance(
             opacity = data.getInt(opacityKey(id), defaultOpacity).coerceIn(0, 255),
             color = CountdownRingColor.entries.firstOrNull { it.name == color } ?: CountdownRingColor.SYSTEM,
+            checkmarkColor = CountdownRingColor.entries.firstOrNull { it.name == checkmarkColor } ?: CountdownRingColor.SYSTEM,
             timeBased = data.getBoolean(timeBasedKey(id), false),
             showPrayerTime = data.getBoolean(prayerTimeKey(id), false),
             showPrayerIcon = data.getBoolean(prayerIconKey(id), true),
@@ -180,6 +184,7 @@ internal object PrayerCountdown {
     fun writeAppearance(editor: SharedPreferences.Editor, id: Int, appearance: CountdownAppearance) {
         editor.putInt(opacityKey(id), appearance.opacity)
             .putString(colorKey(id), appearance.color.name)
+            .putString(checkmarkColorKey(id), appearance.checkmarkColor.name)
             .putBoolean(timeBasedKey(id), appearance.timeBased)
             .putBoolean(prayerTimeKey(id), appearance.showPrayerTime)
             .putBoolean(prayerIconKey(id), appearance.showPrayerIcon)
@@ -204,6 +209,7 @@ internal object PrayerCountdown {
     fun removeAppearance(editor: SharedPreferences.Editor, id: Int) {
         editor.remove(opacityKey(id))
             .remove(colorKey(id))
+            .remove(checkmarkColorKey(id))
             .remove(timeBasedKey(id))
             .remove(prayerTimeKey(id))
             .remove(prayerIconKey(id))

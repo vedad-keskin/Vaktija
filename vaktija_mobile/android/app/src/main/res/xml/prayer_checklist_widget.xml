@@ -1,0 +1,12 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="com.vaktija.app.widgets.CountdownSettingsActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
+    android:description="@string/widget_checklist_description"
+    android:initialLayout="@layout/prayer_widget_checklist"
+    android:minWidth="266dp" android:minHeight="140dp"
+    android:minResizeWidth="266dp" android:minResizeHeight="64dp"
+    android:targetCellWidth="4" android:targetCellHeight="2"
+    android:previewLayout="@layout/prayer_checklist_preview"
+    android:previewImage="@drawable/widget_checklist_preview"
+    android:resizeMode="horizontal|vertical" android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

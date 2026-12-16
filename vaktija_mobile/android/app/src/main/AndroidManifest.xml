@@ -48,6 +48,14 @@
         <receiver
             android:name=".widgets.PrayerTimetableNotification"
             android:exported="false" />
+        <receiver android:name=".widgets.PrayerChecklistAction" android:exported="false" />
+        <receiver android:name=".widgets.PrayerChecklistWidget" android:exported="true"
+            android:label="@string/widget_checklist_picker_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/prayer_checklist_widget" />
+        </receiver>
         <receiver
             android:name=".widgets.PrayerWidgetPinReceiver"
             android:exported="false" />

@@ -719,7 +719,7 @@ class _AppShellState extends State<AppShell>
           )
         : mobileHeader;
 
-    final reserveUpdate =
+    final updateOverlayEnabled =
         !kIsWeb &&
         defaultTargetPlatform == TargetPlatform.android &&
         !_fullscreen;
@@ -769,15 +769,11 @@ class _AppShellState extends State<AppShell>
           backgroundColor: const Color(0xff041e1b),
           // Leave the fixed header its space on short landscape screens.
           body: UpdateLayout(
-            reserve: reserveUpdate,
+            enabled: updateOverlayEnabled,
             panel: updateCard,
-            color: colors.surface,
             child: TweenAnimationBuilder<EdgeInsets>(
               tween: EdgeInsetsTween(
-                end: EdgeInsets.only(
-                  top: padding.top,
-                  bottom: reserveUpdate ? 0 : padding.bottom,
-                ),
+                end: EdgeInsets.only(top: padding.top, bottom: padding.bottom),
               ),
               duration: MediaQuery.disableAnimationsOf(context)
                   ? Duration.zero

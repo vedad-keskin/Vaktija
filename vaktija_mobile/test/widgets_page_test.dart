@@ -42,6 +42,7 @@ void main() {
               'COUNTDOWN',
               'OCCASION',
               'FASTING',
+              'CHECKLIST',
             ])
               layout: image,
           };
@@ -84,6 +85,8 @@ void main() {
       }
 
       await show(false);
+      expect(find.text('Check off your five prayers.'), findsOneWidget);
+      expect(find.textContaining('A new checklist starts'), findsNothing);
       expect(
         tester
             .widgetList<VaktijaButton>(find.byType(VaktijaButton))
@@ -96,6 +99,7 @@ void main() {
           'customize-COUNTDOWN',
           'customize-OCCASION',
           'customize-FASTING',
+          'customize-CHECKLIST',
         ],
       );
       for (final layout in [
@@ -104,13 +108,21 @@ void main() {
         'COUNTDOWN',
         'OCCASION',
         'FASTING',
+        'CHECKLIST',
       ]) {
         final button = find.byKey(ValueKey('customize-$layout'));
         await tester.ensureVisible(button);
         await tester.tap(button);
         await tester.pumpAndSettle();
       }
-      expect(selections, ['LIST', 'GRID', 'COUNTDOWN', 'OCCASION', 'FASTING']);
+      expect(selections, [
+        'LIST',
+        'GRID',
+        'COUNTDOWN',
+        'OCCASION',
+        'FASTING',
+        'CHECKLIST',
+      ]);
       await tester.ensureVisible(
         find.byKey(const ValueKey('customize-COUNTDOWN')),
       );
@@ -155,6 +167,8 @@ void main() {
 
       fail = true;
       await show(true);
+      expect(find.text('Označite pet dnevnih namaza.'), findsOneWidget);
+      expect(find.textContaining('Nova evidencija počinje'), findsNothing);
       expect(find.text('Odbrojavanje namaza'), findsOneWidget);
       expect(find.text('Odbrojavanje posta'), findsOneWidget);
       await tester.drag(find.byType(CustomScrollView), const Offset(0, 2000));
@@ -163,7 +177,7 @@ void main() {
         find.text('Pregled nije dostupan. Pokušajte ponovo.'),
         findsOneWidget,
       );
-      expect(find.byType(Image), findsNWidgets(5));
+      expect(find.byType(Image), findsNWidgets(6));
       fail = false;
       await tester.ensureVisible(find.text('Pokušaj ponovo'));
       await tester.pumpAndSettle();

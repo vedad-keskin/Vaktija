@@ -1,4 +1,11 @@
 <resources>
+    <string name="widget_checklist_name">Prayer Checklist</string>
+    <string name="widget_checklist_picker_name">6. Prayer Checklist</string>
+    <string name="widget_checklist_description">Check off your five prayers.</string>
+    <string name="widget_checkmark_color">Checkmark color</string>
+    <string name="widget_checklist_total">%1$d of 5 prayers recorded</string>
+    <string name="widget_checklist_checked">Prayed</string>
+    <string name="widget_checklist_unchecked">Not recorded</string>
     <string name="widget_fasting_name">Fasting Countdown</string>
     <!-- Keep equal-size countdowns in the requested order in label-sorted launchers. -->
     <string name="widget_countdown_picker_name">1. Prayer Countdown</string>

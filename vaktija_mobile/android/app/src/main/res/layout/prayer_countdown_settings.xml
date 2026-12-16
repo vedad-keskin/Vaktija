@@ -182,6 +182,27 @@
 
             <LinearLayout
                 style="@style/VaktijaSettingsCard"
+                android:id="@+id/widget_checkmark_color_card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+                <TextView
+                    style="@style/VaktijaSectionHeading"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/widget_checkmark_color" />
+                <RadioGroup
+                    android:id="@+id/widget_checkmark_colors"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:saveEnabled="false" />
+            </LinearLayout>
+
+            <LinearLayout
+                style="@style/VaktijaSettingsCard"
                 android:id="@+id/widget_countdown_ring_card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

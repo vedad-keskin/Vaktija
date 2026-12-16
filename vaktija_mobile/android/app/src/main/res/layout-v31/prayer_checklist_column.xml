@@ -1,0 +1,10 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+    android:importantForAccessibility="no">
+    <LinearLayout android:id="@+id/checklist_column_content" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_gravity="center" android:gravity="center"
+        android:orientation="vertical" android:importantForAccessibility="noHideDescendants" />
+    <CheckBox android:id="@+id/checklist_toggle" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:button="@null" android:background="?android:attr/selectableItemBackground"
+        android:saveEnabled="false" android:importantForAccessibility="yes" />
+</FrameLayout>

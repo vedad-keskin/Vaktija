@@ -1,4 +1,11 @@
 <resources>
+    <string name="widget_checklist_name">Evidencija namaza</string>
+    <string name="widget_checklist_picker_name">6. Evidencija namaza</string>
+    <string name="widget_checklist_description">Označite pet dnevnih namaza.</string>
+    <string name="widget_checkmark_color">Boja oznake</string>
+    <string name="widget_checklist_total">%1$d od 5 namaza označeno</string>
+    <string name="widget_checklist_checked">Klanjano</string>
+    <string name="widget_checklist_unchecked">Nije označeno</string>
     <string name="widget_fasting_name">Odbrojavanje posta</string>
     <string name="widget_countdown_picker_name">1. Odbrojavanje namaza</string>
     <string name="widget_fasting_picker_name">3. Odbrojavanje posta</string>

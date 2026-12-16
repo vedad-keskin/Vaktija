@@ -170,6 +170,65 @@ void main() {
     );
     await notify('downloading', downloaded: 50, total: 100);
     expect(find.text('50%'), findsOneWidget);
+    TextStyle renderedStyle(String text) => tester
+        .widget<RichText>(
+          find.descendant(of: find.text(text), matching: find.byType(RichText)),
+        )
+        .text
+        .style!;
+    expect(
+      renderedStyle('Downloading update\u2026').decoration,
+      TextDecoration.none,
+    );
+    final card = find.byKey(const ValueKey('play-update-card'));
+    final compact = tester.getRect(card);
+    final progressState = tester.state(
+      find.byKey(const ValueKey('play-update-progress')),
+    );
+    await messages.handlePlatformMessage(
+      channel.name,
+      const StandardMethodCodec().encodeMethodCall(
+        MethodCall('state', {
+          'status': 'downloaded',
+          'versionCode': versionCode,
+        }),
+      ),
+      (_) {},
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final middle = tester.getRect(card);
+    final actions = find.byKey(const ValueKey('play-update-actions'));
+    expect(
+      tester
+          .widget<Opacity>(
+            find.descendant(of: actions, matching: find.byType(Opacity)).first,
+          )
+          .opacity,
+      inExclusiveRange(0, 1),
+    );
+    await settle();
+    expect(
+      middle.height,
+      inExclusiveRange(compact.height, tester.getRect(card).height),
+    );
+    expect(middle.bottom, compact.bottom);
+    expect(
+      tester.state(find.byKey(const ValueKey('play-update-progress'))),
+      same(progressState),
+    );
+    expect(
+      renderedStyle('Later').fontFamily,
+      renderedStyle('Restart').fontFamily,
+    );
+    expect(renderedStyle('Later').fontSize, renderedStyle('Restart').fontSize);
+    expect(
+      renderedStyle('Later').letterSpacing,
+      renderedStyle('Restart').letterSpacing,
+    );
+    expect(find.text('100%'), findsOneWidget);
+    versionCode++;
+    await notify('downloading', downloaded: 50, total: 100);
     expect(
       tester
           .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
@@ -306,7 +365,10 @@ void main() {
             MaterialApp(
               theme: ThemeData(brightness: brightness),
               home: MediaQuery(
-                data: const MediaQueryData(textScaler: TextScaler.linear(1.8)),
+                data: const MediaQueryData(
+                  textScaler: TextScaler.linear(1.8),
+                  disableAnimations: true,
+                ),
                 child: Scaffold(
                   body: SingleChildScrollView(
                     child: Padding(

@@ -27,6 +27,7 @@ const _providers = [
   'com.vaktija.app.widgets.PrayerCountdownWidget',
   'com.vaktija.app.widgets.OccasionCountdownWidget',
   'com.vaktija.app.widgets.FastingCountdownWidget',
+  'com.vaktija.app.widgets.PrayerChecklistWidget',
 ];
 
 enum TimetableNotificationOption {

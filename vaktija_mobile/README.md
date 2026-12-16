@@ -33,6 +33,13 @@ The 14.6° night markers match the web reference rounding; IZ keeps its existing
 next-day Fajr and elapsed-time calculation. Widget payloads and dated reminder
 alarms are prepared locally for the following week and refreshed in the background.
 
+Android’s Prayer Checklist widget starts at 4×2 and adapts to a compact 4×1 or
+an expanded 4×3 with a completion ring. Tap a prayer to mark it or undo the check.
+All checklist instances share a saved five-prayer record, while their appearance
+settings remain independent. The record changes at the configured timetable’s
+Sabah/Fajr, retaining the previous day’s checks after midnight. Missing timetable
+data preserves saved records and shows the existing unavailable state.
+
 The calendar uses Saat Tarih's keyless Diyanet-based occasion dates (CC BY 4.0),
 with only Ramadan, the odd nights of its last ten nights (21, 23, 25, 27, 29), both Eids, Arafah, and Ashura.
 The existing Hijri month-start feed also marks all days of the four sacred months

@@ -33,6 +33,7 @@ internal object PrayerWidgetGallery {
         PrayerWidgetLayout.COUNTDOWN -> PrayerCountdownWidget::class.java
         PrayerWidgetLayout.FASTING -> FastingCountdownWidget::class.java
         PrayerWidgetLayout.OCCASION -> OccasionCountdownWidget::class.java
+        PrayerWidgetLayout.CHECKLIST -> PrayerChecklistWidget::class.java
     })
 
     data class PreviewSize(val size: SizeF, val hostScale: Float)
@@ -59,6 +60,7 @@ internal object PrayerWidgetGallery {
         return PreviewSize(when (layout) {
             PrayerWidgetLayout.LIST -> SizeF(300f, 340f)
             PrayerWidgetLayout.GRID -> SizeF(400f, 220f)
+            PrayerWidgetLayout.CHECKLIST -> SizeF(360f, 190f)
             PrayerWidgetLayout.COUNTDOWN, PrayerWidgetLayout.FASTING, PrayerWidgetLayout.OCCASION -> SizeF(300f, 96f)
         }, 1f)
     }
@@ -66,7 +68,9 @@ internal object PrayerWidgetGallery {
     fun preview(context: Context, layout: PrayerWidgetLayout, appearance: CountdownAppearance, pin: Boolean = false): RemoteViews {
         val data = HomeWidgetPlugin.getData(context)
         val (size, scale) = previewSize(context, layout)
-        val views = if (layout == PrayerWidgetLayout.OCCASION) {
+        val views = if (layout == PrayerWidgetLayout.CHECKLIST) {
+            PrayerChecklist.prepare(context, data).views(size, scale, appearance, null)
+        } else if (layout == PrayerWidgetLayout.OCCASION) {
             OccasionCountdown.preview(context, data, appearance).views(size, scale, appearance, null)
         } else if (layout.countdown) {
             PrayerWidgetRenderer.countdownPreview(context, data, layout == PrayerWidgetLayout.FASTING).views(size, scale, appearance, null)

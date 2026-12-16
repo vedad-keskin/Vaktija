@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vaktija/app/update_visuals.dart';
 
 void main() {
-  testWidgets('progress interpolates and the reserved slot stays fixed', (
+  testWidgets('progress animates without idle artifacts or resizing the page', (
     tester,
   ) async {
     Widget screen(double? value, {bool show = true, bool reduced = false}) =>
@@ -12,8 +12,7 @@ void main() {
             body: MediaQuery(
               data: MediaQueryData(disableAnimations: reduced),
               child: UpdateLayout(
-                reserve: true,
-                color: Colors.black,
+                enabled: true,
                 panel: show
                     ? UpdateProgress(
                         value: value,
@@ -29,6 +28,8 @@ void main() {
         );
     await tester.pumpWidget(screen(.1, show: false));
     final bounds = tester.getRect(find.byKey(const ValueKey('content')));
+    expect(bounds, tester.getRect(find.byType(Scaffold)));
+    expect(find.text('Google Play'), findsNothing);
     await tester.pumpWidget(screen(.1));
     await tester.pump(const Duration(milliseconds: 500));
     expect(tester.getRect(find.byKey(const ValueKey('content'))), bounds);
@@ -41,12 +42,30 @@ void main() {
     expect(fill(), lessThan(.8));
     await tester.pump(const Duration(milliseconds: 400));
     expect(fill(), .8);
+    expect(find.text('80%'), findsOneWidget);
+    expect(
+      tester
+          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+          .semanticsValue,
+      '80%',
+    );
     await tester.pumpWidget(screen(.3, reduced: true));
     await tester.pump();
     expect(fill(), .3);
+    final percentage = tester.widget<Text>(find.text('30%'));
+    expect(percentage.textAlign, TextAlign.center);
+    expect(percentage.style!.decoration, TextDecoration.none);
+    expect(
+      tester.getCenter(find.text('30%')).dx,
+      tester.getCenter(find.byType(LinearProgressIndicator)).dx,
+    );
+    await tester.pumpWidget(screen(null, reduced: true));
+    await tester.pump();
+    expect(find.textContaining('%'), findsNothing);
     await tester.pumpWidget(screen(.3, show: false));
     await tester.pump(const Duration(milliseconds: 500));
     expect(tester.getRect(find.byKey(const ValueKey('content'))), bounds);
+    expect(find.text('Google Play'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

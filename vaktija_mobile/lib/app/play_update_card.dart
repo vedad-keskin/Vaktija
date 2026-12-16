@@ -90,96 +90,140 @@ class PlayUpdateCard extends StatelessWidget {
       ),
     };
     return VaktijaCard(
+      key: const ValueKey('play-update-card'),
       padding: const EdgeInsets.fromLTRB(16, 10, 12, 12),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+      child: Builder(
+        builder: (context) {
+          final content = Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                failed ? Icons.refresh_rounded : Icons.system_update_rounded,
-                color: colors.heroGold,
-                size: 24,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Semantics(
-                  header: true,
-                  liveRegion: true,
-                  child: Text(
-                    title,
-                    style: TextStyle(
-                      color: colors.text,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
+              Row(
+                children: [
+                  Icon(
+                    failed
+                        ? Icons.refresh_rounded
+                        : Icons.system_update_rounded,
+                    color: colors.heroGold,
+                    size: 24,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      liveRegion: true,
+                      child: Text(
+                        title,
+                        style: Theme.of(context).textTheme.titleMedium!
+                            .copyWith(
+                              decoration: TextDecoration.none,
+                              color: colors.text,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
                     ),
                   ),
-                ),
+                  if (downloading || failed)
+                    IconButton(
+                      tooltip: copy('Sakrij ažuriranje', 'Hide update'),
+                      onPressed: onDismiss,
+                      icon: Icon(
+                        Icons.close_rounded,
+                        color: colors.secondary,
+                        size: 20,
+                      ),
+                    )
+                  else
+                    const SizedBox(height: 40),
+                ],
               ),
-              if (downloading || failed)
-                IconButton(
-                  tooltip: copy('Sakrij ažuriranje', 'Hide update'),
-                  onPressed: onDismiss,
-                  icon: Icon(
-                    Icons.close_rounded,
+              if (!downloading && !(stage == PlayUpdateStage.ready))
+                Text(
+                  detail,
+                  style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                     color: colors.secondary,
-                    size: 20,
+                    fontSize: 14,
+                    decoration: TextDecoration.none,
                   ),
-                )
-              else
-                const SizedBox(height: 40),
-            ],
-          ),
-          if (!downloading && !(stage == PlayUpdateStage.ready))
-            Text(
-              detail,
-              style: TextStyle(color: colors.secondary, fontSize: 14),
-            ),
-          if (downloading || installing || stage == PlayUpdateStage.ready) ...[
-            const SizedBox(height: 6),
-            UpdateProgress(
-              value: stage == PlayUpdateStage.ready
-                  ? 1
-                  : installing
-                  ? null
-                  : progress,
-              color: colors.heroGold,
-              backgroundColor: colors.selected,
-              label: title,
-              pixel: false,
-            ),
-          ],
-          if (!downloading && !installing) ...[
-            const SizedBox(height: 6),
-            OverflowBar(
-              alignment: MainAxisAlignment.end,
-              spacing: 8,
-              overflowSpacing: 8,
-              children: [
-                VaktijaButton(
-                  label: copy('Kasnije', 'Later'),
-                  onPressed: onDismiss,
-                  outline: BorderSide.none,
-                  color: colors.secondary,
                 ),
-                VaktijaButton(
-                  label: stage == PlayUpdateStage.downloadFailed
-                      ? copy('Pokušaj ponovo', 'Try again')
-                      : copy('Ponovo pokreni', 'Restart'),
-                  icon: stage == PlayUpdateStage.downloadFailed
-                      ? Icons.refresh_rounded
-                      : Icons.restart_alt_rounded,
-                  onPressed: onAction,
-                  pill: true,
-                  color: colors.sky,
-                  backgroundColor: colors.heroText,
-                  outline: BorderSide.none,
+              if (downloading ||
+                  installing ||
+                  stage == PlayUpdateStage.ready) ...[
+                const SizedBox(height: 6),
+                UpdateProgress(
+                  key: const ValueKey('play-update-progress'),
+                  value: stage == PlayUpdateStage.ready
+                      ? 1
+                      : installing
+                      ? null
+                      : progress,
+                  color: colors.heroGold,
+                  backgroundColor: colors.selected,
+                  label: title,
+                  pixel: false,
                 ),
               ],
-            ),
-          ],
-        ],
+              if (!downloading && !installing) ...[
+                const SizedBox(height: 6),
+                TweenAnimationBuilder<double>(
+                  key: const ValueKey('play-update-actions'),
+                  tween: Tween(begin: 0, end: 1),
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 250),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, value, child) => IgnorePointer(
+                    ignoring: value < 1,
+                    child: Opacity(
+                      opacity: value,
+                      child: Transform.translate(
+                        offset: Offset(0, 8 * (1 - value)),
+                        child: child,
+                      ),
+                    ),
+                  ),
+                  child: OverflowBar(
+                    alignment: MainAxisAlignment.end,
+                    spacing: 8,
+                    overflowSpacing: 8,
+                    children: [
+                      VaktijaButton(
+                        label: copy('Kasnije', 'Later'),
+                        pill: true,
+                        backgroundColor: Colors.transparent,
+                        onPressed: onDismiss,
+                        outline: BorderSide.none,
+                        color: colors.secondary,
+                      ),
+                      VaktijaButton(
+                        label: stage == PlayUpdateStage.downloadFailed
+                            ? copy('Pokušaj ponovo', 'Try again')
+                            : copy('Ponovo pokreni', 'Restart'),
+                        icon: stage == PlayUpdateStage.downloadFailed
+                            ? Icons.refresh_rounded
+                            : Icons.restart_alt_rounded,
+                        onPressed: onAction,
+                        pill: true,
+                        color: colors.sky,
+                        backgroundColor: colors.heroText,
+                        outline: BorderSide.none,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          );
+          return MediaQuery.disableAnimationsOf(context)
+              ? content
+              : AnimatedSize(
+                  duration: const Duration(milliseconds: 250),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.bottomCenter,
+                  child: content,
+                );
+        },
       ),
     );
   }

@@ -66,9 +66,10 @@ class FastingCountdownWidget : PrayerWidgetProvider(PrayerWidgetLayout.FASTING) 
 }
 
 class OccasionCountdownWidget : PrayerWidgetProvider(PrayerWidgetLayout.OCCASION)
+class PrayerChecklistWidget : PrayerWidgetProvider(PrayerWidgetLayout.CHECKLIST)
 
 internal enum class PrayerWidgetLayout {
-    LIST, GRID, COUNTDOWN, OCCASION, FASTING;
+    LIST, GRID, COUNTDOWN, OCCASION, FASTING, CHECKLIST;
     val countdown get() = this == COUNTDOWN || this == FASTING || this == OCCASION
 }
 
@@ -160,6 +161,7 @@ private val prayerWidgetProviders = mapOf(
     PrayerCountdownWidget::class.java to PrayerWidgetLayout.COUNTDOWN,
     OccasionCountdownWidget::class.java to PrayerWidgetLayout.OCCASION,
     FastingCountdownWidget::class.java to PrayerWidgetLayout.FASTING,
+    PrayerChecklistWidget::class.java to PrayerWidgetLayout.CHECKLIST,
 )
 
 private fun widgetIds(context: Context, provider: Class<*>) =
@@ -268,6 +270,11 @@ internal object PrayerWidgetRenderer {
         data: SharedPreferences,
     ) {
         if (ids.isEmpty()) return
+        if (layout == PrayerWidgetLayout.CHECKLIST) {
+            PrayerCountdown.update(context, manager, ids, data, PrayerChecklist.prepare(context, data),
+                PrayerChecklistWidget::class.java)
+            return
+        }
         if (layout == PrayerWidgetLayout.OCCASION) {
             syncOccasionReminders(context)
             OccasionCountdown.update(context, manager, ids, data)
@@ -825,17 +832,17 @@ internal object PrayerWidgetRenderer {
         textSize = TypedValueCompat.spToPx(size, context.resources.displayMetrics)
     }
 
-    private fun measure(context: Context, text: String, size: Float, weight: Int = 600): Float =
+    internal fun measure(context: Context, text: String, size: Float, weight: Int = 600): Float =
         paint(context, size, weight).measureText(text) / context.resources.displayMetrics.density
 
-    private fun textHeight(context: Context, text: String, size: Float, width: Float, weight: Int = 600, includePad: Boolean = false): Float {
+    internal fun textHeight(context: Context, text: String, size: Float, width: Float, weight: Int = 600, includePad: Boolean = false): Float {
         val metrics = context.resources.displayMetrics
         val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint(context, size, weight), max(1, (width * metrics.density).toInt()))
             .setIncludePad(includePad).setAlignment(Layout.Alignment.ALIGN_NORMAL).build()
         return ceil(layout.height / metrics.density)
     }
 
-    private fun textBitmap(
+    internal fun textBitmap(
         context: Context,
         text: String,
         size: Float,
@@ -848,7 +855,7 @@ internal object PrayerWidgetRenderer {
         fontSizeSp = size, maxWidthDp = width.coerceAtLeast(1f), maxLines = maxLines,
         textAlign = if (end) TextAlign.End else TextAlign.Start, fillWidth = fill)
 
-    private fun image(context: Context, resource: Int, width: Float, height: Float, sourceBounds: Rect? = null): Bitmap {
+    internal fun image(context: Context, resource: Int, width: Float, height: Float, sourceBounds: Rect? = null): Bitmap {
         val density = context.resources.displayMetrics.density
         val source = BitmapFactory.decodeResource(context.resources, resource)
         val target = Bitmap.createBitmap(max(1, (width * density).roundToInt()), max(1, (height * density).roundToInt()), Bitmap.Config.ARGB_8888)

@@ -203,6 +203,7 @@ class _WidgetsPageState extends State<WidgetsPage> with WidgetsBindingObserver {
                               'COUNTDOWN',
                               'OCCASION',
                               'FASTING',
+                              'CHECKLIST',
                             ])
                               _card(
                                 colors,
@@ -232,6 +233,13 @@ class _WidgetsPageState extends State<WidgetsPage> with WidgetsBindingObserver {
     required bool loading,
   }) {
     final (title, description) = switch (layout) {
+      'CHECKLIST' => (
+        _copy('Evidencija namaza', 'Prayer Checklist'),
+        _copy(
+          'Označite pet dnevnih namaza.',
+          'Check off your five prayers.',
+        ),
+      ),
       'LIST' => (
         _copy('Lista namaza', 'Prayer List'),
         _copy(

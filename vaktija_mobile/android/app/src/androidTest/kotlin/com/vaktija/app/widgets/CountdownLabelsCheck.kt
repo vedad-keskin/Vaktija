@@ -39,6 +39,7 @@ class CountdownLabelsCheck : Instrumentation() {
                     return@FutureTask
                 }
                 val context = targetContext
+                checkPrayerChecklist(context)
                 val widgetManager = android.appwidget.AppWidgetManager.getInstance(context)
                 for (layout in PrayerWidgetLayout.entries) {
                     val id = widgetManager.getAppWidgetIds(PrayerWidgetGallery.provider(context, layout)).lastOrNull()
@@ -146,9 +147,10 @@ class CountdownLabelsCheck : Instrumentation() {
             }
             runOnMainSync(checks)
             checks.get()
+            if (ownership) checkChecklistInteraction(this)
             finish(Activity.RESULT_OK, Bundle().apply {
                 putString("stream", if (settingsOnly) "\nWidget settings controls passed in both themes at large text.\n"
-                    else "\nOccasion transitions, DST, odd-night dawn, localization, 14 choices, rendering and independent settings passed. Widget states passed. Timetable gear passed (5 cases). Countdown labels passed (32 cases). Fasting transitions passed (72 cases). Highlight color persistence passed (5 colors).\n")
+                    else "\nPrayer checklist state, Sabah boundaries, persistence, resize layouts and localization passed. Occasion transitions, DST, odd-night dawn, localization, 14 choices, rendering and independent settings passed. Widget states passed. Timetable gear passed (5 cases). Countdown labels passed (32 cases). Fasting transitions passed (72 cases). Highlight color persistence passed (5 colors).\n")
             })
         } catch (error: Throwable) {
             finish(Activity.RESULT_CANCELED, Bundle().apply { putString("stream", error.stackTraceToString()) })

@@ -85,6 +85,7 @@ class CountdownSettingsActivity : Activity() {
             ComponentName(this, OccasionCountdownWidget::class.java) -> PrayerWidgetLayout.OCCASION
             ComponentName(this, PrayerListWidget::class.java) -> PrayerWidgetLayout.LIST
             ComponentName(this, PrayerGridWidget::class.java) -> PrayerWidgetLayout.GRID
+            ComponentName(this, PrayerChecklistWidget::class.java) -> PrayerWidgetLayout.CHECKLIST
             else -> draftLayout
         }
         if (layout == null) {
@@ -110,6 +111,7 @@ class CountdownSettingsActivity : Activity() {
         val fasting = layout == PrayerWidgetLayout.FASTING
         val occasion = layout == PrayerWidgetLayout.OCCASION
         val countdown = layout.countdown
+        val checklist = layout == PrayerWidgetLayout.CHECKLIST
         val hostScale = draftSize?.hostScale
             ?: options.getFloat("hsResizeRatio", intent.getFloatExtra(extraScale, 1f)).coerceIn(.5f, 2f)
         val data = HomeWidgetPlugin.getData(this)
@@ -181,6 +183,7 @@ class CountdownSettingsActivity : Activity() {
                 PrayerWidgetLayout.COUNTDOWN -> R.string.widget_countdown_name
                 PrayerWidgetLayout.FASTING -> R.string.widget_fasting_name
                 PrayerWidgetLayout.OCCASION -> R.string.widget_occasion_name
+                PrayerWidgetLayout.CHECKLIST -> R.string.widget_checklist_name
             })
         }
         if (draft) findViewById<View>(R.id.widget_add_to_home).apply {
@@ -219,7 +222,8 @@ class CountdownSettingsActivity : Activity() {
         val stage = findViewById<FrameLayout>(R.id.widget_countdown_preview)
         var previewRenderer = if (occasion) OccasionCountdown.preview(this, data, appearance)
             else if (countdown) PrayerWidgetRenderer.countdownPreview(this, data, fasting) else null
-        fun previewViews(updated: CountdownAppearance) = (if (occasion) OccasionCountdown.preview(this, data, updated)
+        fun previewViews(updated: CountdownAppearance) = (if (checklist) PrayerChecklist.prepare(this, data)
+            else if (occasion) OccasionCountdown.preview(this, data, updated)
             else previewRenderer)?.views(size, hostScale, updated, null)
             ?: PrayerWidgetRenderer.timetablePreview(this, data, id, size, hostScale, layout == PrayerWidgetLayout.GRID, updated)
         val preview = previewViews(appearance).apply(this, stage)
@@ -307,7 +311,8 @@ class CountdownSettingsActivity : Activity() {
             refreshRingSamples?.invoke()
             if (!countdown) refreshPreview?.let {
                 previewHandler.removeCallbacks(it)
-                val at = PrayerWidgetRenderer.nextTimetablePreviewUpdate(data, appearance)
+                val at = if (checklist) PrayerChecklist.nextUpdate(data) ?: (System.currentTimeMillis() + 60_000)
+                    else PrayerWidgetRenderer.nextTimetablePreviewUpdate(data, appearance)
                 previewHandler.postDelayed(it, (at - System.currentTimeMillis()).coerceAtLeast(100L))
             }
         }
@@ -479,6 +484,40 @@ class CountdownSettingsActivity : Activity() {
                     metadata()
                     val at = OccasionCountdown.display(this@CountdownSettingsActivity, data, appearance)?.nextUpdate
                     if (at != null) previewHandler.postDelayed(this, (at - System.currentTimeMillis()).coerceAtLeast(100L))
+                }
+            }
+            setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
+            return
+        }
+
+        if (checklist) {
+            findViewById<View>(R.id.widget_checkmark_color_card).visibility = View.VISIBLE
+            fillColors(findViewById(R.id.widget_checkmark_colors), appearance.checkmarkColor) {
+                changeAppearance(appearance.copy(checkmarkColor = it))
+            }
+            findViewById<View>(R.id.widget_countdown_ring_solid).visibility = View.GONE
+            findViewById<View>(R.id.widget_countdown_ring_time_based).visibility = View.GONE
+            findViewById<View>(R.id.widget_ring_thickness_card).visibility = View.GONE
+            findViewById<View>(R.id.widget_countdown_show_prayer_time).visibility = View.GONE
+            colorRow.visibility = View.VISIBLE
+            timeSamples.visibility = View.GONE
+            fillColors(colorRow, appearance.color) { changeAppearance(appearance.copy(color = it)) }
+            findViewById<Switch>(R.id.widget_countdown_show_prayer_icon).apply {
+                isChecked = appearance.showPrayerIcon
+                setText(R.string.widget_timetable_show_pictures)
+                setOnCheckedChangeListener { _, checked -> changeAppearance(appearance.copy(showPrayerIcon = checked)) }
+            }
+            findViewById<Switch>(R.id.widget_timetable_show_app_logo).apply {
+                visibility = View.VISIBLE
+                isChecked = appearance.showAppLogo
+                setOnCheckedChangeListener { _, checked -> changeAppearance(appearance.copy(showAppLogo = checked)) }
+            }
+            findViewById<View>(R.id.widget_timetable_pictures_info).visibility = View.VISIBLE
+            refreshPreview = object : Runnable {
+                override fun run() {
+                    redrawPreview(appearance)
+                    val at = PrayerChecklist.nextUpdate(data) ?: (System.currentTimeMillis() + 60_000)
+                    previewHandler.postDelayed(this, (at - System.currentTimeMillis()).coerceAtLeast(100L))
                 }
             }
             setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
