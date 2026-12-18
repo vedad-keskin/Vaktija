@@ -17,6 +17,81 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal object VaktijaSettingsCheck {
+    fun checkMarkerInteraction(instrumentation: android.app.Instrumentation) {
+        val context = instrumentation.targetContext
+        val preferences = context.getSharedPreferences(io.flutter.plugins.sharedpreferences.SHARED_PREFERENCES_NAME, Context.MODE_PRIVATE)
+        val data = es.antonborri.home_widget.HomeWidgetPlugin.getData(context)
+        val oldTheme = preferences.getString("flutter.theme", null)
+        val oldConfiguration = data.getString("vaktija.widgets.configuration", null)
+        data.edit().putString("vaktija.widgets.configuration", org.json.JSONObject().put("version", 1)
+            .put("key", "77.iz.bs").put("city", 77).put("cityName", "Sarajevo").put("language", "bs")
+            .put("method", "iz").put("timezone", "Europe/Sarajevo").toString()).commit()
+        try {
+            for (theme in listOf("light", "dark")) {
+                preferences.edit().putString("flutter.theme", theme).commit()
+                val activity = instrumentation.startActivitySync(android.content.Intent(context, CountdownSettingsActivity::class.java)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(PrayerWidgetGallery.extraLayout, "COUNTDOWN")) as CountdownSettingsActivity
+                try {
+                    instrumentation.waitForIdleSync()
+                    fun capture(state: String) {
+                        instrumentation.waitForIdleSync()
+                        instrumentation.runOnMainSync {
+                            val section = activity.findViewById<View>(R.id.widget_countdown_markers_card)
+                            for (id in listOf(R.id.widget_countdown_sunrise_enabled, R.id.widget_countdown_midnight_enabled)) {
+                                activity.findViewById<View>(id).jumpDrawablesToCurrentState()
+                            }
+                            val padding = (16 * activity.resources.displayMetrics.density).roundToInt()
+                            val bitmap = android.graphics.Bitmap.createBitmap(section.width + 2 * padding,
+                                section.height + 2 * padding, android.graphics.Bitmap.Config.ARGB_8888)
+                            val canvas = android.graphics.Canvas(bitmap)
+                            val background = activity.obtainStyledAttributes(intArrayOf(android.R.attr.colorBackground))
+                            canvas.drawColor(background.getColor(0, 0))
+                            background.recycle()
+                            canvas.translate(padding.toFloat(), padding.toFloat())
+                            section.draw(canvas)
+                            java.io.File(context.getExternalFilesDir(null), "countdown-controls-$theme-${activity.resources.configuration.fontScale}-$state.png").outputStream().use {
+                                bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                            }
+                            bitmap.recycle()
+                        }
+                    }
+                    fun state(): CountdownAppearance {
+                        val bundle = android.os.Bundle()
+                        instrumentation.callActivityOnSaveInstanceState(activity, bundle)
+                        @Suppress("DEPRECATION")
+                        return bundle.getSerializable(PrayerWidgetGallery.extraAppearance) as CountdownAppearance
+                    }
+                    capture("on")
+                    instrumentation.runOnMainSync {
+                        val sunrise = activity.findViewById<Switch>(R.id.widget_countdown_sunrise_enabled)
+                        val midnight = activity.findViewById<Switch>(R.id.widget_countdown_midnight_enabled)
+                        val section = activity.findViewById<ViewGroup>(R.id.widget_countdown_markers_card)
+                        check((section.getChildAt(1) as ViewGroup).childCount == 2) { "Only two switches should be shown" }
+                        check(sunrise.isChecked && midnight.isChecked)
+                        check(state().sunrise && state().midnight)
+                        sunrise.performClick()
+                        check(!state().sunrise && state().midnight)
+                        check(sunrise.text == activity.getString(R.string.widget_countdown_sunrise))
+                        sunrise.performClick()
+                        check(state().sunrise && state().midnight)
+                        midnight.performClick()
+                        check(state().sunrise && !state().midnight)
+                        check(midnight.text == activity.getString(R.string.widget_countdown_midnight))
+                        sunrise.performClick()
+                        check(!state().sunrise && !state().midnight)
+                    }
+                    capture("off")
+                } finally {
+                    instrumentation.runOnMainSync { activity.finish() }
+                }
+            }
+        } finally {
+            preferences.edit().putString("flutter.theme", oldTheme).commit()
+            data.edit().putString("vaktija.widgets.configuration", oldConfiguration).commit()
+        }
+    }
+
     fun run(target: Context) {
         for (night in listOf(Configuration.UI_MODE_NIGHT_NO, Configuration.UI_MODE_NIGHT_YES)) {
             val configuration = Configuration(target.resources.configuration).apply {

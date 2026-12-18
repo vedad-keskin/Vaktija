@@ -85,4 +85,7 @@
     <string name="widget_countdown_asr">Ikindija</string>
     <string name="widget_countdown_maghrib">Akšam</string>
     <string name="widget_countdown_isha">Jacija</string>
+    <string name="widget_countdown_markers">Dodatna vremena</string>
+    <string name="widget_countdown_sunrise">Izlazak sunca</string>
+    <string name="widget_countdown_midnight">Polovina noći</string>
 </resources>

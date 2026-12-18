@@ -73,7 +73,7 @@ internal object PrayerWidgetGallery {
         } else if (layout == PrayerWidgetLayout.OCCASION) {
             OccasionCountdown.preview(context, data, appearance).views(size, scale, appearance, null)
         } else if (layout.countdown) {
-            PrayerWidgetRenderer.countdownPreview(context, data, layout == PrayerWidgetLayout.FASTING).views(size, scale, appearance, null)
+            PrayerWidgetRenderer.countdownPreview(context, data, layout == PrayerWidgetLayout.FASTING, appearance).views(size, scale, appearance, null)
         } else {
             PrayerWidgetRenderer.timetablePreview(context, data, -1, size, scale,
                 layout == PrayerWidgetLayout.GRID, appearance)

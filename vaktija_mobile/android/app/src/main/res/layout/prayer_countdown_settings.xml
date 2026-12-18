@@ -417,6 +417,38 @@
 
             <LinearLayout
                 style="@style/VaktijaSettingsCard"
+                android:id="@+id/widget_countdown_markers_card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+                <TextView
+                    style="@style/VaktijaSectionHeading"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/widget_countdown_markers" />
+                <Switch
+                    android:id="@+id/widget_countdown_sunrise_enabled"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@null"
+                    android:gravity="center_vertical"
+                    android:saveEnabled="false"
+                    android:textColor="@color/countdown_option_text"
+                    android:text="@string/widget_countdown_sunrise" />
+                <Switch
+                    android:id="@+id/widget_countdown_midnight_enabled"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@null"
+                    android:gravity="center_vertical"
+                    android:saveEnabled="false"
+                    android:textColor="@color/countdown_option_text"
+                    android:text="@string/widget_countdown_midnight" />
+            </LinearLayout>
+
+            <LinearLayout
+                style="@style/VaktijaSettingsCard"
                 android:id="@+id/widget_fasting_reminders_card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

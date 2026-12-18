@@ -84,6 +84,8 @@ internal data class CountdownAppearance(
     val occasionAutomatic: Boolean = false,
     val occasionReminders: Set<String> = emptySet(),
     val checkmarkColor: CountdownRingColor = color,
+    val sunrise: Boolean = true,
+    val midnight: Boolean = true,
 ) : java.io.Serializable
 
 internal object PrayerCountdown {
@@ -142,6 +144,8 @@ internal object PrayerCountdown {
     private fun highlightColorKey(id: Int) = "vaktija.widgets.timetable.highlightColor.$id"
     private fun highlightCurrentColorKey(id: Int) = "vaktija.widgets.timetable.highlightCurrentColor.$id"
     private fun thicknessKey(id: Int) = "vaktija.widgets.countdown.thickness.$id"
+    private fun sunriseKey(id: Int) = "vaktija.widgets.countdown.sunrise.$id"
+    private fun midnightKey(id: Int) = "vaktija.widgets.countdown.midnight.$id"
 
     fun isWide(size: SizeF, hostScale: Float) = size.width * hostScale >= wideWidth
 
@@ -166,6 +170,8 @@ internal object PrayerCountdown {
             highlightNextColor = CountdownRingColor.entries.firstOrNull { it.name == highlightNextColor } ?: CountdownRingColor.GREEN,
             highlightCurrentColor = CountdownRingColor.entries.firstOrNull { it.name == highlightCurrentColor } ?: CountdownRingColor.BLUE,
             ringThickness = RingThickness.entries.firstOrNull { it.name == data.getString(thicknessKey(id), null) } ?: RingThickness.STANDARD,
+            sunrise = data.getString(sunriseKey(id), null) != "OFF",
+            midnight = data.getString(midnightKey(id), null) != "OFF",
             sehurReminders = data.getInt("vaktija.widgets.fasting.sehur.$id", 0) and 7,
             iftarReminders = data.getInt("vaktija.widgets.fasting.iftar.$id", 0) and 7,
             occasion = data.getString("vaktija.widgets.occasion.choice.$id", "ramadan") ?: "ramadan",
@@ -196,6 +202,8 @@ internal object PrayerCountdown {
             .putString(highlightColorKey(id), appearance.highlightNextColor.name)
             .putString(highlightCurrentColorKey(id), appearance.highlightCurrentColor.name)
             .putString(thicknessKey(id), appearance.ringThickness.name)
+            .putString(sunriseKey(id), if (appearance.sunrise) "TIME" else "OFF")
+            .putString(midnightKey(id), if (appearance.midnight) "TIME" else "OFF")
             .putInt("vaktija.widgets.fasting.sehur.$id", appearance.sehurReminders)
             .putInt("vaktija.widgets.fasting.iftar.$id", appearance.iftarReminders)
             .putString("vaktija.widgets.occasion.choice.$id", appearance.occasion)
@@ -221,6 +229,8 @@ internal object PrayerCountdown {
             .remove(highlightColorKey(id))
             .remove(highlightCurrentColorKey(id))
             .remove(thicknessKey(id))
+            .remove(sunriseKey(id))
+            .remove(midnightKey(id))
             .remove("vaktija.widgets.fasting.sehur.$id")
             .remove("vaktija.widgets.fasting.iftar.$id")
             .remove("vaktija.widgets.occasion.choice.$id")
@@ -273,9 +283,13 @@ internal object PrayerCountdown {
         yesterday: List<WidgetPrayer>?, today: List<WidgetPrayer>?, tomorrow: List<WidgetPrayer>?,
         previousIsha: String?, prayerIcon: (String) -> Int, fasting: Boolean = false,
         occasion: OccasionCountdown.Display? = null, occasionMode: Boolean = false,
+        sunrise: Boolean = false, midnight: Boolean = false,
     ): Render {
         val parser = timestampParser()
-        val titles = if (fasting) fastingTitles else prayerTitles
+        val titles = if (fasting) fastingTitles else prayerTitles + buildMap {
+            if (sunrise) put("sunrise", R.string.widget_countdown_sunrise)
+            if (midnight) put("midnight", R.string.widget_countdown_midnight)
+        }
         val currentDay = prayers(today, parser, titles.keys)
         val next = currentDay?.firstOrNull { it.at > now }
             ?: currentDay?.let { prayers(tomorrow, parser, titles.keys)?.firstOrNull { it.at > now } }
@@ -438,9 +452,12 @@ internal object PrayerCountdown {
         context: Context, manager: AppWidgetManager, ids: IntArray, data: SharedPreferences, render: Render,
         provider: Class<*> = PrayerCountdownWidget::class.java,
         schedule: Boolean = true,
+        renderFor: ((Int) -> Render)? = null,
     ) {
+        val renders = ids.associateWith { renderFor?.invoke(it) ?: render }
         for (id in ids) {
             try {
+                val render = renders.getValue(id)
                 val options = manager.getAppWidgetOptions(id)
                 val hostScale = options.getFloat("hsResizeRatio", 1f).coerceIn(0.5f, 2f)
                 val appearance = appearance(data, id)
@@ -466,11 +483,11 @@ internal object PrayerCountdown {
 
         if (!schedule) return
         // Prayer transitions may wake the device. Minute updates share one non-waking alarm.
-        HomeWidgetScheduler.schedule(context, provider.name, listOfNotNull(render.nextPrayer))
+        HomeWidgetScheduler.schedule(context, provider.name, renders.values.mapNotNull { it.nextPrayer }.distinct())
         // If rendering crossed the prayer boundary, refresh as soon as the alarm can run.
-        val visualUpdate = render.nextMinute?.takeIf {
-            it != render.nextPrayer || it <= System.currentTimeMillis()
-        }
+        val visualUpdate = renders.values.mapNotNull { rendering -> rendering.nextMinute?.takeIf {
+            it != rendering.nextPrayer || it <= System.currentTimeMillis()
+        } }.minOrNull()
         scheduleVisualUpdate(context, visualUpdate, provider)
     }
 
@@ -512,8 +529,9 @@ internal object PrayerCountdown {
             val at = parseTime(row.timestamp, parser) ?: return@mapNotNull null
             Prayer(row.kind, at, row.time, row.name)
         }
-        if (events.map { it.kind }.toSet() != kinds) return null
-        return events.distinctBy { it.kind }.sortedBy { it.at }
+        // A civil day can contain zero or two midpoints as the night crosses 00:00.
+        if (!events.map { it.kind }.toSet().containsAll(kinds - "midnight")) return null
+        return events.distinctBy { it.kind to it.at }.sortedBy { it.at }
     }
 
     fun timestampParser() = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT).apply {

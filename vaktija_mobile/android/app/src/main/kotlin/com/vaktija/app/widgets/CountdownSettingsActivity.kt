@@ -145,7 +145,8 @@ class CountdownSettingsActivity : Activity() {
             R.id.widget_timetable_highlight_current to R.id.widget_timetable_highlight_current_colors,
             R.id.widget_timetable_highlight_next to R.id.widget_timetable_highlight_colors,
         )
-        for (switchId in subtitles.keys + expandedOptions.keys + R.id.widget_timetable_show_app_logo) {
+        for (switchId in subtitles.keys + expandedOptions.keys + listOf(R.id.widget_timetable_show_app_logo,
+            R.id.widget_countdown_sunrise_enabled, R.id.widget_countdown_midnight_enabled)) {
             VaktijaSettingsUi.switchTile(
                 findViewById(switchId),
                 subtitles[switchId]?.let { findViewById(it) },
@@ -221,7 +222,7 @@ class CountdownSettingsActivity : Activity() {
 
         val stage = findViewById<FrameLayout>(R.id.widget_countdown_preview)
         var previewRenderer = if (occasion) OccasionCountdown.preview(this, data, appearance)
-            else if (countdown) PrayerWidgetRenderer.countdownPreview(this, data, fasting) else null
+            else if (countdown) PrayerWidgetRenderer.countdownPreview(this, data, fasting, appearance) else null
         fun previewViews(updated: CountdownAppearance) = (if (checklist) PrayerChecklist.prepare(this, data)
             else if (occasion) OccasionCountdown.preview(this, data, updated)
             else previewRenderer)?.views(size, hostScale, updated, null)
@@ -306,12 +307,16 @@ class CountdownSettingsActivity : Activity() {
 
         fun changeAppearance(updated: CountdownAppearance) {
             if (updated == appearance) return
+            if (updated.sunrise != appearance.sunrise || updated.midnight != appearance.midnight) {
+                previewRenderer = PrayerWidgetRenderer.countdownPreview(this, data, fasting, updated)
+            }
             redrawPreview(updated)
             saveAppearance(updated)
             refreshRingSamples?.invoke()
-            if (!countdown) refreshPreview?.let {
+            if (!countdown || layout == PrayerWidgetLayout.COUNTDOWN) refreshPreview?.let {
                 previewHandler.removeCallbacks(it)
-                val at = if (checklist) PrayerChecklist.nextUpdate(data) ?: (System.currentTimeMillis() + 60_000)
+                val at = if (countdown) previewRenderer?.nextMinute ?: (System.currentTimeMillis() + 60_000)
+                    else if (checklist) PrayerChecklist.nextUpdate(data) ?: (System.currentTimeMillis() + 60_000)
                     else PrayerWidgetRenderer.nextTimetablePreviewUpdate(data, appearance)
                 previewHandler.postDelayed(it, (at - System.currentTimeMillis()).coerceAtLeast(100L))
             }
@@ -320,6 +325,17 @@ class CountdownSettingsActivity : Activity() {
         if (fasting) {
             findViewById<TextView>(R.id.widget_countdown_show_prayer_time).setText(R.string.widget_fasting_show_time)
             findViewById<TextView>(R.id.widget_countdown_show_prayer_icon).setText(R.string.widget_fasting_show_picture)
+        }
+        if (layout == PrayerWidgetLayout.COUNTDOWN) {
+            findViewById<View>(R.id.widget_countdown_markers_card).visibility = View.VISIBLE
+            findViewById<Switch>(R.id.widget_countdown_sunrise_enabled).apply {
+                isChecked = appearance.sunrise
+                setOnCheckedChangeListener { _, checked -> changeAppearance(appearance.copy(sunrise = checked)) }
+            }
+            findViewById<Switch>(R.id.widget_countdown_midnight_enabled).apply {
+                isChecked = appearance.midnight
+                setOnCheckedChangeListener { _, checked -> changeAppearance(appearance.copy(midnight = checked)) }
+            }
         }
         var refreshReminderOptions: (() -> Unit)? = null
         if (fasting || occasion) {
@@ -639,7 +655,7 @@ class CountdownSettingsActivity : Activity() {
 
         refreshPreview = object : Runnable {
             override fun run() {
-                previewRenderer = PrayerWidgetRenderer.countdownPreview(this@CountdownSettingsActivity, data, fasting)
+                previewRenderer = PrayerWidgetRenderer.countdownPreview(this@CountdownSettingsActivity, data, fasting, appearance)
                 redrawPreview(appearance)
                 refreshRingSamples?.invoke()
                 previewRenderer?.nextMinute?.let {
